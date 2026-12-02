@@ -329,7 +329,7 @@ async function startAt(q: number, autoplay: boolean) {
         albumTitle: t.albumName,
         artworkUrl: session && t.imageItemId ? imageUrl(session, t.imageItemId, 600) : undefined,
       },
-      { isLiveStream: false, showNextTrack: true, showPreviousTrack: false },
+      { isLiveStream: false, showNextTrack: true, showPreviousTrack: true },
     );
     if (autoplay) p.play();
   } catch (e) {
@@ -441,13 +441,16 @@ export async function previous() {
   const { index } = playerStore.get();
   if (playlist && playlist.currentTime > 3) return void playlist.seekTo(0);
   const t = currentTrack();
-  if (!t || !playlist || index <= 0) return;
+  const { queue } = playerStore.get();
+  if (!t || !playlist || !queue.length) return;
   await reportStop(t, playlist.currentTime, false);
-  if (loaded[nativeIndex - 1] === index - 1) {
+  // On the first song, previous goes round to the last song of the list.
+  const target = index <= 0 ? queue.length - 1 : index - 1;
+  if (index > 0 && loaded[nativeIndex - 1] === target) {
     userChange = true;
     playlist.skipTo(nativeIndex - 1);
   } else {
-    await startAt(index - 1, true);
+    await startAt(target, true);
   }
 }
 

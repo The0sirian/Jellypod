@@ -34,7 +34,8 @@
           "enableBackgroundPlayback": true
         }
       ],
-      "expo-image"
+      "expo-image",
+      "./plugins/withSiriIntents"
     ],
     "experiments": {
       "typedRoutes": true

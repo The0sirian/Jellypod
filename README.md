@@ -154,6 +154,7 @@ In both versions, downloads run while the app is open. A download that's interru
 - **No transcoding.** Streams and downloads use the original files. iOS can play MP3, AAC/M4A, ALAC, FLAC and WAV. **OGG/Vorbis, Opus and WMA files won't play on iOS** without transcoding.
 - Watch progress for tracks played offline is stored in SQLite (`pending_progress`). It's sent with `/Sessions/Playing/Stopped`, and finished tracks are marked as played with the original date.
 - Signing out keeps your downloads on the device.
+- **Gapless engine (v1).** A native Swift module (`modules/jellypod-audio`, `AVAudioEngine`) plays fully downloaded queues with no gap between tracks. It only exists in the standalone build (not Expo Go) and can be switched off in Settings → Gapless Engine. Streamed queues, or queues with any track not downloaded, use the normal player. Limits: a tiny gap if two neighbouring files differ in sample rate or channel count, and skipping, seeking or changing repeat re-schedules audio (not gapless). If the engine errors, the app falls back to the normal player.
 
 ## Scripts
 

@@ -3,6 +3,7 @@ import React, { useEffect } from 'react';
 import { createApi, normaliseServerUrl } from '../api/client';
 import { login as apiLogin } from '../api/library';
 import type { Session } from '../api/types';
+import { clearPageCache } from '../db/database';
 import { createStore } from '../lib/store';
 import { clearSession, getDeviceId, loadSession, saveSession } from './session';
 
@@ -44,6 +45,8 @@ export async function signIn(server: string, username: string, password: string)
 
 export async function signOut() {
   await clearSession();
+  // The saved lists belong to this server and user.
+  clearPageCache();
   setCurrentSession(null);
 }
 

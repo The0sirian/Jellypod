@@ -175,3 +175,20 @@ npm run typecheck
 - **Equalizer:** not included (it needs native audio code, so it wouldn't work in Expo Go); maybe later.
 - **Clicker:** Settings > Clicker is **Vibration**, **Vibration & Sound**, **Sound** or **Off**. The sound is a short tick (`assets/ipod/click.wav`, regenerate it with `scripts/make-click.ps1`). It follows the silent switch and doesn't interrupt other apps' music while nothing of yours is playing.
 - **Recently Played:** in the Music menu, the songs you played lately, most recent first (kept on the phone, so it also works offline for downloaded songs).
+
+- **Lock screen / Control Centre:** shows the cover, title, artist and a working progress bar with scrubbing, plus a next button. (iOS showed "LIVE" with no bar before, because the song's length wasn't known yet when the lock screen was switched on; it now says it is not a live stream.)
+- **Up Next (queue):** hold the centre button on Now Playing > **Up Next**. Select a song to jump to it. Hold the centre button on a row for Move Up, Move Down, Remove, Favorite, and Clear Up Next. On any song row in a list, hold the centre button for **Play Next** and **Add to Queue**.
+- **Library cache:** the album, artist, song, genre and playlist lists you open are also saved on the phone, so they appear at once (even right after the app starts) and refresh quietly behind that, exactly as many requests as before. Signing out clears them.
+- **Siri Shortcuts:** the app answers `jellypod://play?...` links. In the Shortcuts app add the action **Open URLs** with one of the links below, name the shortcut (for example "Play Chromatica"), and say "Hey Siri, Play Chromatica". Names ignore capitals and accents, and use the downloaded music when you're offline.
+
+  | Link | Plays |
+  |---|---|
+  | `jellypod://play?album=Chromatica` | the album, in order |
+  | `jellypod://play?playlist=Gym` | the playlist, in order |
+  | `jellypod://play?artist=Lady%20Gaga` | the artist's songs, shuffled |
+  | `jellypod://play?genre=Pop` | the genre, shuffled |
+  | `jellypod://play?song=Rain%20On%20Me` | one song |
+  | `jellypod://play?favorites=1` | your favourites, shuffled |
+  | `jellypod://play?random=album` / `random=songs` / `all=1` | a random album / random songs / the whole library, shuffled |
+
+  Add `&shuffle=1` or `&shuffle=0` to override the default. Opening the link brings the app to the front (a limit of URL shortcuts); playing from the lock screen without opening the app would need a native App Intents extension, which isn't built yet.

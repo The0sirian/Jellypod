@@ -1,14 +1,18 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { playerStore, setRepeat, setShuffle } from '../player/player';
+import type { Track } from '../api/types';
+import {
+  addToQueue, clearUpNext, moveInQueue, playNext, playerStore, removeFromQueue, setRepeat, setShuffle,
+} from '../player/player';
 import { TitleBarBackground } from './drawn';
 import { downloadStore } from '../downloads/manager';
 import { effectiveFavorite, favoriteStore, toggleFavorite } from './favorites';
 import {
-  closeQuickMenu, getPageData, highlightStore, navStore, quickMenuStore, registerOverlayInput,
+  closeQuickMenu, getPageData, highlightStore, navStore, push, quickMenuStore, registerOverlayInput, setScroll, setSelection,
   type FavTarget, type Page, type QuickSetting,
 } from './nav';
+import { UP_NEXT_ID, upNextPage } from './pages';
 import { lyricsStore } from '../lyrics/lyrics';
 import { settingsStore, updateSettings, updateSort } from './settings';
 import { ALBUM_SORT, currentSort, sortOption, type SortConfig } from './sorting';
@@ -134,6 +138,39 @@ function favoriteSettings(target: FavTarget | null): QuickSetting[] {
   }];
 }
 
+/** Play Next / Add to Queue for the highlighted song. */
+function songQueueSettings(track: Track): QuickSetting[] {
+  const run = (task: (t: Track) => Promise<void>) => () => { void task(track); closeQuickMenu(); };
+  return [
+    { key: 'play-next', label: 'Play Next', value: () => '', next: run(playNext) },
+    { key: 'add-queue', label: 'Add to Queue', value: () => '', next: run(addToQueue) },
+  ];
+}
+
+/** The Up Next screen: move or remove the highlighted song, or clear everything after the playing one. */
+function upNextSettings(queueIndex: number | null): QuickSetting[] {
+  const settings: QuickSetting[] = [];
+  if (queueIndex !== null && queueIndex !== playerStore.get().index) {
+    const move = (dir: 1 | -1) => setSelection(UP_NEXT_ID, moveInQueue(queueIndex, dir));
+    settings.push(
+      { key: 'move-up', label: 'Move Up', value: () => '', next: () => move(-1) },
+      { key: 'move-down', label: 'Move Down', value: () => '', next: () => move(1) },
+      { key: 'remove', label: 'Remove', value: () => '', next: () => { removeFromQueue(queueIndex); closeQuickMenu(); } },
+    );
+  }
+  settings.push({ key: 'clear', label: 'Clear Up Next', value: () => '', next: () => { clearUpNext(); closeQuickMenu(); } });
+  return settings;
+}
+
+/** Opens the Up Next screen with the playing song highlighted. */
+function openUpNext() {
+  const at = Math.max(0, playerStore.get().index);
+  setSelection(UP_NEXT_ID, at);
+  setScroll(UP_NEXT_ID, Math.max(0, at - 2));
+  closeQuickMenu();
+  push(upNextPage);
+}
+
 /**
  * What the popup offers on each screen, or null when there is nothing to offer (then holding the centre
  * button does nothing). Shuffle and Repeat are only on Now Playing. To give another screen quick settings,
@@ -141,7 +178,7 @@ function favoriteSettings(target: FavTarget | null): QuickSetting[] {
  */
 function contextFor(page: Page | undefined): QuickContext | null {
   if (!page) return null;
-  const highlighted = highlightStore.get().target;
+  const { target: highlighted, track: highlightedTrack, queueIndex } = highlightStore.get();
 
   if (page.kind === 'nowPlaying') {
     // Favorite applies to the song that is playing.
@@ -154,7 +191,10 @@ function contextFor(page: Page | undefined): QuickContext | null {
     return {
       id: `playback${target ? '-fav' : ''}${haveLyrics ? '-lyrics' : ''}`,
       title: 'Quick Settings',
-      settings: [...playbackSettings, ...favoriteSettings(target), ...(haveLyrics ? lyricsSettings : [])],
+      settings: [
+        ...playbackSettings, ...favoriteSettings(target), ...(haveLyrics ? lyricsSettings : []),
+        { key: 'up-next', label: 'Up Next', value: () => `${Math.max(0, queue.length - 1 - index)}`, next: openUpNext },
+      ],
     };
   }
   if (page.kind === 'coverFlow') {
@@ -166,9 +206,12 @@ function contextFor(page: Page | undefined): QuickContext | null {
   // so a quick press on the first rows can never trigger them by accident.
   const data = getPageData(page.id);
   const extra = page.quick && data !== undefined ? page.quick(data) : [];
-  const settings = [...listSortSettings(page), ...favoriteSettings(highlighted), ...extra];
+  const onUpNext = page.id === UP_NEXT_ID;
+  const queueRows = onUpNext ? upNextSettings(queueIndex) : highlightedTrack ? songQueueSettings(highlightedTrack) : [];
+  const settings = [...listSortSettings(page), ...favoriteSettings(highlighted), ...queueRows, ...extra];
   if (!settings.length) return null;
-  return { id: `list-${page.id}${highlighted ? '-fav' : ''}`, title: 'Quick Settings', settings };
+  const kind = `${highlighted ? '-fav' : ''}${onUpNext ? `-up${queueIndex !== null && queueIndex !== playerStore.get().index ? '-row' : ''}` : highlightedTrack ? '-song' : ''}`;
+  return { id: `list-${page.id}${kind}`, title: 'Quick Settings', settings };
 }
 
 /** Whether holding the centre button opens the popup on the current screen. */
@@ -184,6 +227,9 @@ export function canOpenQuickMenu(): boolean {
 export function QuickMenu() {
   const open = quickMenuStore.use((s) => s.open);
   const page = navStore.use((s) => s.stack[s.stack.length - 1]);
+  // Rebuild the entries when the highlighted row (or the queue under the Now Playing / Up Next rows) changes.
+  highlightStore.use((s) => `${s.queueIndex}-${s.track?.id}-${s.target?.id}`);
+  playerStore.use((s) => `${s.queue.length}-${s.index}`);
   const context = contextFor(page);
   // If the screen changed while the popup was open and the new one has nothing to offer, close it.
   const hasContext = context !== null;
@@ -196,7 +242,7 @@ function QuickMenuPanel({ context }: { context: QuickContext }) {
   const { styles, palette } = useThemedStyles(makeStyles);
   const [selected, setSelected] = useState(0);
   // Re-render when any value shown here changes.
-  playerStore.use((s) => `${s.shuffle}-${s.repeat}`);
+  playerStore.use((s) => `${s.shuffle}-${s.repeat}-${s.queue.length}-${s.index}`);
   settingsStore.use((s) => s.sorts);
   settingsStore.use((s) => `${s.showLyrics}-${s.lyricsOffset}`);
   downloadStore.use((s) => s.rows); // download progress, for page entries like Download

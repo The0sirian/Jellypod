@@ -12,6 +12,7 @@ import { QuickMenu, canOpenQuickMenu } from './QuickMenu';
 import { ScreenStack } from './ScreenStack';
 import { mainMenu, nowPlayingPage } from './pages';
 import { loadSettings, settingsStore } from './settings';
+import { runShortcut, shortcutStore } from '../shortcuts/shortcuts';
 import { makeBodyTheme } from './colors';
 import { usePalette } from './theme';
 
@@ -75,6 +76,14 @@ export function IPod() {
     void loadSettings().then(() => playerStore.set({ repeat: settingsStore.get().repeat }));
     resetNav(mainMenu);
   }, []);
+
+  // A Siri Shortcut link (jellypod://play?...) is played once this screen is up (after the reset above).
+  const shortcut = shortcutStore.use((s) => s.request);
+  useEffect(() => {
+    if (!shortcut) return;
+    shortcutStore.set({ request: null });
+    runShortcut(shortcut).catch((e) => console.warn('[shortcut] failed:', e instanceof Error ? e.message : e));
+  }, [shortcut]);
 
   const page = stack[stack.length - 1];
   // The display is 4:3 landscape (like a 320×240 screen) inside a thin bezel.

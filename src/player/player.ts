@@ -239,7 +239,19 @@ async function startAt(q: number, autoplay: boolean) {
     // A song you start always begins at the start; only pausing and pressing play continues where it stopped
     // (that never comes through here).
     beginTrack(q, 0);
-    p.setActiveForLockScreen(true, { title: t.name, artist: t.artist, albumTitle: t.albumName });
+    // isLiveStream must be said explicitly: the song isn't loaded yet, so its length is still unknown, and without
+    // this iOS treats it as a live stream ("LIVE" and no progress bar on the lock screen / Control Centre).
+    const { session } = getCurrent();
+    p.setActiveForLockScreen(
+      true,
+      {
+        title: t.name,
+        artist: t.artist,
+        albumTitle: t.albumName,
+        artworkUrl: session && t.imageItemId ? imageUrl(session, t.imageItemId, 600) : undefined,
+      },
+      { isLiveStream: false, showNextTrack: true, showPreviousTrack: false },
+    );
     if (autoplay) p.play();
   } catch (e) {
     console.warn('[player] could not start:', e instanceof Error ? e.message : e);
@@ -358,6 +370,80 @@ export async function previous() {
   } else {
     await startAt(index - 1, true);
   }
+}
+
+// ---- the queue (Up Next) ----
+
+/** Stores a changed queue: keeps the playing song playing, and reloads what is prepared behind it. */
+function commitQueue(queue: Track[], index: number) {
+  playerStore.set({ queue, index });
+  // Without shuffle the queue is its own "original order"; with shuffle the original order is edited separately.
+  if (!playerStore.get().shuffle) originalQueue = queue;
+  resyncWindow();
+}
+
+/** Plays the song at this position of the queue right away. */
+export async function playQueueIndex(i: number) {
+  const { queue } = playerStore.get();
+  if (i < 0 || i >= queue.length) return;
+  const t = currentTrack();
+  if (t && playlist) await reportStop(t, playlist.currentTime, false);
+  await startAt(i, true);
+}
+
+/** Puts a song right after the playing one. Starts it when nothing is playing. */
+export async function playNext(track: Track) {
+  const { queue, index } = playerStore.get();
+  if (index < 0 || !queue.length) return playQueue([track], 0, false);
+  const current = queue[index];
+  if (playerStore.get().shuffle) {
+    const at = originalQueue.findIndex((t) => t.id === current.id);
+    originalQueue = [...originalQueue.slice(0, at + 1), track, ...originalQueue.slice(at + 1)];
+  }
+  commitQueue([...queue.slice(0, index + 1), track, ...queue.slice(index + 1)], index);
+}
+
+/** Puts a song at the end of the queue. Starts it when nothing is playing. */
+export async function addToQueue(track: Track) {
+  const { queue, index } = playerStore.get();
+  if (index < 0 || !queue.length) return playQueue([track], 0, false);
+  if (playerStore.get().shuffle) originalQueue = [...originalQueue, track];
+  commitQueue([...queue, track], index);
+}
+
+/** Takes a song out of the queue. The playing song stays. */
+export function removeFromQueue(i: number) {
+  const { queue, index } = playerStore.get();
+  if (i < 0 || i >= queue.length || i === index) return;
+  if (playerStore.get().shuffle) {
+    const at = originalQueue.findIndex((t) => t.id === queue[i].id);
+    if (at >= 0) originalQueue = originalQueue.filter((_, k) => k !== at);
+  }
+  commitQueue(queue.filter((_, k) => k !== i), i < index ? index - 1 : index);
+}
+
+/** Moves a song one place up or down in the queue (the playing song stays where it is). Returns the new position. */
+export function moveInQueue(from: number, dir: 1 | -1): number {
+  const { queue, index } = playerStore.get();
+  const to = from + dir;
+  if (from === index || to < 0 || to >= queue.length) return from;
+  const next = [...queue];
+  [next[from], next[to]] = [next[to], next[from]];
+  // Swapping with the playing song moves that one too.
+  commitQueue(next, to === index ? from : index);
+  return to;
+}
+
+/** Removes everything after the playing song. */
+export function clearUpNext() {
+  const { queue, index } = playerStore.get();
+  if (index < 0 || index >= queue.length - 1) return;
+  const kept = queue.slice(0, index + 1);
+  if (playerStore.get().shuffle) {
+    const ids = new Set(kept.map((t) => t.id));
+    originalQueue = originalQueue.filter((t) => ids.has(t.id));
+  }
+  commitQueue(kept, index);
 }
 
 /** Pauses playback without touching the queue (the Music Quiz does this before it starts). */

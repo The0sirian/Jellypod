@@ -37,6 +37,7 @@ export function MenuView({ page, active }: { page: MenuPage; active: boolean }) 
   busyStore.use((s) => s.key); // re-render rows that show "Loading…" while a slow action runs
   downloadAllStore.use((s) => `${s.running}-${s.letter}-${s.albumsDone}-${s.queue.join('')}`); // Download All progress and waiting letters
   playerStore.use((s) => `${s.shuffle}-${s.repeat}`);
+  playerStore.use((s) => s.queue); // the Up Next screen follows queue changes
 
   useEffect(() => {
     if (!page.load) return;
@@ -98,11 +99,14 @@ export function MenuView({ page, active }: { page: MenuPage; active: boolean }) 
   // The highlighted item, for Quick Settings > Favorite (only rows that stand for an album, song, artist or playlist).
   const favId = items[selected]?.favId;
   const favBase = items[selected]?.favorite;
+  // The same row's song and queue position, for Quick Settings > Play Next, Add to Queue, Move, Remove.
+  const rowTrack = items[selected]?.track ?? null;
+  const rowQueueIndex = items[selected]?.queueIndex ?? null;
   useEffect(() => {
     if (!active) return;
-    highlightStore.set({ target: favId ? { id: favId, base: favBase } : null });
-    return () => highlightStore.set({ target: null });
-  }, [active, favId, favBase]);
+    highlightStore.set({ target: favId ? { id: favId, base: favBase } : null, track: rowTrack, queueIndex: rowQueueIndex });
+    return () => highlightStore.set({ target: null, track: null, queueIndex: null });
+  }, [active, favId, favBase, rowTrack, rowQueueIndex]);
 
   /** Scrolls the list so 	arget is the first visible row (touch scrolling). The highlight stays inside the visible rows. */
   const scrollTo = (target: number) => {

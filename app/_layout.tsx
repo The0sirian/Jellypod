@@ -40,6 +40,7 @@ function RootStack() {
       </Stack.Protected>
       <Stack.Protected guard={!!session}>
         <Stack.Screen name="index" />
+        <Stack.Screen name="play" />
       </Stack.Protected>
     </Stack>
   );

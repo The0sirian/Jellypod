@@ -1,7 +1,10 @@
 import type { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import type { ComponentProps } from 'react';
+import type { Track } from '../api/types';
+import { readPageCache, writePageCache } from '../db/database';
 import { createStore } from '../lib/store';
+import { networkStore } from '../sync/sync';
 import { playClickSound } from './clickSound';
 import { settingsStore } from './settings';
 import type { QuizFilter } from './quizFilter';
@@ -33,6 +36,10 @@ export interface MenuItem {
   favId?: string;
   /** Whether it is a favourite on the server (an app-side change is layered on top, see favorites.ts). */
   favorite?: boolean;
+  /** The song this row stands for: Quick Settings can then offer Play Next and Add to Queue. */
+  track?: Track;
+  /** Set on the rows of the Up Next screen: the song's position in the queue (Quick Settings: move, remove). */
+  queueIndex?: number;
   /** A setting row: the left and right wheel buttons call this (-1 and +1) instead of skipping tracks. */
   adjust?: (dir: 1 | -1) => void;
   open?: () => Page;
@@ -56,8 +63,31 @@ export interface QuickSetting {
 
 /** Data each menu page loaded, so the quick menu can build page-specific entries from it (see `Page.quick`). */
 const pageData = new Map<string, unknown>();
-export const setPageData = (pageId: string, data: unknown) => { pageData.set(pageId, data); };
-export const getPageData = (pageId: string) => pageData.get(pageId);
+
+/**
+ * Lists that come from the server are also kept on the phone (the library cache): they open at once, even right after
+ * the app starts, and are refreshed behind the scenes as before. Only server lists: the offline, search, quiz and
+ * Recently Played screens are built from what is on the phone anyway.
+ */
+const KEPT = /^(music|lib-.*|albums-.*|artists-.*|songs-.*|genres-.*|playlists|playlist-.*|album-.*|coverflow)$/;
+
+export const setPageData = (pageId: string, data: unknown) => {
+  pageData.set(pageId, data);
+  // Offline these pages show downloads only (or nothing), which must not replace the saved server lists.
+  if (KEPT.test(pageId) && networkStore.get().online) writePageCache(pageId, data);
+};
+
+/** Forgets the lists kept in memory (signing out; the saved ones are cleared by signOut itself). */
+export const clearPageData = () => pageData.clear();
+
+export const getPageData = (pageId: string) => {
+  if (pageData.has(pageId)) return pageData.get(pageId);
+  // Offline the same page ids (Cover Flow, Music) show downloads instead, so the saved server lists stay out of it.
+  if (!KEPT.test(pageId) || !networkStore.get().online) return undefined;
+  const saved = readPageCache(pageId);
+  if (saved !== undefined) pageData.set(pageId, saved);
+  return saved;
+};
 
 /** "12 / 340" for the title bar: which item of the list is highlighted. Set by the screen that is showing, null otherwise. */
 export const counterStore = createStore<{ text: string | null }>({ text: null });
@@ -68,7 +98,9 @@ export interface FavTarget {
   /** What the server said when the list was loaded. */
   base?: boolean;
 }
-export const highlightStore = createStore<{ target: FavTarget | null }>({ target: null });
+export const highlightStore = createStore<{ target: FavTarget | null; track: Track | null; queueIndex: number | null }>({
+  target: null, track: null, queueIndex: null,
+});
 
 /** Which slow action (loading a random album, ...) is running, so its menu row can show "Loading…". */
 export const busyStore = createStore<{ key: string | null }>({ key: null });

@@ -54,6 +54,7 @@ export function getDb(): SQLite.SQLiteDatabase {
     CREATE TABLE IF NOT EXISTS history (played_at INTEGER NOT NULL, item_id TEXT NOT NULL, json TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY NOT NULL, json TEXT NOT NULL, track_ids TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY NOT NULL, json TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS page_cache (key TEXT PRIMARY KEY NOT NULL, json TEXT NOT NULL);
   `);
   return db;
 }
@@ -116,6 +117,29 @@ export async function setKv(key: string, value: unknown) {
 export async function getKv<T>(key: string): Promise<T | null> {
   const r = await getDb().getFirstAsync<{ json: string }>('SELECT json FROM kv WHERE key = ?', key);
   return r ? (JSON.parse(r.json) as T) : null;
+}
+
+// ---- library cache: the lists as last loaded from the server, so they open at once next time ----
+
+/** Read straight away (not async), so a list can show its saved rows on the very first render. */
+export function readPageCache(key: string): unknown {
+  try {
+    const r = getDb().getFirstSync<{ json: string }>('SELECT json FROM page_cache WHERE key = ?', key);
+    return r ? JSON.parse(r.json) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function writePageCache(key: string, data: unknown) {
+  void getDb()
+    .runAsync('INSERT OR REPLACE INTO page_cache (key, json) VALUES (?, ?)', key, JSON.stringify(data))
+    .catch(() => {});
+}
+
+/** Forgets the saved lists (signing out: they belong to that server and user). */
+export function clearPageCache() {
+  try { getDb().execSync('DELETE FROM page_cache'); } catch { /* nothing to clear */ }
 }
 
 // ---- downloads ----

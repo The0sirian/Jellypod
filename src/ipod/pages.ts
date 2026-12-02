@@ -16,8 +16,8 @@ import { downloadAllStore, loadAlbumGroups, startDownloadAll, stopDownloadAll, t
 import { lastSyncStore, syncOfflineData } from '../sync/offlineData';
 import { networkStore } from '../sync/sync';
 import { formatBytes, formatTime } from '../lib/store';
-import { playerStore, playQueue, setRepeat, setShuffle } from '../player/player';
-import { busyStore, click, closeQuickMenu, pop, push, withBusy, type MenuContext, type MenuItem, type Page } from './nav';
+import { playerStore, playQueue, playQueueIndex, setRepeat, setShuffle } from '../player/player';
+import { busyStore, clearPageData, click, closeQuickMenu, pop, push, withBusy, type MenuContext, type MenuItem, type Page } from './nav';
 import { settingsStore, updateSettings } from './settings';
 import { presets } from './colors';
 import { filterKey, filterTitle, type QuizFilter } from './quizFilter';
@@ -58,7 +58,7 @@ const TRACK_KEYS: Keys<Track> = {
 export const nowPlayingPage: Page = { kind: 'nowPlaying', id: 'now-playing', title: 'Now Playing' };
 
 /** Plays from index and opens Now Playing. shuffled: started shuffled (Play Shuffled, Random Shuffled), so shuffle turns on. */
-async function playAndShow(tracks: Track[], index: number, shuffled = false) {
+export async function playAndShow(tracks: Track[], index: number, shuffled = false) {
   await playQueue(tracks, index, shuffled);
   push(nowPlayingPage);
 }
@@ -247,6 +247,28 @@ function libraryItems(lib: Library): MenuItem[] {
   ];
 }
 
+export const UP_NEXT_ID = 'up-next';
+
+/** What is queued: the songs already played (dimmed), the playing one, and what comes next. Select plays that song. */
+export const upNextPage: Page = {
+  kind: 'menu', id: UP_NEXT_ID, title: 'Up Next', empty: 'Nothing queued', counter: true,
+  items: () => {
+    const { queue, index } = playerStore.get();
+    return queue.map((t, i) => ({
+      // The same song can be in the queue twice, so the position is part of the key.
+      key: `${t.id}:${i}`,
+      label: t.name,
+      detail: formatTime(t.duration),
+      playing: i === index,
+      dim: i < index,
+      favId: t.id,
+      favorite: t.favorite,
+      queueIndex: i,
+      action: () => playQueueIndex(i),
+    }));
+  },
+};
+
 /** The songs you played lately, most recent first. Offline, songs that aren't downloaded can't be played. */
 const recentlyPlayedPage: Page = {
   kind: 'menu', id: 'recent', title: 'Recently Played', empty: 'Nothing played yet', counter: true,
@@ -332,7 +354,7 @@ const searchPage: Page = {
       }));
       // Songs play from the one you pick, onwards through the other matches.
       const songs: MenuItem[] = r.tracks.map((t, i) => ({
-        key: `song-${t.id}`, label: t.name, detail: 'Song', favId: t.id, favorite: t.favorite,
+        key: `song-${t.id}`, label: t.name, detail: 'Song', favId: t.id, favorite: t.favorite, track: t,
         action: () => playAndShow(r.tracks, i),
       }));
       // Albums, then songs, then artists; unless an artist's name is what was typed.
@@ -429,6 +451,7 @@ function trackItems(tracks: Track[], ctx: MenuContext, config: SortConfig, playL
       sortText: sortKeyText(config, choice, TRACK_KEYS, t),
       favId: t.id,
       favorite: t.favorite,
+      track: t,
       detail: rows[t.id]?.status === 'done' ? '✓' : undefined,
       playing: ctx.currentTrackId === t.id,
       action: () => playAndShow(list, i),
@@ -541,6 +564,7 @@ const albumPage = (albumId: string, title: string): Page => ({
         sortText: sortKeyText(ALBUM_TRACK_SORT, choice, TRACK_KEYS, t),
         favId: t.id,
         favorite: t.favorite,
+        track: t,
         detail: downloadDetail(rows[t.id]) ?? (rows[t.id]?.status === 'done' ? '✓' : formatTime(t.duration)),
         playing: ctx.currentTrackId === t.id,
         action: () => playAndShow(list, i),
@@ -678,7 +702,7 @@ const offlineAlbumPage = (albumId: string, title: string): Page => ({
     return [
       ...playRows(tracks, { playLabel: 'Play Album' }),
       ...tracks.map((t, i) => ({
-        key: t.id, label: t.name, detail: formatTime(t.duration),
+        key: t.id, label: t.name, detail: formatTime(t.duration), track: t,
         playing: ctx.currentTrackId === t.id, action: () => playAndShow(tracks, i),
       })),
       {
@@ -863,7 +887,7 @@ const offlineSearchResults = (term: string): Extract<Page, { kind: 'menu' }> => 
       key: `album-${a.id}`, label: a.name, detail: 'Album', open: () => offlineAlbumPage(a.id, a.name),
     }));
     const songRows: MenuItem[] = tracks.map((t, i) => ({
-      key: `song-${t.id}`, label: t.name, detail: 'Song', action: () => playAndShow(tracks, i),
+      key: `song-${t.id}`, label: t.name, detail: 'Song', track: t, action: () => playAndShow(tracks, i),
     }));
     return artistTyped(term, artists) ? [...artistRows, ...albumRows, ...songRows] : [...albumRows, ...songRows, ...artistRows];
   },
@@ -928,6 +952,7 @@ const settingsMenu: Page = {
       { key: 'signout', label: 'Sign Out', detail: session?.userName,
         open: () => confirmPage('signout', 'Sign Out?', 'Sign Out', async () => {
           playerStore.set({ queue: [], index: -1 });
+          clearPageData();
           await sessionActions.signOut();
         }) },
     ];

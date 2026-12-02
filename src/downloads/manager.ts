@@ -127,7 +127,9 @@ export async function downloadTracks(album: Album | null, tracks: Track[]) {
       const exists = (await FileSystem.getInfoAsync(imageFileUri(imageFile))).exists;
       if (!exists) {
         try {
-          await FileSystem.downloadAsync(imageUrl(session, album.imageItemId, 600), imageFileUri(imageFile));
+          await FileSystem.downloadAsync(imageUrl(session, album.imageItemId, 600), imageFileUri(imageFile), {
+            sessionType: FileSystem.FileSystemSessionType.FOREGROUND,
+          });
         } catch {
           imageFile = null;
         }
@@ -165,7 +167,9 @@ async function run(row: DownloadRow) {
   const resumable = FileSystem.createDownloadResumable(
     downloadUrl(session, id),
     trackFileUri(row.file_name),
-    { headers: authHeaders(session) },
+    // Foreground session: the default background session crashes the standalone build on iOS 27 (its setup touches
+    // main-thread-only state from a worker thread). Downloads only ran while the app is open anyway.
+    { headers: authHeaders(session), sessionType: FileSystem.FileSystemSessionType.FOREGROUND },
     (p) => {
       const patch = { bytes_written: p.totalBytesWritten, bytes_total: p.totalBytesExpectedToWrite };
       setRow(id, patch);

@@ -1,4 +1,4 @@
-{
+﻿{
   "expo": {
     "name": "Jellypod",
     "slug": "jellypod",
@@ -9,6 +9,7 @@
     "userInterfaceStyle": "dark",
     "ios": {
       "bundleIdentifier": "com.theosirian.jellypod",
+      "icon": "./assets/jellypod.icon",
       "supportsTablet": true,
       "infoPlist": {
         "NSAppTransportSecurity": {
@@ -42,3 +43,4 @@
     }
   }
 }
+

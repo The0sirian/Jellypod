@@ -13,6 +13,7 @@ import {
 } from '../downloads/manager';
 import { imageUrl } from '../api/urls';
 import { downloadAllStore, loadAlbumGroups, startDownloadAll, stopDownloadAll, type AlbumGroup } from '../downloads/downloadAll';
+import { lastSyncStore, syncOfflineData } from '../sync/offlineData';
 import { networkStore } from '../sync/sync';
 import { formatBytes, formatTime } from '../lib/store';
 import { playerStore, playQueue, setRepeat, setShuffle } from '../player/player';
@@ -911,6 +912,14 @@ const settingsMenu: Page = {
         action: () => setShuffle(!shuffle), adjust: () => setShuffle(!shuffle) },
       { key: 'repeat', label: 'Repeat', detail: repeat === 'off' ? 'Off' : repeat === 'one' ? 'One' : 'All', chevron: false,
         action: () => cycleRepeat(1), adjust: cycleRepeat },
+      // Fetches what offline Genres, Favorites and Playlists need. Only by hand, so it never uses data unasked.
+      {
+        key: 'sync-offline',
+        label: busyStore.get().key === 'sync-offline' ? 'Syncing…' : busyStore.get().key === 'sync-offline:failed' ? 'Sync failed' : 'Sync Offline Data',
+        detail: lastSyncStore.get().at ? ago(lastSyncStore.get().at) : 'Never',
+        chevron: false, dim: !networkStore.get().online,
+        action: () => { if (networkStore.get().online) void withBusy('sync-offline', syncOfflineData); },
+      },
       // iPod colour, UI theme and Cover Flow theme.
       { key: 'theme', label: 'Theme', open: () => themeMenu },
       { key: 'clicker', label: 'Clicker', detail: CLICKER_LABEL[s.clicker], chevron: false,
@@ -925,7 +934,18 @@ const settingsMenu: Page = {
   },
 };
 
-const CLICKER_ORDER = ['vibration', 'both', 'sound', 'off'] as const;
+/** "Just now", "5 min ago", "3 h ago", "2 days ago". */
+function ago(at: number): string {
+  const minutes = Math.floor((Date.now() - at) / 60000);
+  if (minutes < 1) return 'Just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  const days = Math.floor(hours / 24);
+  return `${days} ${days === 1 ? 'day' : 'days'} ago`;
+}
+
+const CLICKER_ORDER =['vibration', 'both', 'sound', 'off'] as const;
 const CLICKER_LABEL = { vibration: 'Vibration', both: 'Vibration & Sound', sound: 'Sound', off: 'Off' } as const;
 
 /** Steps the clicker through Vibration, Vibration & Sound, Sound and Off. */

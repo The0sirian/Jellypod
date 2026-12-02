@@ -40,7 +40,7 @@ const KEY = 'jellypod.settings';
 
 export const settingsStore = createStore<Settings>({
   bodyColor: DEFAULT_BODY, clicker: 'vibration', sorts: {}, repeat: 'all', uiTheme: 'light', coverFlowTheme: 'dark',
-  offlineMode: false, wifiOnlyDownloads: false, showLyrics: false, lyricsOffset: 0.3, quizBests: {},
+  offlineMode: false, wifiOnlyDownloads: true, showLyrics: false, lyricsOffset: 0.3, quizBests: {},
 });
 
 export async function loadSettings() {

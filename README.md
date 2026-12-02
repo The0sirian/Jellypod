@@ -34,6 +34,7 @@ Cover Flow and the Songs, Albums, Artists and Playlists lists show which item is
 - Play an album or start from any track. Playback uses the original file with no transcoding, and has a mini player plus a full-screen player.
 - Playback is reported to Jellyfin (start, progress every 10 s, stop, played) and resumes from a saved position.
 - Download an album or single tracks. Files come from `/Items/{id}/Download` (the original file). The queue runs 2 downloads at a time, with progress, pause, resume, cancel, delete and delete all.
+- **Offline browsing:** without a connection (or in Offline Mode) the Music menu shows Albums, Artists, Songs, Genres and Favorites, Playlists is on the main menu and Search works too, all limited to downloaded songs. While online the app keeps genres, favourite flags, favourite artists and the playlists' song lists up to date on the phone (`sync/offlineData.ts`: at start, when the connection returns, and when something is queued for download). Favourites and playlists show the state of the last sync.
 - The Downloads screen works fully offline. Track and album metadata and album art are kept in SQLite and local files. Progress recorded while offline is sent to the server when you're back online.
 
 ## Project structure

@@ -52,6 +52,8 @@ export function getDb(): SQLite.SQLiteDatabase {
     CREATE TABLE IF NOT EXISTS local_positions (item_id TEXT PRIMARY KEY NOT NULL, position REAL NOT NULL);
     CREATE TABLE IF NOT EXISTS lyrics (item_id TEXT PRIMARY KEY NOT NULL, json TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS history (played_at INTEGER NOT NULL, item_id TEXT NOT NULL, json TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS playlists (id TEXT PRIMARY KEY NOT NULL, json TEXT NOT NULL, track_ids TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY NOT NULL, json TEXT NOT NULL);
   `);
   return db;
 }
@@ -77,6 +79,43 @@ export async function getCachedAlbums(): Promise<(Album & { imageFile: string | 
 export async function getCachedTracks(): Promise<Track[]> {
   const rows = await getDb().getAllAsync<{ json: string }>('SELECT json FROM tracks');
   return rows.map((r) => JSON.parse(r.json) as Track);
+}
+
+// ---- playlists and favourites, kept for offline browsing ----
+
+export interface CachedPlaylist {
+  id: string;
+  name: string;
+  added?: number;
+  favorite?: boolean;
+  /** Song ids in playlist order (also songs that aren't downloaded). */
+  trackIds: string[];
+}
+
+/** Replaces the kept playlists with the server's current ones. */
+export async function replaceCachedPlaylists(list: CachedPlaylist[]) {
+  const d = getDb();
+  await d.withTransactionAsync(async () => {
+    await d.runAsync('DELETE FROM playlists');
+    for (const p of list) {
+      const { trackIds, ...info } = p;
+      await d.runAsync('INSERT INTO playlists (id, json, track_ids) VALUES (?, ?, ?)', p.id, JSON.stringify(info), JSON.stringify(trackIds));
+    }
+  });
+}
+
+export async function getCachedPlaylists(): Promise<CachedPlaylist[]> {
+  const rows = await getDb().getAllAsync<{ json: string; track_ids: string }>('SELECT json, track_ids FROM playlists');
+  return rows.map((r) => ({ ...(JSON.parse(r.json) as Omit<CachedPlaylist, 'trackIds'>), trackIds: JSON.parse(r.track_ids) as string[] }));
+}
+
+export async function setKv(key: string, value: unknown) {
+  await getDb().runAsync('INSERT OR REPLACE INTO kv (key, json) VALUES (?, ?)', key, JSON.stringify(value));
+}
+
+export async function getKv<T>(key: string): Promise<T | null> {
+  const r = await getDb().getFirstAsync<{ json: string }>('SELECT json FROM kv WHERE key = ?', key);
+  return r ? (JSON.parse(r.json) as T) : null;
 }
 
 // ---- downloads ----
@@ -145,7 +184,7 @@ export async function getLocalPosition(itemId: string): Promise<number> {
 }
 
 export async function clearAllData() {
-  getDb().execSync('DELETE FROM downloads; DELETE FROM tracks; DELETE FROM albums; DELETE FROM pending_progress; DELETE FROM local_positions;');
+  getDb().execSync('DELETE FROM downloads; DELETE FROM tracks; DELETE FROM albums; DELETE FROM pending_progress; DELETE FROM local_positions; DELETE FROM playlists; DELETE FROM kv;');
 }
 
 // ---- lyrics ----

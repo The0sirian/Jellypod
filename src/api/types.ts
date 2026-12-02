@@ -27,6 +27,8 @@ export interface Album {
   favorite?: boolean;
   /** Item id whose Primary image to show (usually the album itself). */
   imageItemId?: string;
+  /** Genre names, kept for browsing Genres offline. */
+  genres?: string[];
 }
 
 export interface Artist {
@@ -70,6 +72,8 @@ export interface Track {
   added?: number;
   favorite?: boolean;
   imageItemId?: string;
+  /** Genre names, kept for browsing Genres offline. */
+  genres?: string[];
 }
 
 export const TICKS_PER_SECOND = 10_000_000;

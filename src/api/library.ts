@@ -206,7 +206,17 @@ export function toAlbum(i: BaseItemDto): Album {
     added: i.DateCreated ? Date.parse(i.DateCreated) : undefined,
     favorite: i.UserData?.IsFavorite ?? undefined,
     imageItemId: i.ImageTags?.Primary ? i.Id! : undefined,
+    genres: i.Genres?.length ? i.Genres : undefined,
   };
+}
+
+/** Albums or songs by id, with their genres: used to refresh what is kept on the phone for offline browsing. */
+export async function getItemsByIds(api: Api, userId: string, ids: string[]): Promise<BaseItemDto[]> {
+  if (!ids.length) return [];
+  const res = await getLibraryApi(api).getItems({
+    userId, ids, fields: [ItemFields.Genres, ItemFields.DateCreated, ItemFields.MediaSources], limit: ids.length,
+  });
+  return res.data.Items ?? [];
 }
 
 export function toArtist(a: BaseItemDto): Artist {
@@ -235,5 +245,6 @@ export function toTrack(i: BaseItemDto): Track {
     added: i.DateCreated ? Date.parse(i.DateCreated) : undefined,
     favorite: i.UserData?.IsFavorite ?? undefined,
     imageItemId: i.AlbumId && i.AlbumPrimaryImageTag ? i.AlbumId : i.ImageTags?.Primary ? i.Id! : undefined,
+    genres: i.Genres?.length ? i.Genres : undefined,
   };
 }

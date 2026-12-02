@@ -6,6 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SessionProvider, useSession } from '../src/auth/SessionContext';
 import { getDb } from '../src/db/database';
 import { initDownloads } from '../src/downloads/manager';
+import { watchOfflineData } from '../src/sync/offlineData';
 import { startNetworkWatcher, syncPendingProgress } from '../src/sync/sync';
 
 function RootStack() {
@@ -20,6 +21,7 @@ function RootStack() {
     if (session) {
       void initDownloads();
       void syncPendingProgress();
+      return watchOfflineData();
     }
   }, [session]);
 

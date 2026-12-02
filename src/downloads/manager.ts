@@ -9,6 +9,7 @@ import {
 import { createStore } from '../lib/store';
 import { settingsStore } from '../ipod/settings';
 import { ensureLyrics } from '../lyrics/lyrics';
+import { refreshOfflineData } from '../sync/offlineData';
 import { networkStore } from '../sync/sync';
 
 /**
@@ -147,6 +148,8 @@ export async function downloadTracks(album: Album | null, tracks: Track[]) {
     if (row) setRow(t.id, row);
   }
   pump();
+  // New albums and songs: fetch their genres, favourites and playlists for offline browsing.
+  void refreshOfflineData(true);
 }
 
 function pump() {

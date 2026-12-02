@@ -214,7 +214,16 @@ const musicMenu: Page = {
     const search: MenuItem = { key: 'search', label: 'Search', open: () => searchPage };
     // What you played lately: kept on the phone, so it is there offline too.
     const recent: MenuItem = { key: 'recent', label: 'Recently Played', open: () => recentlyPlayedPage };
-    if (!ctx.online) return [coverFlow, recent, { key: 'offline', label: 'Offline: use Downloads', open: () => downloadsMenu }];
+    // Offline: browse what is downloaded. Genres, Playlists and Search need the server.
+    if (!ctx.online) {
+      return [
+        coverFlow,
+        { key: 'albums', label: 'Albums', open: () => offlineAlbumsPage() },
+        { key: 'artists', label: 'Artists', open: () => offlineArtistsPage },
+        { key: 'songs', label: 'Songs', open: () => offlineSongsPage },
+        recent,
+      ];
+    }
     if (!libs.length) return [coverFlow, { key: 'none', label: 'No music libraries found', chevron: false, dim: true }, recent, search];
     // With a single music library its sections are listed here directly.
     if (libs.length === 1) return [coverFlow, ...libraryItems(libs[0]), recent, search];
@@ -673,6 +682,59 @@ const offlineAlbumPage = (albumId: string, title: string): Page => ({
     ];
   },
 });
+
+/** Ids of the albums that have at least one finished download. */
+const downloadedAlbumIds = (rows: Record<string, { status: string; album_id: string | null }>) =>
+  new Set(Object.values(rows).filter((r) => r.status === 'done').map((r) => r.album_id));
+
+/** Offline Albums (all downloaded albums, or one artist's), with the saved covers. */
+const offlineAlbumsPage = (artist?: string): Page => ({
+  kind: 'menu', id: `offline-albums-${artist ?? ''}`, title: artist ?? 'Albums', empty: 'No downloaded albums',
+  letters: true, counter: true, sort: ALBUM_SORT, rich: true,
+  load: loadCached,
+  items: (c: Cached, ctx) => {
+    const have = downloadedAlbumIds(rowsOf(ctx.rows));
+    const albums = c.albums.filter((a) => have.has(a.id) && (artist === undefined || a.artist === artist));
+    const choice = choiceOf(ctx, ALBUM_SORT);
+    return sortBy(albums, choice, ALBUM_KEYS, (a) => a.name).map((a) => ({
+      key: a.id,
+      label: a.name,
+      sortText: sortKeyText(ALBUM_SORT, choice, ALBUM_KEYS, a),
+      subtitle: artist && a.year ? String(a.year) : a.artist,
+      thumb: a.imageFile ? imageFileUri(a.imageFile) : null,
+      open: () => offlineAlbumPage(a.id, a.name),
+    }));
+  },
+});
+
+/** Offline Artists: the artists of the downloaded albums. */
+const offlineArtistsPage: Page = {
+  kind: 'menu', id: 'offline-artists', title: 'Artists', empty: 'No downloaded artists',
+  letters: true, counter: true, sort: ARTIST_SORT,
+  load: loadCached,
+  items: (c: Cached, ctx) => {
+    const have = downloadedAlbumIds(rowsOf(ctx.rows));
+    const byName = new Map<string, Artist>();
+    for (const a of c.albums) {
+      if (!have.has(a.id) || !a.artist) continue;
+      const known = byName.get(a.artist);
+      byName.set(a.artist, { id: a.artist, name: a.artist, added: Math.max(known?.added ?? 0, a.added ?? 0) || undefined });
+    }
+    const choice = choiceOf(ctx, ARTIST_SORT);
+    return sortBy([...byName.values()], choice, ARTIST_KEYS, (a) => a.name).map((a) => ({
+      key: a.id, label: a.name, sortText: sortKeyText(ARTIST_SORT, choice, ARTIST_KEYS, a),
+      open: () => offlineAlbumsPage(a.name),
+    }));
+  },
+};
+
+/** Offline Songs: everything that is downloaded. */
+const offlineSongsPage: Page = {
+  kind: 'menu', id: 'offline-songs', title: 'Songs', empty: 'No downloaded songs',
+  letters: true, counter: true, sort: SONG_SORT,
+  load: downloadedTracks,
+  items: (tracks: Track[], ctx) => trackItems(tracks, ctx, SONG_SORT, 'Play All'),
+};
 
 const queuePage: Page = {
   kind: 'menu', id: 'queue', title: 'Queue', empty: 'Queue is empty',

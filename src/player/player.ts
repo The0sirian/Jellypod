@@ -1,0 +1,381 @@
+import {
+  createAudioPlaylist, type AudioPlaylist, type AudioPlaylistStatus, type AudioSource,
+} from 'expo-audio';
+import { reportProgress, reportStart, reportStopped } from '../api/playback';
+import type { Track } from '../api/types';
+import { authHeaders, imageUrl, streamUrl } from '../api/urls';
+import { getCurrent } from '../auth/SessionContext';
+import { addHistory,savePendingProgress, setLocalPosition } from '../db/database';
+import { localTrackUri } from '../downloads/manager';
+import { createStore } from '../lib/store';
+import { rememberCover, updateSettings } from '../ipod/settings';
+import { loadLyricsFor } from '../lyrics/lyrics';
+import { networkStore } from '../sync/sync';
+import { enterExclusiveSession } from './audioSession';
+
+const REPORT_INTERVAL_MS = 10_000;
+/** How many songs are kept loaded after the current one. With the next song ready, the change is gapless. */
+const AHEAD = 2;
+
+export interface PlayerState {
+  queue: Track[];
+  index: number;
+  playing: boolean;
+  buffering: boolean;
+  position: number;
+  duration: number;
+  isLocal: boolean;
+  error: string | null;
+  volume: number;
+  shuffle: boolean;
+  repeat: RepeatMode;
+}
+
+export type RepeatMode = 'off' | 'all' | 'one';
+
+export const playerStore = createStore<PlayerState>({
+  queue: [], index: -1, playing: false, buffering: false, position: 0, duration: 0, isLocal: false, error: null, volume: 1,
+  // Repeat All is the default; shuffle is only on when something was started shuffled.
+  shuffle: false, repeat: 'all',
+});
+
+/** Queue in its original order, so turning shuffle off restores it. */
+let originalQueue: Track[] = [];
+
+/**
+ * Gapless playback. The app's queue (`playerStore.queue`) is the source of truth. The native playlist only holds a
+ * short window of it: the song that is playing and the next few, so the next song is already loaded when this one
+ * ends and iOS moves on without a gap. `loaded[k]` is the queue index of the native playlist's item k; the window
+ * is refilled as songs go by, and rebuilt when the queue order changes (a new song picked, shuffle, repeat).
+ */
+let playlist: AudioPlaylist | null = null;
+let loaded: number[] = [];
+/** The native playlist item that is playing. */
+let nativeIndex = 0;
+/** True while the window is being rebuilt, so half-finished native state isn't mistaken for a song change. */
+let starting = false;
+/** The playlist reached its end (Repeat Off): play starts the queue's last song again instead of doing nothing. */
+let ended = false;
+/** A change of song made by the user (next, previous): the song that was left is reported as stopped, not finished. */
+let userChange = false;
+let lastReport = 0;
+
+export const currentTrack = (): Track | null => {
+  const { queue, index } = playerStore.get();
+  return queue[index] ?? null;
+};
+
+function ensurePlaylist(): AudioPlaylist {
+  if (playlist) return playlist;
+  enterExclusiveSession();
+  playlist = createAudioPlaylist({ updateInterval: 200, loop: 'none' });
+  playlist.addListener('playlistStatusUpdate', onStatus);
+  playlist.addListener('trackChanged', ({ currentIndex }) => onNativeIndex(currentIndex));
+  return playlist;
+}
+
+/** Where a song plays from: the downloaded file, or the server's stream (when online). Null when neither is possible. */
+function sourceFor(t: Track): AudioSource | null {
+  const local = localTrackUri(t.id);
+  if (local) return { uri: local };
+  const { session } = getCurrent();
+  if (!session || !networkStore.get().online) return null;
+  return { uri: streamUrl(session, t.id), headers: authHeaders(session) };
+}
+
+/** The queue index that follows `q` when playing on by itself. Undefined at the end of the queue (Repeat Off). */
+function followingIndex(q: number): number | undefined {
+  const { queue, repeat } = playerStore.get();
+  if (q + 1 < queue.length) return q + 1;
+  return repeat === 'all' && queue.length > 0 ? 0 : undefined;
+}
+
+/** Whether the current song should simply repeat: Repeat One, or Repeat All with a single song. */
+function loopsCurrent(): boolean {
+  const { repeat, queue } = playerStore.get();
+  return repeat === 'one' || (repeat === 'all' && queue.length === 1);
+}
+
+/** Removes the items after the playing one. */
+function trimAhead() {
+  if (!playlist) return;
+  while (loaded.length - 1 > nativeIndex) {
+    try { playlist.remove(loaded.length - 1); } catch { /* already gone */ }
+    loaded.pop();
+  }
+}
+
+/** Keeps the next songs loaded behind the playing one. */
+function refill() {
+  const p = playlist;
+  if (!p) return;
+  const { queue } = playerStore.get();
+  // Repeat One (and a single song on repeat) loops natively: nothing needs to be queued behind it.
+  p.loop = loopsCurrent() ? 'single' : 'none';
+  if (p.loop === 'single') { trimAhead(); return; }
+  while (loaded.length - 1 - nativeIndex < AHEAD) {
+    const following = followingIndex(loaded[loaded.length - 1]);
+    if (following === undefined) break;
+    const source = sourceFor(queue[following]);
+    if (!source) break;
+    p.add(source);
+    loaded.push(following);
+  }
+}
+
+/** Everything that belongs to a song starting: the screen, the cover on the main menu, lyrics, lock screen, the server. */
+function beginTrack(q: number, resumeAt = 0) {
+  const t = playerStore.get().queue[q];
+  if (!t) return;
+  const { session, api } = getCurrent();
+  const local = !!localTrackUri(t.id);
+  playerStore.set({ index: q, isLocal: local, error: null, position: resumeAt, duration: t.duration });
+  rememberCover(t.albumId, t.imageItemId);
+  void loadLyricsFor(t.id);
+  void addHistory(t).catch(() => {});
+  lastReport = Date.now();
+  try {
+    playlist?.updateLockScreenMetadata({
+      title: t.name,
+      artist: t.artist,
+      albumTitle: t.albumName,
+      artworkUrl: session && t.imageItemId ? imageUrl(session, t.imageItemId, 600) : undefined,
+    });
+  } catch { /* not available in Expo Go */ }
+  if (api && networkStore.get().online) reportStart(api, t.id, resumeAt, local).catch(() => {});
+}
+
+/** The native playlist moved to another item: the song changed (it ended and the next one began, or it was skipped). */
+function onNativeIndex(index: number) {
+  if (starting || index === nativeIndex || index < 0 || index >= loaded.length) return;
+  const previous = playerStore.get().queue[loaded[nativeIndex]];
+  nativeIndex = index;
+  // A song that ended by itself counts as played; one the user skipped was already reported when they skipped it.
+  if (previous && !userChange) void reportStop(previous, previous.duration, true);
+  userChange = false;
+  ended = false;
+  beginTrack(loaded[index]);
+  refill();
+}
+
+function onStatus(s: AudioPlaylistStatus) {
+  if (starting) return;
+  onNativeIndex(s.currentIndex);
+  const t = currentTrack();
+  playerStore.set({
+    playing: s.playing,
+    buffering: s.isBuffering,
+    position: s.currentTime,
+    duration: s.duration || t?.duration || 0,
+  });
+  if (!t) return;
+  // The last song of the queue ended and nothing follows (Repeat Off).
+  if (s.didJustFinish && !s.playing && nativeIndex === loaded.length - 1 && followingIndex(loaded[nativeIndex]) === undefined) {
+    if (!ended) {
+      ended = true;
+      void reportStop(t, t.duration, true);
+      playerStore.set({ playing: false, position: 0 });
+    }
+    return;
+  }
+  if (s.playing && Date.now() - lastReport > REPORT_INTERVAL_MS) {
+    lastReport = Date.now();
+    void report(t, s.currentTime, false);
+  }
+}
+
+/** Reports progress to the server, or stores it locally to sync later. */
+async function report(t: Track, position: number, paused: boolean) {
+  void setLocalPosition(t.id, position);
+  const { api } = getCurrent();
+  if (api && networkStore.get().online) {
+    try {
+      await reportProgress(api, t.id, position, paused);
+      return;
+    } catch { /* fall through */ }
+  }
+  await savePendingProgress(t.id, position, false);
+}
+
+async function reportStop(t: Track, position: number, played: boolean) {
+  await setLocalPosition(t.id, played ? 0 : position);
+  const { api } = getCurrent();
+  if (api && networkStore.get().online) {
+    try {
+      await reportStopped(api, t.id, played ? t.duration : position);
+      return;
+    } catch { /* fall through */ }
+  }
+  await savePendingProgress(t.id, played ? 0 : position, played);
+}
+
+/**
+ * Starts the queue's song `q` from scratch: the native playlist is rebuilt with it and the next songs behind it.
+ * (Moving on to a song that is already loaded, like Next, doesn't come through here: that is a plain skip, gapless.)
+ */
+async function startAt(q: number, autoplay: boolean) {
+  const t = playerStore.get().queue[q];
+  if (!t) return;
+  const source = sourceFor(t);
+  if (!source) {
+    playerStore.set({ index: q, error: 'This track is not downloaded and you are offline.', playing: false });
+    return;
+  }
+  const p = ensurePlaylist();
+  // Music needs the exclusive session (the clicker sound may have switched it to mixing).
+  enterExclusiveSession();
+  starting = true;
+  try {
+    p.pause();
+    p.clear();
+    loaded = [q];
+    nativeIndex = 0;
+    ended = false;
+    userChange = false;
+    p.add(source);
+    refill();
+    // (No skipTo(0) here: on iOS that rebuilds every prepared item. The first item added is already the one that plays.)
+
+    // A song you start always begins at the start; only pausing and pressing play continues where it stopped
+    // (that never comes through here).
+    beginTrack(q, 0);
+    p.setActiveForLockScreen(true, { title: t.name, artist: t.artist, albumTitle: t.albumName });
+    if (autoplay) p.play();
+  } catch (e) {
+    console.warn('[player] could not start:', e instanceof Error ? e.message : e);
+  } finally {
+    starting = false;
+  }
+}
+
+// ---- public controls ----
+
+/**
+ * Starts playing a list. shuffle is set every time: on when the list was started shuffled (Play Shuffled,
+ * Random Shuffled), off when started in order, so the shuffle icon always shows what is really happening.
+ * With shuffle the song at startIndex plays first and the rest follow in random order.
+ */
+export async function playQueue(tracks: Track[], startIndex = 0, shuffle = false) {
+  const prev = currentTrack();
+  if (prev && playlist) await reportStop(prev, playlist.currentTime, false);
+  originalQueue = tracks;
+  playerStore.set({ shuffle });
+  if (shuffle) {
+    const first = tracks[startIndex];
+    const rest = shuffled(tracks.filter((_, i) => i !== startIndex));
+    playerStore.set({ queue: first ? [first, ...rest] : rest, index: -1 });
+    await startAt(0, true);
+  } else {
+    playerStore.set({ queue: tracks, index: -1 });
+    await startAt(startIndex, true);
+  }
+}
+
+function shuffled<T>(list: T[]): T[] {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/** After the queue's order changed under the playing song: what was loaded behind it is out of date, so it is reloaded. */
+function resyncWindow() {
+  if (!playlist || !loaded.length) return;
+  const { index } = playerStore.get();
+  // The playing song may have a new position in the queue; the songs before it are no longer reachable by a plain skip.
+  loaded = loaded.map((_, k) => (k === nativeIndex ? index : -1));
+  trimAhead();
+  refill();
+}
+
+/** Shuffle keeps the current song playing and shuffles the rest; off restores the album order. */
+export function setShuffle(on: boolean) {
+  const { queue, index } = playerStore.get();
+  const current = queue[index];
+  if (!current) return playerStore.set({ shuffle: on });
+  if (on) {
+    const rest = shuffled(queue.filter((_, i) => i !== index));
+    playerStore.set({ shuffle: true, queue: [current, ...rest], index: 0 });
+  } else {
+    const base = originalQueue.length ? originalQueue : queue;
+    playerStore.set({ shuffle: false, queue: base, index: Math.max(0, base.findIndex((t) => t.id === current.id)) });
+  }
+  resyncWindow();
+}
+
+export function setRepeat(repeat: RepeatMode) {
+  playerStore.set({ repeat });
+  // Remembered between launches.
+  updateSettings({ repeat });
+  // Repeat One loops the song itself; the other modes need the songs behind it loaded.
+  refill();
+}
+
+export function togglePlay() {
+  const p = ensurePlaylist();
+  const t = currentTrack();
+  if (!t) return;
+  if (p.playing) {
+    p.pause();
+    void report(t, p.currentTime, true);
+  } else if (ended) {
+    // The queue played to its end: start the last song again.
+    void startAt(playerStore.get().index, true);
+  } else {
+    enterExclusiveSession();
+    p.play();
+  }
+}
+
+/** Next song. If it is already loaded (it normally is) this is a plain skip, without a gap. */
+export async function next() {
+  const { index, queue, repeat } = playerStore.get();
+  const t = currentTrack();
+  if (!t || !playlist) return;
+  const target = index + 1 < queue.length ? index + 1 : repeat !== 'off' ? 0 : undefined;
+  if (target === undefined) return;
+  await reportStop(t, playlist.currentTime, false);
+  if (loaded[nativeIndex + 1] === target) {
+    userChange = true;
+    // next() moves on to the item that is already prepared. (skipTo rebuilds the whole queue on iOS, which is never gapless.)
+    playlist.next();
+  } else {
+    await startAt(target, true);
+  }
+}
+
+export async function previous() {
+  const { index } = playerStore.get();
+  if (playlist && playlist.currentTime > 3) return void playlist.seekTo(0);
+  const t = currentTrack();
+  if (!t || !playlist || index <= 0) return;
+  await reportStop(t, playlist.currentTime, false);
+  if (loaded[nativeIndex - 1] === index - 1) {
+    userChange = true;
+    playlist.skipTo(nativeIndex - 1);
+  } else {
+    await startAt(index - 1, true);
+  }
+}
+
+/** Pauses playback without touching the queue (the Music Quiz does this before it starts). */
+export function pauseMain() {
+  if (playlist?.playing) {
+    const t = currentTrack();
+    playlist.pause();
+    if (t) void report(t, playlist.currentTime, true);
+  }
+}
+
+export async function seek(seconds: number) {
+  await playlist?.seekTo(seconds);
+}
+
+/** App volume, 0..1 (on top of the phone's own volume). */
+export function setVolume(v: number) {
+  const volume = Math.max(0, Math.min(1, v));
+  if (playlist) playlist.volume = volume;
+  playerStore.set({ volume });
+}

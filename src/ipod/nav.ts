@@ -1,0 +1,251 @@
+import type { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import type { ComponentProps } from 'react';
+import { createStore } from '../lib/store';
+import { playClickSound } from './clickSound';
+import { settingsStore } from './settings';
+import type { QuizFilter } from './quizFilter';
+import type { SortChoice, SortConfig } from './sorting';
+
+/** A row in a menu. `open` pushes a page; `action` does something in place. */
+export interface MenuItem {
+  key: string;
+  label: string;
+  /** Small text on the right (status, %, duration). */
+  detail?: string;
+  /** Shows the ">" arrow. Defaults to true when `open` is set. */
+  chevron?: boolean;
+  /** Marks the playing track with a speaker icon. */
+  playing?: boolean;
+  dim?: boolean;
+  /** Second line under the label (rich rows, e.g. the artist under an album title). */
+  subtitle?: string;
+  /** Cover thumbnail for rich rows: a URI, or null for a placeholder when there's no cover. */
+  thumb?: string | null;
+  /** What the row is filed under for the letter indicator (e.g. the artist when sorted by artist). Undefined when the list isn't sorted by a name. */
+  sortText?: string;
+  /** Top-of-list command (Play, Play Shuffled, Download): tinted row with an icon, set apart from the tracks. */
+  header?: boolean;
+  icon?: IconName;
+  /** Last row of the header group: draws the heavier divider below it. */
+  groupEnd?: boolean;
+  /** Jellyfin item id this row stands for (album, song, artist, playlist), so it can be favourited from Quick Settings. */
+  favId?: string;
+  /** Whether it is a favourite on the server (an app-side change is layered on top, see favorites.ts). */
+  favorite?: boolean;
+  /** A setting row: the left and right wheel buttons call this (-1 and +1) instead of skipping tracks. */
+  adjust?: (dir: 1 | -1) => void;
+  open?: () => Page;
+  action?: () => void | Promise<void>;
+}
+
+type IconName = ComponentProps<typeof Ionicons>['name'];
+
+/**
+ * One entry in the quick settings popup (hold the centre button). `value` is what's shown on the right,
+ * `next` runs when the centre button is pressed on it.
+ */
+export interface QuickSetting {
+  key: string;
+  label: string;
+  value: () => string;
+  next: () => void;
+  /** The left and right wheel buttons call this (-1 and +1) while the popup is open. Left out when it isn't adjustable. */
+  change?: (dir: 1 | -1) => void;
+}
+
+/** Data each menu page loaded, so the quick menu can build page-specific entries from it (see `Page.quick`). */
+const pageData = new Map<string, unknown>();
+export const setPageData = (pageId: string, data: unknown) => { pageData.set(pageId, data); };
+export const getPageData = (pageId: string) => pageData.get(pageId);
+
+/** "12 / 340" for the title bar: which item of the list is highlighted. Set by the screen that is showing, null otherwise. */
+export const counterStore = createStore<{ text: string | null }>({ text: null });
+
+/** The highlighted item that can be favourited, published by the screen that is showing (null when there is none). */
+export interface FavTarget {
+  id: string;
+  /** What the server said when the list was loaded. */
+  base?: boolean;
+}
+export const highlightStore = createStore<{ target: FavTarget | null }>({ target: null });
+
+/** Which slow action (loading a random album, ...) is running, so its menu row can show "Loading…". */
+export const busyStore = createStore<{ key: string | null }>({ key: null });
+
+/** Runs a slow action while showing it as busy; a failure shows "Failed" on the row for a moment. */
+export async function withBusy(key: string, task: () => Promise<void>) {
+  if (busyStore.get().key) return;
+  busyStore.set({ key });
+  try {
+    await task();
+    busyStore.set({ key: null });
+  } catch (e) {
+    console.warn(`[${key}] failed:`, e instanceof Error ? e.message : e);
+    busyStore.set({ key: `${key}:failed` });
+    setTimeout(() => busyStore.set({ key: null }), 2500);
+  }
+}
+
+export interface MenuContext {
+  /** Re-run `items` when these stores change (passed in by MenuView). */
+  rows: Record<string, unknown>;
+  currentTrackId?: string;
+  online: boolean;
+  /** The saved sort choice, when the page has a `sort` config. */
+  sort?: SortChoice;
+}
+
+export type Page =
+  | {
+      kind: 'menu';
+      id: string;
+      title: string;
+      /** Fetches data once when the page opens. */
+      load?: () => Promise<unknown>;
+      /** Builds rows from loaded data; re-run when downloads/player state change. */
+      items: (data: any, ctx: MenuContext) => MenuItem[];
+      empty?: string;
+      /** Tall two-line rows with a cover thumbnail, four to a screen (like the original's Albums list). */
+      rich?: boolean;
+      /** The last played album's cover floats across the right half of the screen (main and Music menus). */
+      art?: boolean;
+      /** Show "12 / 340" in the title bar: which of the list's items is highlighted (command rows like Play aren't counted). */
+      counter?: boolean;
+      /** Show a letter indicator while scrolling fast, whenever the list is sorted by a name. */
+      letters?: boolean;
+      /** What this list can be sorted by (Quick Settings). `items` receives the choice as `ctx.sort`. */
+      sort?: SortConfig;
+      /** Extra quick settings for this page, built from its loaded data (e.g. Download on an album). Listed last. */
+      quick?: (data: any) => QuickSetting[];
+    }
+  | { kind: 'nowPlaying'; id: 'now-playing'; title: string }
+  /** Search box with the on-screen keyboard; `results` builds the list page for a typed term. */
+  | { kind: 'search'; id: 'search'; title: string; results: (term: string) => Extract<Page, { kind: 'menu' }> }
+  /** A Music Quiz game on one theme (see quizFilter.ts). */
+  | { kind: 'quiz'; id: string; title: string; filter: QuizFilter }
+  | { kind: 'colorPicker'; id: 'colour-picker'; title: string }
+  | {
+      kind: 'coverFlow';
+      id: string;
+      title: string;
+      load: () => Promise<CoverItem[]>;
+      /** Page to open when the centre button is pressed on a cover. */
+      open: (item: CoverItem) => Page;
+      empty?: string;
+    };
+
+export interface CoverItem {
+  id: string;
+  title: string;
+  /** The artist; also what "sort by artist" uses. */
+  subtitle?: string;
+  imageUri?: string;
+  /** For sorting Cover Flow by year, length (seconds) or date added (milliseconds). */
+  year?: number;
+  duration?: number;
+  added?: number;
+  /** Marked as a favourite on the server (the item id is the album's). */
+  favorite?: boolean;
+}
+
+interface NavState {
+  stack: Page[];
+  /** Highlighted row per page id. */
+  selection: Record<string, number>;
+  /** First visible row per page id, so going back restores the same scroll position. */
+  scroll: Record<string, number>;
+  /** Centred cover per Cover Flow page, by item id, so it stays centred when the sort order changes. */
+  center: Record<string, string>;
+}
+
+export const navStore = createStore<NavState>({ stack: [], selection: {}, scroll: {}, center: {} });
+
+export function resetNav(root: Page) {
+  navStore.set({ stack: [root], selection: {}, scroll: {}, center: {} });
+}
+
+export function setCenter(pageId: string, itemId: string) {
+  navStore.set((s) => ({ center: { ...s.center, [pageId]: itemId } }));
+}
+
+export function setScroll(pageId: string, firstRow: number) {
+  if (navStore.get().scroll[pageId] === firstRow) return;
+  navStore.set((s) => ({ scroll: { ...s.scroll, [pageId]: firstRow } }));
+}
+
+export function push(page: Page) {
+  navStore.set((s) => {
+    // Opening Now Playing while it's already in the stack just jumps back to it.
+    const existing = s.stack.findIndex((p) => p.id === page.id);
+    if (existing >= 0) return { stack: s.stack.slice(0, existing + 1) };
+    return { stack: [...s.stack, page] };
+  });
+}
+
+export function pop() {
+  navStore.set((s) => (s.stack.length > 1 ? { stack: s.stack.slice(0, -1) } : {}));
+}
+
+export function setSelection(pageId: string, index: number) {
+  navStore.set((s) => ({ selection: { ...s.selection, [pageId]: index } }));
+}
+
+// ---- input routing: the wheel talks to whichever page is on top ----
+
+export interface InputHandler {
+  scroll: (delta: number) => void;
+  select: () => void;
+  /** The left (-1) and right (+1) wheel buttons. Return true when handled; otherwise they skip tracks. */
+  adjust?: (dir: 1 | -1) => boolean;
+  /** MENU (and a swipe from the left edge). Return true when the screen handled it itself (e.g. asked to confirm), otherwise it goes back. */
+  back?: () => boolean;
+}
+
+let handler: InputHandler | null = null;
+/** A popup (quick settings) takes the wheel while it's open, on top of the page. */
+let overlayHandler: (InputHandler & { close: () => void }) | null = null;
+
+export function registerInput(h: InputHandler | null) {
+  handler = h;
+}
+
+export function registerOverlayInput(h: (InputHandler & { close: () => void }) | null) {
+  overlayHandler = h;
+}
+
+export const input = {
+  scroll: (delta: number) => (overlayHandler ?? handler)?.scroll(delta),
+  select: () => (overlayHandler ?? handler)?.select(),
+  adjust: (dir: 1 | -1) => (overlayHandler ?? handler)?.adjust?.(dir) ?? false,
+  /** MENU closes an open popup first; otherwise goes back. */
+  menu: () => {
+    if (overlayHandler) return overlayHandler.close();
+    if (handler?.back?.()) return;
+    pop();
+  },
+};
+
+// ---- quick settings popup (long-press centre) ----
+
+export const quickMenuStore = createStore({ open: false });
+export const openQuickMenu = () => quickMenuStore.set({ open: true });
+export const closeQuickMenu = () => quickMenuStore.set({ open: false });
+
+// ---- clicker: vibration, sound, both or nothing (Settings > Clicker) ----
+
+function feedback(vibrate: () => Promise<void>) {
+  const mode = settingsStore.get().clicker;
+  if (mode === 'vibration' || mode === 'both') void vibrate().catch(() => {});
+  if (mode === 'sound' || mode === 'both') playClickSound();
+}
+
+/** One notch of the wheel. */
+export function tick() {
+  feedback(() => Haptics.selectionAsync());
+}
+
+/** A button press. */
+export function click() {
+  feedback(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light));
+}

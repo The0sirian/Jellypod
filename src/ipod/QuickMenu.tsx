@@ -1,0 +1,256 @@
+import { LinearGradient } from 'expo-linear-gradient';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { playerStore, setRepeat, setShuffle } from '../player/player';
+import { TitleBarBackground } from './drawn';
+import { downloadStore } from '../downloads/manager';
+import { effectiveFavorite, favoriteStore, toggleFavorite } from './favorites';
+import {
+  closeQuickMenu, getPageData, highlightStore, navStore, quickMenuStore, registerOverlayInput,
+  type FavTarget, type Page, type QuickSetting,
+} from './nav';
+import { lyricsStore } from '../lyrics/lyrics';
+import { settingsStore, updateSettings, updateSort } from './settings';
+import { ALBUM_SORT, currentSort, sortOption, type SortConfig } from './sorting';
+import { screen, useThemedStyles, type Palette } from './theme';
+
+/** The popup's contents depend on the screen it was opened on. */
+interface QuickContext {
+  /** Identifies the context: the popup starts again from the first row when this changes. */
+  id: string;
+  title: string;
+  settings: QuickSetting[];
+}
+
+const REPEAT_LABEL = { off: 'Off', one: 'One', all: 'All' } as const;
+/** All is the normal setting, so it comes first when stepping through. */
+const REPEAT_ORDER = ['all', 'one', 'off'] as const;
+
+const playbackSettings: QuickSetting[] = [
+  {
+    key: 'shuffle',
+    label: 'Shuffle',
+    value: () => (playerStore.get().shuffle ? 'Songs' : 'Off'),
+    next: () => setShuffle(!playerStore.get().shuffle),
+    change: () => setShuffle(!playerStore.get().shuffle),
+  },
+  {
+    key: 'repeat',
+    label: 'Repeat',
+    value: () => REPEAT_LABEL[playerStore.get().repeat],
+    next: () => cycleRepeat(1),
+    change: cycleRepeat,
+  },
+];
+
+const toggleLyrics = () => updateSettings({ showLyrics: !settingsStore.get().showLyrics });
+/** Show the synced lyrics on Now Playing instead of the cover. */
+const lyricsSettings: QuickSetting[] = [{
+  key: 'lyrics',
+  label: 'Lyrics',
+  value: () => (settingsStore.get().showLyrics ? 'On' : 'Off'),
+  next: toggleLyrics,
+  change: toggleLyrics,
+}, {
+  // Positive lights the lines up earlier, negative later. The centre button steps up (and wraps), the left and right
+  // wheel buttons step down and up.
+  key: 'lyrics-timing',
+  label: 'Lyrics Timing',
+  value: () => {
+    const offset = settingsStore.get().lyricsOffset;
+    return `${offset >= 0 ? '+' : ''}${offset.toFixed(1)} s`;
+  },
+  next: () => changeLyricsTiming(settingsStore.get().lyricsOffset >= LYRICS_OFFSET_MAX ? -99 : 1),
+  change: changeLyricsTiming,
+}];
+
+const LYRICS_OFFSET_MIN = -2;
+const LYRICS_OFFSET_MAX = 3;
+/** Steps the timing by a tenth of a second (a big negative "dir" jumps back to the lowest). */
+function changeLyricsTiming(dir: number) {
+  const now = settingsStore.get().lyricsOffset;
+  const next = dir <= -50 ? LYRICS_OFFSET_MIN : Math.round((now + dir * 0.1) * 10) / 10;
+  updateSettings({ lyricsOffset: Math.max(LYRICS_OFFSET_MIN, Math.min(LYRICS_OFFSET_MAX, next)) });
+}
+
+function cycleRepeat(dir: 1 | -1) {
+  const index = REPEAT_ORDER.indexOf(playerStore.get().repeat);
+  setRepeat(REPEAT_ORDER[(index + dir + REPEAT_ORDER.length) % REPEAT_ORDER.length]);
+}
+
+/** Sort by / Order for one kind of list. "Sort by" is left out when the list has only one way to sort. */
+function sortSettings(config: SortConfig): QuickSetting[] {
+  const choice = () => currentSort(config, settingsStore.get().sorts);
+  const changeSort = (dir: 1 | -1) => {
+    const now = choice();
+    const index = config.options.findIndex((o) => o.key === now.key);
+    const count = config.options.length;
+    updateSort(config.id, { ...now, key: config.options[(index + dir + count) % count].key });
+  };
+  const flipOrder = () => updateSort(config.id, { ...choice(), desc: !choice().desc });
+  const settings: QuickSetting[] = [];
+  if (config.options.length > 1) {
+    settings.push({
+      key: 'sort',
+      label: 'Sort by',
+      value: () => sortOption(config, choice()).label,
+      next: () => changeSort(1),
+      change: changeSort,
+    });
+  }
+  settings.push({
+    key: 'order',
+    label: 'Order',
+    value: () => sortOption(config, choice()).orders[choice().desc ? 1 : 0],
+    next: flipOrder,
+    change: flipOrder,
+  });
+  return settings;
+}
+
+const sortContexts = new Map<string, QuickSetting[]>();
+/** Sort by / Order for a list that has a sort (built once per kind of list). */
+function listSortSettings(page: Extract<Page, { kind: 'menu' }>): QuickSetting[] {
+  const config = page.sort;
+  if (!config) return [];
+  let settings = sortContexts.get(config.id);
+  if (!settings) {
+    settings = sortSettings(config);
+    sortContexts.set(config.id, settings);
+  }
+  return settings;
+}
+
+/** Favorite: toggles the favourite mark of the highlighted album, song, artist or playlist (none when nothing favouritable is highlighted). */
+function favoriteSettings(target: FavTarget | null): QuickSetting[] {
+  if (!target) return [];
+  const toggle = () => void toggleFavorite(target.id, target.base);
+  return [{
+    key: 'favorite',
+    label: 'Favorite',
+    value: () => (effectiveFavorite(target.id, target.base) ? 'On' : 'Off'),
+    next: toggle,
+    change: toggle,
+  }];
+}
+
+/**
+ * What the popup offers on each screen, or null when there is nothing to offer (then holding the centre
+ * button does nothing). Shuffle and Repeat are only on Now Playing. To give another screen quick settings,
+ * add a case here.
+ */
+function contextFor(page: Page | undefined): QuickContext | null {
+  if (!page) return null;
+  const highlighted = highlightStore.get().target;
+
+  if (page.kind === 'nowPlaying') {
+    // Favorite applies to the song that is playing.
+    const { queue, index } = playerStore.get();
+    const track = queue[index];
+    const target = track ? { id: track.id, base: track.favorite } : null;
+    // Lyrics only when this song has synced lyrics.
+    const lyrics = lyricsStore.get();
+    const haveLyrics = !!track && lyrics.trackId === track.id && !!lyrics.lines && lyrics.lines.length > 0;
+    return {
+      id: `playback${target ? '-fav' : ''}${haveLyrics ? '-lyrics' : ''}`,
+      title: 'Quick Settings',
+      settings: [...playbackSettings, ...favoriteSettings(target), ...(haveLyrics ? lyricsSettings : [])],
+    };
+  }
+  if (page.kind === 'coverFlow') {
+    // Cover Flow sorts the albums, the same choice as the Albums lists; Favorite applies to the album in the middle.
+    return { id: `coverflow${highlighted ? '-fav' : ''}`, title: 'Cover Flow', settings: [...sortSettings(ALBUM_SORT), ...favoriteSettings(highlighted)] };
+  }
+  if (page.kind !== 'menu') return null;
+  // Page-specific entries (like Download on an album) are built from what the page loaded and come last,
+  // so a quick press on the first rows can never trigger them by accident.
+  const data = getPageData(page.id);
+  const extra = page.quick && data !== undefined ? page.quick(data) : [];
+  const settings = [...listSortSettings(page), ...favoriteSettings(highlighted), ...extra];
+  if (!settings.length) return null;
+  return { id: `list-${page.id}${highlighted ? '-fav' : ''}`, title: 'Quick Settings', settings };
+}
+
+/** Whether holding the centre button opens the popup on the current screen. */
+export function canOpenQuickMenu(): boolean {
+  const { stack } = navStore.get();
+  return contextFor(stack[stack.length - 1]) !== null;
+}
+
+/**
+ * Popup opened by holding the centre button (not on a real iPod). Wheel moves the highlight, centre changes
+ * the highlighted setting (so do the left and right wheel buttons), MENU (or tapping outside) closes it.
+ */
+export function QuickMenu() {
+  const open = quickMenuStore.use((s) => s.open);
+  const page = navStore.use((s) => s.stack[s.stack.length - 1]);
+  const context = contextFor(page);
+  // If the screen changed while the popup was open and the new one has nothing to offer, close it.
+  const hasContext = context !== null;
+  useEffect(() => { if (open && !hasContext) closeQuickMenu(); }, [open, hasContext]);
+  if (!open || !context) return null;
+  return <QuickMenuPanel key={context.id} context={context} />;
+}
+
+function QuickMenuPanel({ context }: { context: QuickContext }) {
+  const { styles, palette } = useThemedStyles(makeStyles);
+  const [selected, setSelected] = useState(0);
+  // Re-render when any value shown here changes.
+  playerStore.use((s) => `${s.shuffle}-${s.repeat}`);
+  settingsStore.use((s) => s.sorts);
+  settingsStore.use((s) => `${s.showLyrics}-${s.lyricsOffset}`);
+  downloadStore.use((s) => s.rows); // download progress, for page entries like Download
+  favoriteStore.use((s) => s.overrides);
+
+  // Latest values for the wheel handler, updated after each render (not during it).
+  const latest = useRef({ selected, settings: context.settings });
+  useLayoutEffect(() => { latest.current = { selected, settings: context.settings }; });
+
+  useEffect(() => {
+    registerOverlayInput({
+      // Only ever one row per notch here, however fast the wheel is spinning.
+      scroll: (d) => setSelected((s) => Math.max(0, Math.min(latest.current.settings.length - 1, s + Math.sign(d)))),
+      select: () => latest.current.settings[latest.current.selected]?.next(),
+      // The left and right wheel buttons change the highlighted setting (nothing happens on rows that can't be adjusted).
+      adjust: (dir) => { latest.current.settings[latest.current.selected]?.change?.(dir); return true; },
+      close: closeQuickMenu,
+    });
+    return () => registerOverlayInput(null);
+  }, []);
+
+  return (
+    <Pressable style={styles.backdrop} onPress={closeQuickMenu}>
+      {/* Inner Pressable swallows taps so tapping the panel doesn't close it. */}
+      <Pressable style={styles.panel} onPress={() => {}}>
+        <View style={styles.header}>
+          <TitleBarBackground />
+          <Text style={styles.headerText}>{context.title}</Text>
+        </View>
+        {context.settings.map((item, i) => {
+          const hi = i === selected;
+          return (
+            <Pressable key={item.key} style={styles.row} onPress={() => { setSelected(i); item.next(); }}>
+              {hi ? <LinearGradient colors={palette.highlight} style={StyleSheet.absoluteFill} /> : null}
+              <Text style={[styles.label, hi && styles.hiText]}>{item.label}</Text>
+              <Text style={[styles.value, hi && styles.hiText]}>{item.value()}</Text>
+            </Pressable>
+          );
+        })}
+      </Pressable>
+    </Pressable>
+  );
+}
+
+const makeStyles = (p: Palette) => StyleSheet.create({
+  backdrop: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' },
+  panel: {
+    width: '80%', backgroundColor: p.bg, overflow: 'hidden',
+    borderWidth: 1, borderColor: p.panelBorder,
+  },
+  header: { height: 22, justifyContent: 'center', paddingHorizontal: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: p.titleBorder },
+  headerText: { fontSize: 13, fontWeight: '600', color: p.titleText },
+  row: { height: screen.rowHeight, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 },
+  label: { flex: 1, fontSize: 16, fontWeight: '700', color: p.text },
+  value: { fontSize: 14, fontWeight: '600', color: p.muted },
+  hiText: { color: p.highlightText },
+});

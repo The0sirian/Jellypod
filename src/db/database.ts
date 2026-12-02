@@ -1,0 +1,178 @@
+import * as SQLite from 'expo-sqlite';
+import type { Album, Track } from '../api/types';
+
+export type DownloadStatus = 'queued' | 'downloading' | 'paused' | 'done' | 'error';
+
+export interface DownloadRow {
+  item_id: string;
+  album_id: string | null;
+  status: DownloadStatus;
+  /** File name relative to the downloads folder (the app container path changes on re-sign). */
+  file_name: string;
+  bytes_written: number;
+  bytes_total: number;
+  resume_data: string | null;
+  error: string | null;
+  created_at: number;
+}
+
+export interface PendingProgressRow {
+  item_id: string;
+  position: number;
+  played: number;
+  updated_at: number;
+}
+
+let db: SQLite.SQLiteDatabase | null = null;
+
+export function getDb(): SQLite.SQLiteDatabase {
+  if (db) return db;
+  db = SQLite.openDatabaseSync('jellypod.db');
+  db.execSync(`
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE IF NOT EXISTS downloads (
+      item_id TEXT PRIMARY KEY NOT NULL,
+      album_id TEXT,
+      status TEXT NOT NULL,
+      file_name TEXT NOT NULL,
+      bytes_written INTEGER NOT NULL DEFAULT 0,
+      bytes_total INTEGER NOT NULL DEFAULT 0,
+      resume_data TEXT,
+      error TEXT,
+      created_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS tracks (id TEXT PRIMARY KEY NOT NULL, album_id TEXT, json TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS albums (id TEXT PRIMARY KEY NOT NULL, json TEXT NOT NULL, image_file TEXT);
+    CREATE TABLE IF NOT EXISTS pending_progress (
+      item_id TEXT PRIMARY KEY NOT NULL,
+      position REAL NOT NULL,
+      played INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS local_positions (item_id TEXT PRIMARY KEY NOT NULL, position REAL NOT NULL);
+    CREATE TABLE IF NOT EXISTS lyrics (item_id TEXT PRIMARY KEY NOT NULL, json TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS history (played_at INTEGER NOT NULL, item_id TEXT NOT NULL, json TEXT NOT NULL);
+  `);
+  return db;
+}
+
+// ---- metadata cache ----
+
+export async function cacheAlbum(album: Album, imageFile: string | null) {
+  await getDb().runAsync(
+    'INSERT OR REPLACE INTO albums (id, json, image_file) VALUES (?, ?, COALESCE(?, (SELECT image_file FROM albums WHERE id = ?)))',
+    album.id, JSON.stringify(album), imageFile, album.id,
+  );
+}
+
+export async function cacheTrack(track: Track) {
+  await getDb().runAsync('INSERT OR REPLACE INTO tracks (id, album_id, json) VALUES (?, ?, ?)', track.id, track.albumId ?? null, JSON.stringify(track));
+}
+
+export async function getCachedAlbums(): Promise<(Album & { imageFile: string | null })[]> {
+  const rows = await getDb().getAllAsync<{ json: string; image_file: string | null }>('SELECT json, image_file FROM albums');
+  return rows.map((r) => ({ ...(JSON.parse(r.json) as Album), imageFile: r.image_file }));
+}
+
+export async function getCachedTracks(): Promise<Track[]> {
+  const rows = await getDb().getAllAsync<{ json: string }>('SELECT json FROM tracks');
+  return rows.map((r) => JSON.parse(r.json) as Track);
+}
+
+// ---- downloads ----
+
+export async function getDownloads(): Promise<DownloadRow[]> {
+  return getDb().getAllAsync<DownloadRow>('SELECT * FROM downloads ORDER BY created_at');
+}
+
+export async function getDownload(itemId: string): Promise<DownloadRow | null> {
+  return getDb().getFirstAsync<DownloadRow>('SELECT * FROM downloads WHERE item_id = ?', itemId);
+}
+
+export async function insertDownload(row: Pick<DownloadRow, 'item_id' | 'album_id' | 'file_name'>) {
+  await getDb().runAsync(
+    "INSERT OR IGNORE INTO downloads (item_id, album_id, status, file_name, created_at) VALUES (?, ?, 'queued', ?, ?)",
+    row.item_id, row.album_id, row.file_name, Date.now(),
+  );
+}
+
+export async function updateDownload(itemId: string, patch: Partial<Omit<DownloadRow, 'item_id'>>) {
+  const keys = Object.keys(patch) as (keyof typeof patch)[];
+  if (!keys.length) return;
+  const sql = `UPDATE downloads SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE item_id = ?`;
+  await getDb().runAsync(sql, ...keys.map((k) => (patch[k] ?? null) as SQLite.SQLiteBindValue), itemId);
+}
+
+export async function deleteDownloadRow(itemId: string) {
+  await getDb().runAsync('DELETE FROM downloads WHERE item_id = ?', itemId);
+}
+
+/** Removes album metadata once no downloaded tracks reference it. Returns image file names to delete. */
+export async function pruneOrphans(): Promise<string[]> {
+  const d = getDb();
+  await d.runAsync('DELETE FROM tracks WHERE id NOT IN (SELECT item_id FROM downloads)');
+  const orphans = await d.getAllAsync<{ image_file: string | null }>(
+    'SELECT image_file FROM albums WHERE id NOT IN (SELECT album_id FROM downloads WHERE album_id IS NOT NULL)',
+  );
+  await d.runAsync('DELETE FROM albums WHERE id NOT IN (SELECT album_id FROM downloads WHERE album_id IS NOT NULL)');
+  return orphans.map((o) => o.image_file).filter((f): f is string => !!f);
+}
+
+// ---- playback progress ----
+
+export async function savePendingProgress(itemId: string, position: number, played: boolean) {
+  await getDb().runAsync(
+    'INSERT OR REPLACE INTO pending_progress (item_id, position, played, updated_at) VALUES (?, ?, MAX(?, COALESCE((SELECT played FROM pending_progress WHERE item_id = ?), 0)), ?)',
+    itemId, position, played ? 1 : 0, itemId, Date.now(),
+  );
+}
+
+export async function getPendingProgress(): Promise<PendingProgressRow[]> {
+  return getDb().getAllAsync<PendingProgressRow>('SELECT * FROM pending_progress ORDER BY updated_at');
+}
+
+export async function clearPendingProgress(itemId: string, updatedAt: number) {
+  await getDb().runAsync('DELETE FROM pending_progress WHERE item_id = ? AND updated_at = ?', itemId, updatedAt);
+}
+
+export async function setLocalPosition(itemId: string, position: number) {
+  await getDb().runAsync('INSERT OR REPLACE INTO local_positions (item_id, position) VALUES (?, ?)', itemId, position);
+}
+
+export async function getLocalPosition(itemId: string): Promise<number> {
+  const r = await getDb().getFirstAsync<{ position: number }>('SELECT position FROM local_positions WHERE item_id = ?', itemId);
+  return r?.position ?? 0;
+}
+
+export async function clearAllData() {
+  getDb().execSync('DELETE FROM downloads; DELETE FROM tracks; DELETE FROM albums; DELETE FROM pending_progress; DELETE FROM local_positions;');
+}
+
+// ---- lyrics ----
+
+/** Lyrics kept on the phone as JSON (an empty list means the song has none), so they also work offline. */
+export async function getCachedLyrics(itemId: string): Promise<string | null> {
+  const r = await getDb().getFirstAsync<{ json: string }>('SELECT json FROM lyrics WHERE item_id = ?', itemId);
+  return r?.json ?? null;
+}
+
+export async function cacheLyrics(itemId: string, json: string) {
+  await getDb().runAsync('INSERT OR REPLACE INTO lyrics (item_id, json) VALUES (?, ?)', itemId, json);
+}
+
+// ---- recently played ----
+
+/** Remembers that a song started playing. Only the last 300 plays are kept. */
+export async function addHistory(track: Track) {
+  await getDb().runAsync('INSERT INTO history (played_at, item_id, json) VALUES (?, ?, ?)', Date.now(), track.id, JSON.stringify(track));
+  await getDb().runAsync('DELETE FROM history WHERE rowid <= (SELECT MAX(rowid) FROM history) - 300');
+}
+
+/** The most recently played songs, newest first, each song once (at its latest play). */
+export async function getHistory(limit: number): Promise<Track[]> {
+  const rows = await getDb().getAllAsync<{ json: string }>(
+    'SELECT json FROM history WHERE rowid IN (SELECT MAX(rowid) FROM history GROUP BY item_id) ORDER BY rowid DESC LIMIT ?',
+    limit,
+  );
+  return rows.map((r) => JSON.parse(r.json) as Track);
+}

@@ -1,0 +1,171 @@
+import { useLayoutEffect, useRef, useState } from 'react';
+import { Animated, Easing, PanResponder, StyleSheet, View } from 'react-native';
+import { ArtPane } from './ArtPane';
+import { ColorPickerView } from './ColorPickerView';
+import { CoverFlowView } from './CoverFlowView';
+import { MenuView } from './MenuView';
+import { input, navStore, type Page } from './nav';
+import { NowPlayingView } from './NowPlayingView';
+import { QuizView } from './QuizView';
+import { SearchView } from './SearchView';
+
+/** How long a screen change takes. */
+const DURATION_MS = 280;
+/** A swipe that starts this close to the left edge of the screen (in points) and moves right goes back. */
+const EDGE_PX = 30;
+
+/** Menus with `art` use the left half of the screen; the cover pane takes the right half. */
+const isHalf = (page: Page) => page.kind === 'menu' && !!page.art;
+
+interface Layer {
+  page: Page;
+  /** Unique per visit, so a page that is opened again is a new screen with its own state. */
+  uid: number;
+}
+
+interface State {
+  current: Layer | null;
+  /** The screen that is leaving, kept on screen until the animation ends. */
+  previous: Layer | null;
+  dir: 'push' | 'pop';
+  /** Stack depth when `current` became current: tells a push from a pop. */
+  depth: number;
+}
+
+type Range = [number, number];
+
+function PageView({ page, active }: { page: Page; active: boolean }) {
+  switch (page.kind) {
+    case 'nowPlaying': return <NowPlayingView active={active} />;
+    case 'coverFlow': return <CoverFlowView page={page} active={active} />;
+    case 'colorPicker': return <ColorPickerView active={active} />;
+    case 'search': return <SearchView page={page} active={active} />;
+    case 'quiz': return <QuizView active={active} filter={page.filter} />;
+    default: return <MenuView page={page} active={active} />;
+  }
+}
+
+/**
+ * Shows the current screen and animates changes between screens:
+ *  - menu to menu (both with the cover pane): the list slides sideways within its half, the cover stays;
+ *  - menu with the cover pane to a full-screen view (Cover Flow, Now Playing, a long list): the list
+ *    slides off to the left and the cover to the right, like curtains opening onto the new screen;
+ *    going back, they slide in again;
+ *  - full-screen to full-screen: a normal slide.
+ * The cover pane lives here, outside the pages, so it is never rebuilt: it keeps floating across menu changes.
+ */
+export function ScreenStack() {
+  const stack = navStore.use((s) => s.stack);
+  const top = stack[stack.length - 1];
+  const [width, setWidth] = useState(0);
+  // Swipe from the left edge: the same as pressing MENU (so a screen like the quiz can still ask first).
+  const areaRef = useRef<React.ComponentRef<typeof View>>(null);
+  const [areaX] = useState({ x: 0 });
+  const [swipeBack] = useState(() =>
+    PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_e, g) =>
+        g.x0 - areaX.x < EDGE_PX && g.dx > 14 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+      onPanResponderRelease: (_e, g) => { if (g.dx > 60 || g.vx > 0.5) input.menu(); },
+    }),
+  );
+  const [anim] = useState(() => new Animated.Value(1));
+  const [state, setState] = useState<State>({ current: null, previous: null, dir: 'push', depth: 0 });
+
+  // When the top page changes, keep the old one around for the animation
+  // (adjusting state during render, so the new page is never drawn at rest for a frame first).
+  if (top && top !== state.current?.page) {
+    setState({
+      current: { page: top, uid: (state.current?.uid ?? 0) + 1 },
+      previous: state.current,
+      dir: stack.length > state.depth ? 'push' : 'pop',
+      depth: stack.length,
+    });
+  }
+
+  const uid = state.current?.uid;
+  const hasPrevious = !!state.previous;
+  useLayoutEffect(() => {
+    if (!hasPrevious) return;
+    anim.setValue(0);
+    const running = Animated.timing(anim, { toValue: 1, duration: DURATION_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true });
+    running.start(({ finished }) => {
+      if (finished) setState((s) => (s.current?.uid === uid ? { ...s, previous: null } : s));
+    });
+    return () => running.stop();
+  }, [uid, hasPrevious, anim]);
+
+  const { current, previous, dir } = state;
+  const half = width / 2;
+  const curHalf = !!current && isHalf(current.page);
+  const prevHalf = !!previous && isHalf(previous.page);
+  const push = dir === 'push';
+
+  // Where each part starts and ends (horizontal offsets). Everything ends at rest, with the current page at 0.
+  let curX: Range = [0, 0];
+  let prevX: Range = [0, 0];
+  if (previous && curHalf && prevHalf) {
+    prevX = push ? [0, -half] : [0, half];
+    curX = push ? [half, 0] : [-half, 0];
+  } else if (previous && prevHalf) {
+    // Curtains open: the list and cover slide away, the new screen is already underneath.
+    prevX = [0, -half];
+  } else if (previous && curHalf) {
+    // Curtains close: the list and cover slide back in over the screen that is leaving.
+    curX = [-half, 0];
+  } else if (previous) {
+    prevX = push ? [0, -width] : [0, width];
+    curX = push ? [width, 0] : [-width, 0];
+  }
+  const artTo = curHalf ? 0 : half;
+  const artFrom = previous ? (prevHalf ? 0 : half) : artTo;
+
+  const move = (range: Range) => anim.interpolate({ inputRange: [0, 1], outputRange: range });
+  const layers = [state.previous, state.current].filter((l): l is Layer => !!l);
+  const render = (layer: Layer, isHalfLayer: boolean) => {
+    const isCurrent = layer === current;
+    return (
+      <Animated.View
+        key={layer.uid}
+        style={[
+          isHalfLayer ? StyleSheet.absoluteFill : styles.full,
+          { zIndex: isCurrent ? 2 : 1, transform: [{ translateX: move(isCurrent ? curX : prevX) }] },
+        ]}
+      >
+        <PageView page={layer.page} active={isCurrent} />
+      </Animated.View>
+    );
+  };
+
+  const fulls = layers.filter((l) => !isHalf(l.page));
+  const halves = layers.filter((l) => isHalf(l.page));
+
+  return (
+    <View
+      ref={areaRef}
+      style={styles.area}
+      onLayout={(e) => {
+        setWidth(e.nativeEvent.layout.width);
+        areaRef.current?.measureInWindow((x) => { areaX.x = x; });
+      }}
+      {...swipeBack.panHandlers}
+    >
+      {fulls.map((l) => render(l, false))}
+      {halves.length ? (
+        // Clips the list to the left half, so a new menu slides in from the middle of the screen.
+        <View pointerEvents="box-none" style={[styles.halfClip, { width: half }]}>
+          {halves.map((l) => render(l, true))}
+        </View>
+      ) : null}
+      <Animated.View pointerEvents="none" style={[styles.art, { width: half, transform: [{ translateX: move([artFrom, artTo]) }] }]}>
+        <ArtPane />
+      </Animated.View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  area: { flex: 1, overflow: 'hidden' },
+  full: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
+  halfClip: { position: 'absolute', left: 0, top: 0, bottom: 0, overflow: 'hidden', zIndex: 5 },
+  art: { position: 'absolute', right: 0, top: 0, bottom: 0, zIndex: 6 },
+});

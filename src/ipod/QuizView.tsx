@@ -1,0 +1,353 @@
+import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { getPlaylistTracks, getSongs } from '../api/library';
+import type { Track } from '../api/types';
+import { authHeaders, streamUrl } from '../api/urls';
+import { getCurrent } from '../auth/SessionContext';
+import { getCachedTracks } from '../db/database';
+import { downloadStore, localTrackUri } from '../downloads/manager';
+import { pauseMain } from '../player/player';
+import { networkStore } from '../sync/sync';
+import { pop, registerInput } from './nav';
+import { decadeYears, filterKey, type QuizFilter } from './quizFilter';
+import { settingsStore, updateSettings } from './settings';
+import { useThemedStyles, type Palette } from './theme';
+
+/** Questions per game, answers per question, and the time to answer (a faster answer scores more). */
+const ROUNDS = 10;
+const OPTIONS = 4;
+const TIME_MS = 10_000;
+/** How long the right answer stays on screen before the next question. */
+const RESULT_MS = 1600;
+/** Shorter songs are skipped: the clip needs room to start somewhere in the middle. */
+const MIN_SONG_S = 40;
+/** Songs fetched to pick questions and wrong answers from. */
+const POOL_SIZE = 150;
+const MAX_POINTS = 100;
+
+interface Question {
+  correct: Track;
+  /** The correct song and wrong answers, in random order. */
+  options: Track[];
+}
+
+type Phase = 'loading' | 'error' | 'playing' | 'result' | 'done';
+
+function shuffle<T>(list: T[]): T[] {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/**
+ * Songs to quiz on, for a theme: a random selection from the server (an artist, a genre, a playlist, a decade,
+ * favourites, or everything), or the downloaded songs when offline (the themes need the server).
+ */
+async function loadPool(filter: QuizFilter): Promise<Track[]> {
+  const { api, session } = getCurrent();
+  let songs: Track[];
+  if (api && session && networkStore.get().online) {
+    const random = { random: true, limit: POOL_SIZE };
+    switch (filter.kind) {
+      case 'favorites': songs = await getSongs(api, session.userId, { ...random, favorite: true }); break;
+      case 'artist': songs = await getSongs(api, session.userId, { ...random, artistId: filter.id }); break;
+      case 'genre': songs = await getSongs(api, session.userId, { ...random, genreId: filter.id }); break;
+      case 'decade': songs = await getSongs(api, session.userId, { ...random, years: decadeYears(filter.start) }); break;
+      case 'playlist': songs = await getPlaylistTracks(api, session.userId, filter.id); break;
+      default: songs = await getSongs(api, session.userId, random);
+    }
+  } else {
+    songs = (await getCachedTracks()).filter((t) => downloadStore.get().rows[t.id]?.status === 'done');
+  }
+  return songs.filter((t) => t.duration >= MIN_SONG_S);
+}
+function buildQuestions(pool: Track[]): Question[] {
+  // One song per title, so two copies of the same song can't be both the answer and a wrong answer.
+  const seen = new Set<string>();
+  const unique = pool.filter((t) => {
+    const key = t.name.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  if (unique.length < OPTIONS) return [];
+  return shuffle(unique).slice(0, ROUNDS).map((correct) => {
+    const wrong = shuffle(unique.filter((t) => t.id !== correct.id)).slice(0, OPTIONS - 1);
+    return { correct, options: shuffle([correct, ...wrong]) };
+  });
+}
+
+/** Every clip player that has been started and not yet stopped. */
+const clips = new Set<AudioPlayer>();
+
+/** Stops and releases all clips. Pausing first matters: releasing a player alone did not reliably silence it. */
+function stopAllClips() {
+  for (const player of clips) {
+    try { player.pause(); } catch { /* already gone */ }
+    try { player.remove(); } catch { /* already gone */ }
+  }
+  clips.clear();
+}
+
+/** Plays a clip from somewhere in the song's first two thirds, on its own player (the main queue is untouched). */
+function startClip(track: Track): AudioPlayer | null {
+  // Never two clips at once: whatever is still playing from before is stopped first.
+  stopAllClips();
+  const local = localTrackUri(track.id);
+  const { session } = getCurrent();
+  if (!local && !session) return null;
+  void setAudioModeAsync({ playsInSilentMode: true, interruptionMode: 'doNotMix' }).catch(() => {});
+  const player = createAudioPlayer(null, { updateInterval: 500 });
+  clips.add(player);
+  player.replace(local ? { uri: local } : { uri: streamUrl(session!, track.id), headers: authHeaders(session!) });
+  const latestStart = Math.max(0, track.duration - TIME_MS / 1000 - 2);
+  void player.seekTo(Math.min(latestStart, track.duration * (0.1 + Math.random() * 0.5))).catch(() => {});
+  player.play();
+  return player;
+}
+
+/** The game. Restarting is a new instance, so every game starts from a clean state. */
+export function QuizView({ active, filter }: { active: boolean; filter: QuizFilter }) {
+  const [attempt, setAttempt] = useState(0);
+  const restart = useCallback(() => setAttempt((a) => a + 1), []);
+  return <QuizGame key={attempt} active={active} filter={filter} onRestart={restart} onQuit={pop} />;
+}
+
+function QuizGame({ active, filter, onRestart, onQuit }: { active: boolean; filter: QuizFilter; onRestart: () => void; onQuit: () => void }) {
+  const { styles, palette } = useThemedStyles(makeStyles);
+  const [phase, setPhase] = useState<Phase>('loading');
+  const [message, setMessage] = useState('');
+  const [questions, setQuestions] = useState<Question[]>([]);
+  const [round, setRound] = useState(0);
+  const [score, setScore] = useState(0);
+  const [correctCount, setCorrectCount] = useState(0);
+  const [picked, setPicked] = useState<number | null>(null);
+  const [lastPoints, setLastPoints] = useState(0);
+  const [selected, setSelected] = useState(0);
+  const [remaining, setRemaining] = useState(TIME_MS);
+  // MENU pauses the game and asks whether to quit: the clip stops and the timer stands still until you answer.
+  const [confirming, setConfirming] = useState(false);
+  const [confirmSel, setConfirmSel] = useState(0);
+  // The best score is kept per theme.
+  const themeKey = filterKey(filter);
+  const best = settingsStore.use((s) => s.quizBests[themeKey] ?? 0);
+
+  // Latest values for the wheel and the timer, updated after each render (not during it).
+  const latest = useRef({ phase, selected, round, remaining, confirming, confirmSel });
+  useLayoutEffect(() => { latest.current = { phase, selected, round, remaining, confirming, confirmSel }; });
+
+  /** Back to the game: the question starts again with a full timer. */
+  const resume = useCallback(() => {
+    latest.current.remaining = TIME_MS;
+    setRemaining(TIME_MS);
+    setConfirming(false);
+  }, []);
+
+  // Load songs and build the questions. The music that was playing is paused first.
+  useEffect(() => {
+    let alive = true;
+    pauseMain();
+    loadPool(filter)
+      .then((pool) => {
+        if (!alive) return;
+        const built = buildQuestions(pool);
+        if (!built.length) {
+          setMessage(networkStore.get().online ? 'Not enough songs for a quiz' : 'Download at least 4 songs to play offline');
+          setPhase('error');
+          return;
+        }
+        setQuestions(built);
+        setPhase('playing');
+      })
+      .catch((e) => {
+        if (!alive) return;
+        setMessage(String(e?.message ?? e));
+        setPhase('error');
+      });
+    return () => { alive = false; };
+  }, [filter]);
+
+  /** Ends the question: `index` is the picked answer, or null when time ran out. */
+  const finishRound = useCallback((index: number | null) => {
+    const { phase: current, round: r, remaining: left } = latest.current;
+    if (current !== 'playing') return;
+    const question = questions[r];
+    const correctIndex = question.options.findIndex((o) => o.id === question.correct.id);
+    const right = index === correctIndex;
+    const points = right ? Math.round((left / TIME_MS) * MAX_POINTS) : 0;
+    latest.current = { ...latest.current, phase: 'result' };
+    setPicked(index);
+    setLastPoints(points);
+    setScore((s) => s + points);
+    setCorrectCount((c) => c + (right ? 1 : 0));
+    setPhase('result');
+  }, [questions]);
+
+  // The question: play the clip and count down. Leaving this phase stops both.
+  useEffect(() => {
+    if (phase !== 'playing' || confirming) return;
+    startClip(questions[round].correct);
+    const startedAt = Date.now();
+    const timer = setInterval(() => {
+      const left = Math.max(0, TIME_MS - (Date.now() - startedAt));
+      latest.current.remaining = left;
+      setRemaining(left);
+      if (left <= 0) finishRound(null);
+    }, 100);
+    return () => { clearInterval(timer); stopAllClips(); };
+  }, [phase, round, questions, finishRound, confirming]);
+
+  // Leaving the quiz (or restarting it) silences any clip that is still playing.
+  useEffect(() => stopAllClips, []);
+
+  // After showing the answer: the next question, or the end.
+  useEffect(() => {
+    if (phase !== 'result' || confirming) return;
+    const timer = setTimeout(() => {
+      if (round + 1 < questions.length) {
+        latest.current.remaining = TIME_MS;
+        setRemaining(TIME_MS);
+        setPicked(null);
+        setSelected(0);
+        setRound(round + 1);
+        setPhase('playing');
+      } else {
+        setPhase('done');
+      }
+    }, RESULT_MS);
+    return () => clearTimeout(timer);
+  }, [phase, round, questions.length, confirming]);
+
+  // Remember the best score.
+  useEffect(() => {
+    if (phase === 'done' && score > (settingsStore.get().quizBests[themeKey] ?? 0)) {
+      updateSettings({ quizBests: { ...settingsStore.get().quizBests, [themeKey]: score } });
+    }
+  }, [phase, score, themeKey]);
+
+  // Wheel: move between the answers. Centre button: answer (or play again at the end).
+  useEffect(() => {
+    if (!active) return;
+    registerInput({
+      scroll: (d) => {
+        const { phase: p, selected: s, confirming: asking, confirmSel: choice } = latest.current;
+        if (asking) setConfirmSel(Math.max(0, Math.min(1, choice + Math.sign(d))));
+        else if (p === 'playing') setSelected(Math.max(0, Math.min(OPTIONS - 1, s + Math.sign(d))));
+      },
+      select: () => {
+        const { phase: p, selected: s, confirming: asking, confirmSel: choice } = latest.current;
+        if (asking) { if (choice === 0) resume(); else onQuit(); }
+        else if (p === 'playing') finishRound(s);
+        else if (p === 'done') onRestart();
+      },
+      // MENU, holding MENU and the swipe from the left edge all land here: never leave in the middle of a game without asking.
+      back: () => {
+        const { phase: p, confirming: asking } = latest.current;
+        if (asking) { resume(); return true; }
+        if (p === 'playing' || p === 'result') { setConfirmSel(0); setConfirming(true); return true; }
+        return false;
+      },
+    });
+    return () => registerInput(null);
+  }, [active, finishRound, onRestart, onQuit, resume]);
+
+  if (phase === 'loading') return <View style={styles.center}><Text style={styles.line}>Getting songs…</Text></View>;
+  if (phase === 'error') return <View style={styles.center}><Text style={styles.line}>{message}</Text></View>;
+
+  if (phase === 'done') {
+    const record = score > 0 && score >= best;
+    return (
+      <View style={styles.center}>
+        <Text style={styles.bigTitle}>Quiz finished</Text>
+        <Text style={styles.bigScore}>{score}</Text>
+        <Text style={styles.line}>{correctCount} of {questions.length} right</Text>
+        <Text style={styles.line}>{record ? 'New best score!' : `Best score: ${best}`}</Text>
+        <Pressable onPress={onRestart} style={styles.again}>
+          <Text style={styles.againText}>Press the centre button to play again</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  const question = questions[round];
+  const answering = phase === 'playing';
+  const fraction = remaining / TIME_MS;
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.status}>
+        <Text style={styles.statusText}>Question {round + 1} of {questions.length}</Text>
+        <Text style={styles.statusText}>
+          Score {score}{phase === 'result' && lastPoints > 0 ? `  +${lastPoints}` : ''}
+        </Text>
+      </View>
+      <View style={styles.timerTrack}>
+        <View style={[styles.timerFill, { width: `${fraction * 100}%`, backgroundColor: fraction < 0.3 ? palette.bad : '#2784e6' }]} />
+      </View>
+      <Text style={styles.prompt}>{answering ? 'Which song is playing?' : picked === null ? 'Time is up!' : ' '}</Text>
+      <View style={styles.options}>
+        {question.options.map((track, i) => {
+          const isCorrect = track.id === question.correct.id;
+          const hi = answering && i === selected;
+          // After answering: the right song turns green, a wrong pick turns red.
+          const background = !answering ? (isCorrect ? palette.good : picked === i ? palette.bad : undefined) : undefined;
+          const light = hi || !!background;
+          return (
+            <Pressable
+              key={track.id}
+              style={[styles.option, background ? { backgroundColor: background } : null]}
+              onPress={() => { if (answering) { setSelected(i); finishRound(i); } }}
+            >
+              {hi ? <LinearGradient colors={palette.highlight} style={StyleSheet.absoluteFill} /> : null}
+              <Text numberOfLines={1} style={[styles.optionTitle, light && styles.light]}>{track.name}</Text>
+              <Text numberOfLines={1} style={[styles.optionArtist, light && styles.light]}>{track.artist}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      {confirming ? (
+        <View style={styles.confirmBackdrop}>
+          <View style={styles.confirmPanel}>
+            <Text style={styles.confirmTitle}>Quit the game?</Text>
+            {['Keep Playing', 'Quit Game'].map((label, i) => (
+              <Pressable key={label} style={styles.confirmRow} onPress={() => { setConfirmSel(i); if (i === 0) resume(); else onQuit(); }}>
+                {i === confirmSel ? <LinearGradient colors={palette.highlight} style={StyleSheet.absoluteFill} /> : null}
+                <Text style={[styles.confirmLabel, i === confirmSel && styles.light]}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+const makeStyles = (p: Palette) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: p.bg },
+  center: { flex: 1, backgroundColor: p.bg, alignItems: 'center', justifyContent: 'center', padding: 14, gap: 6 },
+  status: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 8, paddingTop: 6 },
+  statusText: { fontSize: 13, fontWeight: '700', color: p.titleText },
+  timerTrack: { height: 8, marginHorizontal: 8, marginTop: 4, backgroundColor: p.scrollTrack, borderWidth: StyleSheet.hairlineWidth, borderColor: p.faint },
+  timerFill: { height: '100%' },
+  prompt: { fontSize: 14, fontWeight: '700', color: p.text, paddingHorizontal: 8, paddingTop: 4, paddingBottom: 2 },
+  options: { flex: 1 },
+  option: { flex: 1, justifyContent: 'center', paddingHorizontal: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: p.separator },
+  optionTitle: { fontSize: 16, fontWeight: '700', color: p.text },
+  optionArtist: { fontSize: 13, fontWeight: '500', color: p.subtitle },
+  light: { color: '#fff' },
+  bigTitle: { fontSize: 20, fontWeight: '800', color: p.text },
+  bigScore: { fontSize: 44, fontWeight: '800', color: '#2784e6' },
+  line: { fontSize: 15, fontWeight: '600', color: p.titleText, textAlign: 'center' },
+  confirmBackdrop: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' },
+  confirmPanel: { width: '78%', backgroundColor: p.bg, borderWidth: 1, borderColor: p.panelBorder },
+  confirmTitle: { fontSize: 15, fontWeight: '700', color: p.titleText, textAlign: 'center', paddingVertical: 8 },
+  confirmRow: { height: 32, justifyContent: 'center', paddingHorizontal: 12 },
+  confirmLabel: { fontSize: 16, fontWeight: '700', color: p.text },
+  again: { marginTop: 8 },
+  againText: { fontSize: 13, fontWeight: '600', color: p.muted, textAlign: 'center' },
+});

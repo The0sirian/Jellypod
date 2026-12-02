@@ -8,10 +8,11 @@ import { getCurrent } from '../auth/SessionContext';
 import { addHistory,savePendingProgress, setLocalPosition } from '../db/database';
 import { localTrackUri } from '../downloads/manager';
 import { createStore } from '../lib/store';
-import { rememberCover, updateSettings } from '../ipod/settings';
+import { rememberCover, settingsStore, updateSettings } from '../ipod/settings';
 import { loadLyricsFor } from '../lyrics/lyrics';
 import { networkStore } from '../sync/sync';
 import { enterExclusiveSession } from './audioSession';
+import { NativePlaylist, nativeGaplessAvailable, onNativeRemote } from './nativeGapless';
 
 const REPORT_INTERVAL_MS = 10_000;
 /** How many songs are kept loaded after the current one. With the next song ready, the change is gapless. */
@@ -65,13 +66,69 @@ export const currentTrack = (): Track | null => {
   return queue[index] ?? null;
 };
 
+/**
+ * Two engines can play the queue. expo-audio's playlist (AVQueuePlayer) plays anything, streamed or downloaded, but is
+ * not always gapless. The native gapless engine (modules/jellypod-audio) plays downloaded files back to back sample by
+ * sample, so it is used when the whole queue is downloaded (and only in the standalone build, with the Gapless Engine
+ * setting on). Both look the same to the rest of this file.
+ */
+let expoInstance: AudioPlaylist | null = null;
+let nativeInstance: NativePlaylist | null = null;
+/** The gapless engine reported a problem: stay on expo-audio until the app restarts. */
+let nativeBroken = false;
+
+const usingNative = () => nativeInstance !== null && (playlist as unknown) === nativeInstance;
+
+function expoBackend(): AudioPlaylist {
+  if (!expoInstance) {
+    enterExclusiveSession();
+    expoInstance = createAudioPlaylist({ updateInterval: 200, loop: 'none' });
+    expoInstance.addListener('playlistStatusUpdate', onStatus);
+    expoInstance.addListener('trackChanged', ({ currentIndex }) => onNativeIndex(currentIndex));
+  }
+  return expoInstance;
+}
+
+function nativeBackend(): AudioPlaylist {
+  if (!nativeInstance) {
+    nativeInstance = new NativePlaylist();
+    nativeInstance.addListener('playlistStatusUpdate', onStatus);
+    nativeInstance.addListener('trackChanged', ({ currentIndex }: { currentIndex: number }) => onNativeIndex(currentIndex));
+    // Next, previous and scrubbing from the lock screen go through the same functions as the buttons.
+    onNativeRemote((command, position) => {
+      if (command === 'next') void next();
+      else if (command === 'previous') void previous();
+      else void seek(position);
+    });
+  }
+  return nativeInstance as unknown as AudioPlaylist;
+}
+
+/** The gapless engine needs files: only when the engine exists, is switched on, and every song in the queue is downloaded. */
+function shouldUseNative(): boolean {
+  if (!nativeGaplessAvailable || nativeBroken || !settingsStore.get().gaplessEngine) return false;
+  const { queue } = playerStore.get();
+  return queue.length > 0 && queue.every((t) => !!localTrackUri(t.id));
+}
+
+/** Makes one of the two engines the active one; the other is stopped and lets go of the lock screen. */
+function selectBackend(native: boolean): AudioPlaylist {
+  const wanted = native ? nativeBackend() : expoBackend();
+  if (playlist && playlist !== wanted) {
+    try {
+      playlist.pause();
+      playlist.clear();
+      if (usingNative()) nativeInstance?.setActiveForLockScreen(false);
+      else playlist.clearLockScreenControls();
+    } catch { /* the old engine had nothing to let go of */ }
+  }
+  playlist = wanted;
+  wanted.volume = playerStore.get().volume;
+  return wanted;
+}
+
 function ensurePlaylist(): AudioPlaylist {
-  if (playlist) return playlist;
-  enterExclusiveSession();
-  playlist = createAudioPlaylist({ updateInterval: 200, loop: 'none' });
-  playlist.addListener('playlistStatusUpdate', onStatus);
-  playlist.addListener('trackChanged', ({ currentIndex }) => onNativeIndex(currentIndex));
-  return playlist;
+  return playlist ?? selectBackend(false);
 }
 
 /** Where a song plays from: the downloaded file, or the server's stream (when online). Null when neither is possible. */
@@ -117,7 +174,9 @@ function refill() {
     const following = followingIndex(loaded[loaded.length - 1]);
     if (following === undefined) break;
     const source = sourceFor(queue[following]);
-    if (!source) break;
+    // The gapless engine only plays files: a song that isn't downloaded stops the preparing, and playback moves on
+    // to it with expo-audio once the one before it has ended (see onStatus).
+    if (!source || (usingNative() && !localTrackUri(queue[following].id))) break;
     p.add(source);
     loaded.push(following);
   }
@@ -159,6 +218,17 @@ function onNativeIndex(index: number) {
 }
 
 function onStatus(s: AudioPlaylistStatus) {
+  // The gapless engine could not open a file or start: carry on with expo-audio from the start of this song.
+  const error = (s as { error?: string }).error;
+  if (error) {
+    console.warn('[player] gapless engine:', error);
+    if (usingNative()) {
+      nativeBroken = true;
+      // After the current start has finished (it is not asynchronous, so a timer is enough).
+      setTimeout(() => void startAt(playerStore.get().index, true), 0);
+    }
+    return;
+  }
   if (starting) return;
   onNativeIndex(s.currentIndex);
   const t = currentTrack();
@@ -169,6 +239,14 @@ function onStatus(s: AudioPlaylistStatus) {
     duration: s.duration || t?.duration || 0,
   });
   if (!t) return;
+  // The gapless engine ran out of prepared songs but the queue goes on (the next song isn't downloaded): play it with expo-audio.
+  if (s.didJustFinish && usingNative()) {
+    const following = followingIndex(loaded[nativeIndex]);
+    if (following !== undefined) {
+      void startAt(following, true);
+      return;
+    }
+  }
   // The last song of the queue ended and nothing follows (Repeat Off).
   if (s.didJustFinish && !s.playing && nativeIndex === loaded.length - 1 && followingIndex(loaded[nativeIndex]) === undefined) {
     if (!ended) {
@@ -221,7 +299,8 @@ async function startAt(q: number, autoplay: boolean) {
     playerStore.set({ index: q, error: 'This track is not downloaded and you are offline.', playing: false });
     return;
   }
-  const p = ensurePlaylist();
+  // The engine for this queue: the gapless one when every song is downloaded, otherwise expo-audio.
+  const p = selectBackend(shouldUseNative());
   // Music needs the exclusive session (the clicker sound may have switched it to mixing).
   enterExclusiveSession();
   starting = true;

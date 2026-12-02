@@ -3,7 +3,7 @@ name: iOS build (unsigned .ipa)
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, gapless]
 
 concurrency:
   group: ios-build-${{ github.ref }}

@@ -1,0 +1,96 @@
+import { requireOptionalNativeModule } from 'expo';
+import type { AudioSource } from 'expo-audio';
+
+/**
+ * The native gapless engine (modules/jellypod-audio), only in the standalone build: it plays downloaded files back to
+ * back on one audio node. In Expo Go the module doesn't exist and `nativeGaplessAvailable` is false.
+ *
+ * NativePlaylist has the same shape as expo-audio's AudioPlaylist for the parts player.ts uses, so the player can run
+ * on either one (see `playlist` in player.ts).
+ */
+
+interface Subscription { remove(): void }
+
+interface NativeModule {
+  add(path: string): void;
+  remove(index: number): void;
+  clear(): void;
+  play(): void;
+  pause(): void;
+  next(): void;
+  skipTo(index: number): void;
+  seekTo(seconds: number): void;
+  setLoop(mode: string): void;
+  setVolume(volume: number): void;
+  getCurrentTime(): number;
+  isPlaying(): boolean;
+  setActive(active: boolean): void;
+  setNowPlaying(title: string, artist: string, album: string, artworkUrl: string | null): void;
+  addListener(event: 'status' | 'trackChanged' | 'remote', listener: (payload: any) => void): Subscription;
+}
+
+const native = requireOptionalNativeModule<NativeModule>('JellypodAudio');
+
+export const nativeGaplessAvailable = native !== null;
+
+interface LockScreenMetadata { title?: string; artist?: string; albumTitle?: string; artworkUrl?: string }
+
+const pathOf = (source: AudioSource): string => {
+  const uri = typeof source === 'string' ? source : source && typeof source === 'object' && 'uri' in source ? source.uri : null;
+  if (!uri) throw new Error('The gapless engine needs a file');
+  return uri;
+};
+
+export class NativePlaylist {
+  private loopMode: 'none' | 'single' | 'all' = 'none';
+  private volumeValue = 1;
+
+  private get module(): NativeModule {
+    if (!native) throw new Error('The gapless engine is not available');
+    return native;
+  }
+
+  get loop() { return this.loopMode; }
+  set loop(mode: 'none' | 'single' | 'all') {
+    this.loopMode = mode;
+    this.module.setLoop(mode);
+  }
+
+  get volume() { return this.volumeValue; }
+  set volume(v: number) {
+    this.volumeValue = v;
+    this.module.setVolume(v);
+  }
+
+  get currentTime(): number { return this.module.getCurrentTime(); }
+  get playing(): boolean { return this.module.isPlaying(); }
+
+  add(source: AudioSource) { this.module.add(pathOf(source)); }
+  remove(index: number) { this.module.remove(index); }
+  clear() { this.module.clear(); }
+  play() { this.module.play(); }
+  pause() { this.module.pause(); }
+  next() { this.module.next(); }
+  skipTo(index: number) { this.module.skipTo(index); }
+  async seekTo(seconds: number) { this.module.seekTo(seconds); }
+
+  setActiveForLockScreen(active: boolean, metadata?: LockScreenMetadata) {
+    this.module.setActive(active);
+    if (active && metadata) this.updateLockScreenMetadata(metadata);
+  }
+
+  updateLockScreenMetadata(metadata: LockScreenMetadata) {
+    this.module.setNowPlaying(metadata.title ?? '', metadata.artist ?? '', metadata.albumTitle ?? '', metadata.artworkUrl ?? null);
+  }
+
+  /** Same event names as AudioPlaylist: 'playlistStatusUpdate' and 'trackChanged'. */
+  addListener(event: 'playlistStatusUpdate' | 'trackChanged', listener: (payload: any) => void): Subscription {
+    return this.module.addListener(event === 'playlistStatusUpdate' ? 'status' : 'trackChanged', listener);
+  }
+}
+
+/** Next, previous and scrubbing from the lock screen / Control Centre (play and pause are handled natively). */
+export function onNativeRemote(handler: (command: 'next' | 'previous' | 'seek', position: number) => void): Subscription | null {
+  if (!native) return null;
+  return native.addListener('remote', (e) => handler(e.command, e.position ?? 0));
+}

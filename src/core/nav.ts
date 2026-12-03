@@ -260,9 +260,11 @@ export const input = {
 
 // ---- quick settings popup (long-press centre) ----
 
-export const quickMenuStore = createStore({ open: false });
-export const openQuickMenu = () => quickMenuStore.set({ open: true });
-export const closeQuickMenu = () => quickMenuStore.set({ open: false });
+/** devices: the popup lists the devices of Now Playing instead of the screen's quick settings. */
+export const quickMenuStore = createStore({ open: false, devices: false });
+export const openQuickMenu = () => quickMenuStore.set({ open: true, devices: false });
+export const openDevices = () => quickMenuStore.set({ open: true, devices: true });
+export const closeQuickMenu = () => quickMenuStore.set({ open: false, devices: false });
 
 // ---- feedback for the controls (the skin decides what it is) ----
 

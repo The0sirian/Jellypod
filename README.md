@@ -73,8 +73,7 @@ src/
 Set the server address and a long-lived access token under App Settings → Music Assistant. In the iPod skin, hold the
 centre button on an album in an album list for **Play Now** (on the iPhone) or **Play On** (a speaker); on Now Playing,
 **Play On** moves the queue to a speaker. 
-Now Playing's title is the device shown (iPhone or a speaker): tap it for the next one, or hold **MENU** there for the
-list. The wheel and its buttons then control that speaker; switching starts or stops nothing.
+Now Playing's title is the device shown (iPhone or a speaker): tap it, or hold **MENU** there, for the list of devices. The wheel and its buttons then control that speaker; switching starts or stops nothing.
 
 ## Skins and settings
 

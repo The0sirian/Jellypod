@@ -8,11 +8,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { next, playerStore, previous, togglePlay } from '../../player/player';
 import { ClickWheel, type WheelActions } from './ClickWheel';
-import { counterStore, input, navStore, openQuickMenu, pop, push, resetNav } from '../../core/nav';
+import { counterStore, input, navStore, closeQuickMenu, openDevices, openQuickMenu, pop, push, quickMenuStore, resetNav } from '../../core/nav';
 import { QuickMenu, canOpenQuickMenu } from './QuickMenu';
 import { ScreenStack } from './ScreenStack';
-import { devicesPage, mainMenu, nowPlayingPage } from '../../core/pages';
-import { deviceStore, nextDevice, speakerControls } from '../../core/devices';
+import { mainMenu, nowPlayingPage } from '../../core/pages';
+import { deviceStore, speakerControls } from '../../core/devices';
 import { maStore, speakersConfigured } from '../../core/musicAssistant';
 import { useShortcuts } from '../../shortcuts/useShortcuts';
 import { makeBodyTheme } from './colors';
@@ -28,6 +28,8 @@ const onSpeaker = () => {
   return stack[stack.length - 1]?.kind === 'nowPlaying' && !!deviceStore.get().speaker;
 };
 
+const toggleDevices = () => (quickMenuStore.get().devices ? closeQuickMenu() : openDevices());
+
 const wheelActions: WheelActions = {
   scroll: input.scroll,
   select: input.select,
@@ -41,9 +43,9 @@ const wheelActions: WheelActions = {
     // In the Music Quiz, holding MENU is a back request (the game pauses and asks to quit), not Now Playing.
     if (top?.kind === 'quiz') input.menu();
     else if (top?.kind === 'nowPlaying') {
-      if (speakersConfigured()) push(devicesPage);
+      if (speakersConfigured()) toggleDevices();
       else pop();
-    } else if (top?.id === devicesPage.id) pop();
+    }
     else push(nowPlayingPage);
   },
   playPause: () => (onSpeaker() ? speakerControls.playPause() : togglePlay()),
@@ -65,7 +67,7 @@ const swipeBack = PanResponder.create({
 });
 
 function TitleBar({ title, device }: { title: string; device: boolean }) {
-  // On Now Playing with Music Assistant set up, the title is the device shown; tapping it goes to the next one.
+  // On Now Playing with Music Assistant set up, the title is the device shown; tapping it opens the list.
   maStore.use((s) => s.token);
   const speaker = deviceStore.use((s) => s.speaker);
   const speakerState = deviceStore.use((s) => s.state);
@@ -83,7 +85,7 @@ function TitleBar({ title, device }: { title: string; device: boolean }) {
     <View style={[styles.titleBar, { borderBottomColor: palette.titleBorder }]}>
       <TitleBarBackground />
       {switcher ? (
-        <Pressable style={styles.switcher} onPress={() => void nextDevice()} hitSlop={8} accessibilityRole="button" accessibilityLabel="Next device">
+        <Pressable style={styles.switcher} onPress={toggleDevices} hitSlop={8} accessibilityRole="button" accessibilityLabel="Devices">
           {/* The icon says this isn't the iPhone playing. */}
           {speaker ? <Ionicons name="volume-medium" size={14} color={palette.titleText} style={styles.speakerIcon} /> : null}
           <Text numberOfLines={1} style={[styles.title, { color: palette.titleText }]}>{speaker?.name ?? 'iPhone'}</Text>

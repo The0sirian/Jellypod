@@ -1,6 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import type { Speaker } from '../../core/musicAssistant';
 import type { Track } from '../../api/types';
 import {
   addToQueue, clearUpNext, moveInQueue, playNext, playerStore, removeFromQueue, setRepeat, setShuffle,
@@ -13,7 +14,7 @@ import {
   type FavTarget, type Page, type QuickSetting,
 } from '../../core/nav';
 import { albumOnSpeakerPage, playAlbumNow, queueOnSpeakerPage, UP_NEXT_ID, upNextPage } from '../../core/pages';
-import { deviceStore, speakerControls } from '../../core/devices';
+import { deviceStore, refreshSpeakers, selectDevice, speakerControls } from '../../core/devices';
 import { maStore, speakersConfigured } from '../../core/musicAssistant';
 import { lyricsStore } from '../../lyrics/lyrics';
 import { settingsStore, updateSettings, updateSort } from '../../core/settings';
@@ -26,6 +27,8 @@ interface QuickContext {
   id: string;
   title: string;
   settings: QuickSetting[];
+  /** The row highlighted when it opens (default the first). */
+  start?: number;
 }
 
 const REPEAT_LABEL = { off: 'Off', one: 'One', all: 'All' } as const;
@@ -248,6 +251,22 @@ function contextFor(page: Page | undefined): QuickContext | null {
   return { id: `list-${page.id}${kind}`, title: 'Quick Settings', settings };
 }
 
+/** Which device Now Playing shows. Choosing only changes what is looked at: nothing starts or stops. */
+function devicesContext(page: Page | undefined): QuickContext | null {
+  if (page?.kind !== 'nowPlaying') return null;
+  const { speakers, speaker } = deviceStore.get();
+  const row = (s: Speaker | null): QuickSetting => ({
+    key: s?.player_id ?? 'iphone',
+    label: s?.name ?? 'iPhone',
+    value: () => (s?.player_id === deviceStore.get().speaker?.player_id ? '✓' : s?.playback_state === 'playing' ? 'Playing' : ''),
+    next: () => { selectDevice(s); closeQuickMenu(); },
+  });
+  return {
+    id: `devices-${speakers.length}`, title: 'Devices', settings: [row(null), ...speakers.map(row)],
+    start: speakers.findIndex((s) => s.player_id === speaker?.player_id) + 1,
+  };
+}
+
 /** Whether holding the centre button opens the popup on the current screen. */
 export function canOpenQuickMenu(): boolean {
   const { stack } = navStore.get();
@@ -260,13 +279,16 @@ export function canOpenQuickMenu(): boolean {
  */
 export function QuickMenu() {
   const open = quickMenuStore.use((s) => s.open);
+  const devices = quickMenuStore.use((s) => s.devices);
+  deviceStore.use((s) => s.speakers);
+  useEffect(() => { if (devices) void refreshSpeakers(); }, [devices]);
   const page = navStore.use((s) => s.stack[s.stack.length - 1]);
   // Rebuild the entries when the highlighted row (or the queue under the Now Playing / Up Next rows) changes.
   highlightStore.use((s) => `${s.queueIndex}-${s.track?.id}-${s.target?.id}-${s.albumId}`);
   maStore.use((s) => s.token);
   deviceStore.use((s) => `${s.speaker?.player_id}-${s.state?.shuffle}-${s.state?.repeat}`);
   playerStore.use((s) => `${s.queue.length}-${s.index}`);
-  const context = contextFor(page);
+  const context = devices ? devicesContext(page) : contextFor(page);
   // If the screen changed while the popup was open and the new one has nothing to offer, close it.
   const hasContext = context !== null;
   useEffect(() => { if (open && !hasContext) closeQuickMenu(); }, [open, hasContext]);
@@ -276,7 +298,11 @@ export function QuickMenu() {
 
 function QuickMenuPanel({ context }: { context: QuickContext }) {
   const { styles, palette } = useThemedStyles(makeStyles);
-  const [selected, setSelected] = useState(0);
+  const [selected, setSelected] = useState(context.start ?? 0);
+  // A list longer than the screen shows the rows around the highlighted one.
+  const [height, setHeight] = useState(0);
+  const fits = height ? Math.max(1, Math.floor((height - 40) / screen.rowHeight)) : context.settings.length;
+  const first = Math.max(0, Math.min(context.settings.length - fits, selected - Math.floor(fits / 2)));
   // Re-render when any value shown here changes.
   playerStore.use((s) => `${s.shuffle}-${s.repeat}-${s.queue.length}-${s.index}`);
   settingsStore.use((s) => s.sorts);
@@ -302,19 +328,20 @@ function QuickMenuPanel({ context }: { context: QuickContext }) {
   }, []);
 
   return (
-    <Pressable style={styles.backdrop} onPress={closeQuickMenu}>
+    <Pressable style={styles.backdrop} onPress={closeQuickMenu} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
       {/* Inner Pressable swallows taps so tapping the panel doesn't close it. */}
       <Pressable style={styles.panel} onPress={() => {}}>
         <View style={styles.header}>
           <TitleBarBackground />
           <Text style={styles.headerText}>{context.title}</Text>
         </View>
-        {context.settings.map((item, i) => {
+        {context.settings.slice(first, first + fits).map((item, at) => {
+          const i = first + at;
           const hi = i === selected;
           return (
             <Pressable key={item.key} style={styles.row} onPress={() => { setSelected(i); item.next(); }}>
               {hi ? <LinearGradient colors={palette.highlight} style={StyleSheet.absoluteFill} /> : null}
-              <Text style={[styles.label, hi && styles.hiText]}>{item.label}</Text>
+              <Text numberOfLines={1} style={[styles.label, hi && styles.hiText]}>{item.label}</Text>
               <Text style={[styles.value, hi && styles.hiText]}>{item.value()}</Text>
             </Pressable>
           );

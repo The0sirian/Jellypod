@@ -30,14 +30,6 @@ export async function refreshSpeakers() {
   }
 }
 
-/** Tapping the title: iPhone, then each speaker, and round again. */
-export async function nextDevice() {
-  if (!deviceStore.get().speakers.length) await refreshSpeakers();
-  const { speakers, speaker } = deviceStore.get();
-  const at = speakers.findIndex((s) => s.player_id === speaker?.player_id);
-  selectDevice(speakers[at + 1] ?? null);
-}
-
 async function read(id: string) {
   const [player, queue] = await Promise.all([
     callMusicAssistant<MaPlayer>('players/get', { player_id: id }),

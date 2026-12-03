@@ -1,8 +1,8 @@
 {
   "fill" : {
     "linear-gradient" : [
-      "srgb:0.32992,0.28190,0.85810,1.00000",
-      "srgb:0.50700,0.47640,0.84360,1.00000"
+      "srgb:0.71400,0.71400,0.76600,1.00000",
+      "srgb:0.73000,0.73000,0.77000,1.00000"
     ],
     "orientation" : {
       "start" : {
@@ -29,6 +29,54 @@
           "glass" : false,
           "hidden" : false,
           "image-name" : "text.svg",
+          "name" : "text",
+          "opacity" : 1,
+          "position" : {
+            "scale" : 0.25,
+            "translation-in-points" : [
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "lighting" : "individual",
+      "opacity" : 1,
+      "position" : {
+        "scale" : 1,
+        "translation-in-points" : [
+          0,
+          0
+        ]
+      },
+      "refractivity" : {
+        "depth" : 0,
+        "enabled" : false,
+        "strength" : 0.5
+      },
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "specular" : true,
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.5
+      }
+    },
+    {
+      "blend-mode" : "normal",
+      "blur-material" : null,
+      "hidden" : true,
+      "layers" : [
+        {
+          "blend-mode" : "normal",
+          "fill" : {
+            "solid" : "srgb:0.53333,0.53333,0.53333,1.00000"
+          },
+          "glass" : false,
+          "hidden" : false,
+          "image-name" : "text 2.svg",
           "name" : "text",
           "opacity" : 1,
           "position" : {

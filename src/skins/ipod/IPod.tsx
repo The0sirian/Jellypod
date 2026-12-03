@@ -15,6 +15,7 @@ import { loadSettings, settingsStore } from '../../core/settings';
 import { paramsOfLink, runShortcut, shortcutStore } from '../../shortcuts/shortcuts';
 import { onSiriLink } from '../../player/nativeGapless';
 import { makeBodyTheme } from './colors';
+import { ipodSettingsStore, loadIpodSettings } from './settings';
 import { usePalette } from './theme';
 
 /** Neutral grain tile (scripts/make-texture.ps1); @2x only, so a grain is 1.5 device pixels on 3x phones. */
@@ -75,13 +76,14 @@ function TitleBar({ title }: { title: string }) {
 export function IPod() {
   const insets = useSafeAreaInsets();
   const stack = navStore.use((s) => s.stack);
-  const theme = makeBodyTheme(settingsStore.use((s) => s.bodyColor));
+  const theme = makeBodyTheme(ipodSettingsStore.use((s) => s.bodyColor));
   const palette = usePalette();
   const { width: winW, height: winH } = useWindowDimensions();
   const [size, setSize] = useState({ w: 0, h: 0 });
 
   useEffect(() => {
     // Saved settings first; the player then starts with the saved repeat mode.
+    void loadIpodSettings();
     void loadSettings().then(() => playerStore.set({ repeat: settingsStore.get().repeat }));
     resetNav(mainMenu);
   }, []);

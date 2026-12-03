@@ -1,12 +1,10 @@
 import type { Ionicons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
 import type { ComponentProps } from 'react';
 import type { Track } from '../api/types';
 import { readPageCache, writePageCache } from '../db/database';
 import { createStore } from '../lib/store';
 import { networkStore } from '../sync/sync';
-import { playClickSound } from '../skins/ipod/clickSound';
-import { settingsStore } from './settings';
+import { skinHooks } from './skinHooks';
 import type { QuizFilter } from './quizFilter';
 import type { SortChoice, SortConfig } from './sorting';
 
@@ -264,20 +262,7 @@ export const quickMenuStore = createStore({ open: false });
 export const openQuickMenu = () => quickMenuStore.set({ open: true });
 export const closeQuickMenu = () => quickMenuStore.set({ open: false });
 
-// ---- clicker: vibration, sound, both or nothing (Settings > Clicker) ----
+// ---- feedback for the controls (the skin decides what it is) ----
 
-function feedback(vibrate: () => Promise<void>) {
-  const mode = settingsStore.get().clicker;
-  if (mode === 'vibration' || mode === 'both') void vibrate().catch(() => {});
-  if (mode === 'sound' || mode === 'both') playClickSound();
-}
-
-/** One notch of the wheel. */
-export function tick() {
-  feedback(() => Haptics.selectionAsync());
-}
-
-/** A button press. */
-export function click() {
-  feedback(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light));
-}
+export const tick = () => skinHooks().feedback.tick();
+export const click = () => skinHooks().feedback.click();

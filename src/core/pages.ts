@@ -1,31 +1,17 @@
-import Constants from 'expo-constants';
-import {
-  getAlbum, getAlbums, getAlbumTracks, getArtists, getGenres, getLibraries, getPlaylists, getPlaylistTracks, getRandomAlbum,
-  getSongs, searchLibrary, type SearchResults,
-} from '../api/library';
+import { router } from 'expo-router';
+import { getAlbum, getAlbums, getAlbumTracks, getArtists, getGenres, getLibraries, getPlaylists, getPlaylistTracks, getRandomAlbum, getSongs, searchLibrary, type SearchResults } from '../api/library';
 import type { Album, Artist, Genre, Library, Playlist, Track } from '../api/types';
-import { getCurrent, sessionActions } from '../auth/SessionContext';
-import {
-  getCachedAlbums, getCachedPlaylists, getCachedTracks, getHistory, getKv, type CachedPlaylist, type DownloadRow,
-} from '../db/database';
-import {
-  downloadBlock, downloadStore, downloadTracks, imageFileUri, localTrackUri, pauseDownload, removeAllDownloads, removeDownload, resumeDownload,
-} from '../downloads/manager';
+import { getCurrent } from '../auth/SessionContext';
+import { getCachedAlbums, getCachedPlaylists, getCachedTracks, getHistory, getKv, type CachedPlaylist, type DownloadRow } from '../db/database';
+import { downloadBlock, downloadStore, downloadTracks, imageFileUri, localTrackUri, removeDownload } from '../downloads/manager';
 import { imageUrl } from '../api/urls';
-import { downloadAllStore, loadAlbumGroups, startDownloadAll, stopDownloadAll, type AlbumGroup } from '../downloads/downloadAll';
-import { lastSyncStore, syncOfflineData } from '../sync/offlineData';
 import { networkStore } from '../sync/sync';
-import { formatBytes, formatTime } from '../lib/store';
-import { appIconNames, nativeGaplessAvailable, setAppIcon } from '../player/nativeGapless';
-import { playerStore, playQueue, playQueueIndex, setRepeat, setShuffle } from '../player/player';
-import { busyStore, clearPageData, click, closeQuickMenu, pop, push, withBusy, type MenuContext, type MenuItem, type Page } from './nav';
-import { settingsStore, updateSettings } from './settings';
-import { presets } from '../skins/ipod/colors';
+import { formatTime } from '../lib/store';
+import { playerStore, playQueue, playQueueIndex } from '../player/player';
+import { busyStore, closeQuickMenu, pop, push, withBusy, type MenuContext, type MenuItem, type Page } from './nav';
+import { skinHooks } from './skinHooks';
 import { filterKey, filterTitle, type QuizFilter } from './quizFilter';
-import {
-  ALBUM_SORT, ALBUM_TRACK_SORT, ARTIST_SORT, GENRE_SORT, PLAYLIST_SORT, PLAYLIST_TRACK_SORT, RECENT_SORT, SONG_SORT,
-  sortBy, sortKeyText, sortableName, type SortChoice, type SortConfig,
-} from './sorting';
+import { ALBUM_SORT, ALBUM_TRACK_SORT, ARTIST_SORT, GENRE_SORT, PLAYLIST_SORT, PLAYLIST_TRACK_SORT, RECENT_SORT, SONG_SORT, sortBy, sortKeyText, sortableName, type SortChoice, type SortConfig } from './sorting';
 
 const authed = () => {
   const { api, session } = getCurrent();
@@ -213,7 +199,8 @@ const musicMenu: Page = {
     return getLibraries(api, session.userId);
   },
   items: (libs: Library[], ctx) => {
-    const coverFlow: MenuItem = { key: 'coverflow', label: 'Cover Flow', open: coverFlowPage };
+    // Cover Flow only for skins that have it.
+    const coverFlow: MenuItem[] = skinHooks().features.coverFlow ? [{ key: 'coverflow', label: 'Cover Flow', open: coverFlowPage }] : [];
     // Search is always the last row and needs the server.
     const search: MenuItem = { key: 'search', label: 'Search', open: () => searchPage };
     // What you played lately: kept on the phone, so it is there offline too.
@@ -221,7 +208,7 @@ const musicMenu: Page = {
     // Offline: browse what is downloaded (Playlists are on the main menu).
     if (!ctx.online) {
       return [
-        coverFlow,
+        ...coverFlow,
         { key: 'albums', label: 'Albums', open: () => offlineAlbumsPage() },
         { key: 'artists', label: 'Artists', open: () => offlineArtistsPage() },
         { key: 'songs', label: 'Songs', open: () => offlineSongsPage() },
@@ -231,10 +218,10 @@ const musicMenu: Page = {
         search,
       ];
     }
-    if (!libs.length) return [coverFlow, { key: 'none', label: 'No music libraries found', chevron: false, dim: true }, recent, search];
+    if (!libs.length) return [...coverFlow, { key: 'none', label: 'No music libraries found', chevron: false, dim: true }, recent, search];
     // With a single music library its sections are listed here directly.
-    if (libs.length === 1) return [coverFlow, ...libraryItems(libs[0]), recent, search];
-    return [coverFlow, ...libs.map((l) => ({ key: l.id, label: l.name, open: () => libraryMenu(l) })), recent, search];
+    if (libs.length === 1) return [...coverFlow, ...libraryItems(libs[0]), recent, search];
+    return [...coverFlow, ...libs.map((l) => ({ key: l.id, label: l.name, open: () => libraryMenu(l) })), recent, search];
   },
 };
 
@@ -604,106 +591,6 @@ async function loadCached(): Promise<Cached> {
 const sortTracks = (a: Track, b: Track) =>
   (a.discNumber ?? 0) - (b.discNumber ?? 0) || (a.indexNumber ?? 0) - (b.indexNumber ?? 0);
 
-const downloadsMenu: Page = {
-  kind: 'menu', id: 'downloads', title: 'Downloads', empty: 'No downloads yet',
-  load: loadCached,
-  items: (c: Cached, ctx) => {
-    const rows = rowsOf(ctx.rows);
-    const done = Object.values(rows).filter((r) => r.status === 'done');
-    // Shown only while something is still downloading (it used to be on the main menu).
-    const pending = Object.values(rows).length - done.length;
-    // Download All: opens the list of letters (see downloads/downloadAll.ts); shows the running job's progress.
-    const job = downloadAllStore.get();
-    const downloadAll: MenuItem = {
-      key: 'download-all', label: 'Download All', icon: 'cloud-download-outline', header: true, dim: !ctx.online,
-      detail: job.running ? (job.albumsTotal ? `${job.letter} · ${job.albumsDone}/${job.albumsTotal}` : 'Preparing…') : undefined,
-      open: ctx.online ? () => downloadAllPage : undefined,
-    };
-    // The tinted group at the top; its last row gets the heavier divider (Shuffle Songs is last when there are downloads).
-    const head: MenuItem[] = [
-      ...(pending
-        ? [{ key: 'queue', label: 'Download Queue', detail: blockLabel() ?? String(pending), icon: 'list-outline', header: true, open: () => queuePage } as MenuItem]
-        : []),
-      downloadAll,
-      // Downloads wait while on mobile data and carry on by themselves on Wi-Fi.
-      {
-        key: 'wifi-only', label: 'Wi-Fi Only', icon: 'wifi-outline', header: true, chevron: false,
-        detail: settingsStore.get().wifiOnlyDownloads ? 'On' : 'Off',
-        action: () => updateSettings({ wifiOnlyDownloads: !settingsStore.get().wifiOnlyDownloads }),
-        adjust: () => updateSettings({ wifiOnlyDownloads: !settingsStore.get().wifiOnlyDownloads }),
-      },
-    ];
-    if (!done.length) return head.map((item, i) => (i === head.length - 1 ? { ...item, groupEnd: true } : item));
-    const allTracks = done.map((r) => c.tracks[r.item_id]).filter(Boolean).sort(sortTracks);
-    const size = done.reduce((n, r) => n + r.bytes_written, 0);
-    const albums = c.albums
-      .filter((a) => done.some((r) => r.album_id === a.id))
-      .sort((a, b) => a.artist.localeCompare(b.artist) || a.name.localeCompare(b.name));
-    return [
-      ...head,
-      {
-        key: 'shuffle', label: 'Shuffle Songs', icon: 'shuffle', header: true, groupEnd: true, chevron: false,
-        action: () => playAndShow(allTracks, randomIndex(allTracks), true),
-      },
-      ...albums.map((a) => ({ key: a.id, label: a.name, open: () => offlineAlbumPage(a.id, a.name) })),
-      {
-        key: 'delete-all', label: 'Delete All', detail: formatBytes(size),
-        open: () => confirmPage('all', 'Delete All?', 'Delete All Downloads', removeAllDownloads),
-      },
-    ];
-  },
-};
-
-const startLetters = (letters: string[]) =>
-  void startDownloadAll(letters).catch((e) => console.warn('[download all] failed:', e instanceof Error ? e.message : e));
-
-/**
- * Download All, split into small jobs: "All Music", or one letter at a time (All A, All B, ...). Choosing a
- * letter queues it; choosing more while one is running adds them to the line.
- */
-const downloadAllPage: Page = {
-  kind: 'menu', id: 'download-all', title: 'Download All', empty: 'No albums found',
-  load: loadAlbumGroups,
-  items: (groups: AlbumGroup[], ctx) => {
-    if (!groups.length) return [];
-    const job = downloadAllStore.get();
-    const rows = rowsOf(ctx.rows);
-    // Albums that already have something downloaded or queued.
-    const started = new Set(Object.values(rows).map((r) => r.album_id));
-    const totalAlbums = groups.reduce((n, g) => n + g.albums.length, 0);
-
-    const head: MenuItem[] = [];
-    if (job.running) {
-      head.push({
-        key: 'stop', label: 'Stop', icon: 'stop-circle-outline', header: true, chevron: false,
-        detail: job.letter ? `${job.letter} · ${job.albumsDone}/${job.albumsTotal}` : 'Preparing…',
-        action: stopDownloadAll,
-      });
-    }
-    head.push({
-      key: 'everything', label: 'All Music', icon: 'cloud-download-outline', header: true, groupEnd: true,
-      detail: `${totalAlbums} albums`,
-      open: () => confirmPage('download-everything', 'Download Everything?', 'Download All Music', () => startLetters(groups.map((g) => g.letter))),
-    });
-
-    return [
-      ...head,
-      ...groups.map((g) => ({
-        key: g.letter,
-        label: `All ${g.letter}`,
-        chevron: false,
-        // The running letter shows its progress, waiting letters say so, the rest show how many albums are already started.
-        detail: job.letter === g.letter
-          ? `${job.albumsDone}/${job.albumsTotal}`
-          : job.queue.includes(g.letter)
-            ? 'Queued'
-            : `${g.albums.filter((a) => started.has(a.id)).length}/${g.albums.length}`,
-        action: () => startLetters([g.letter]),
-      })),
-    ];
-  },
-};
-
 const offlineAlbumPage = (albumId: string, title: string): Page => ({
   kind: 'menu', id: `offline-${albumId}`, title, empty: 'No songs',
   // Hold the centre button: Download, which removes the album's download (after a confirmation).
@@ -914,180 +801,14 @@ const offlineSearchResults = (term: string): Extract<Page, { kind: 'menu' }> => 
   },
 });
 
-const queuePage: Page = {
-  kind: 'menu', id: 'queue', title: 'Queue', empty: 'Queue is empty',
-  load: loadCached,
-  items: (c: Cached, ctx) => {
-    const pending = Object.values(rowsOf(ctx.rows)).filter((r) => r.status !== 'done').sort((a, b) => a.created_at - b.created_at);
-    if (!pending.length) return [];
-    return [
-      ...pending.map((r) => ({
-        key: r.item_id,
-        label: c.tracks[r.item_id]?.name ?? r.item_id,
-        detail: downloadDetail(r),
-        chevron: false,
-        // Centre button: pause a running download, resume or retry a stopped one.
-        action: () => (r.status === 'downloading' || r.status === 'queued' ? pauseDownload(r.item_id) : resumeDownload(r.item_id)),
-      })),
-      {
-        key: 'cancel-all', label: 'Cancel All',
-        open: () => confirmPage('queue', 'Cancel?', 'Cancel All', () =>
-          Promise.all(pending.map((r) => removeDownload(r.item_id))).then(() => {})),
-      },
-    ];
-  },
-};
-
 // ---------- settings ----------
-
-const appIconMenu: Page = {
-  kind: 'menu', id: 'app-icon', title: 'App Icon',
-  items: () => {
-    const chosen = settingsStore.get().appIcon ?? null;
-    return [null, ...appIconNames()].map((name) => ({
-      key: name ?? 'default', label: name ?? 'Default', detail: chosen === name ? '\u2713' : undefined, chevron: false,
-      // iOS shows its own short message when the icon changes.
-      action: () => {
-        setAppIcon(name).then(() => updateSettings({ appIcon: name }))
-          .catch((e) => console.warn('[icon]', e instanceof Error ? e.message : e));
-      },
-    }));
-  },
-};
 
 const settingsMenu: Page = {
   kind: 'menu', id: 'settings', title: 'Settings',
-  items: () => {
-    const s = settingsStore.get();
-    const { session } = getCurrent();
-    const { shuffle, repeat } = playerStore.get();
-    const repeatOrder = ['all', 'one', 'off'] as const;
-    const cycleRepeat = (dir: 1 | -1) => setRepeat(repeatOrder[(repeatOrder.indexOf(repeat) + dir + 3) % 3]);
-    return [
-      { key: 'downloads', label: 'Downloads', open: () => downloadsMenu },
-      // Offline Mode: no data at all, only downloaded music. (Wi-Fi Only Downloads is in Downloads.)
-      { key: 'offline', label: 'Offline Mode', detail: s.offlineMode ? 'On' : 'Off', chevron: false,
-        action: () => updateSettings({ offlineMode: !s.offlineMode }), adjust: () => updateSettings({ offlineMode: !s.offlineMode }) },
-      { key: 'shuffle', label: 'Shuffle', detail: shuffle ? 'Songs' : 'Off', chevron: false,
-        action: () => setShuffle(!shuffle), adjust: () => setShuffle(!shuffle) },
-      // Only shown when the build has alternate icons (assets/icons/).
-      ...(appIconNames().length ? [{ key: 'app-icon', label: 'App Icon', detail: s.appIcon ?? 'Default', open: () => appIconMenu }] : []),
-      // Downloaded music plays with the native engine when this is on (applies from the next song you start).
-      { key: 'gapless', label: 'Gapless Engine', detail: !nativeGaplessAvailable ? 'Unavailable' : s.gaplessEngine ? 'On' : 'Off',
-        chevron: false, dim: !nativeGaplessAvailable,
-        action: () => { if (nativeGaplessAvailable) updateSettings({ gaplessEngine: !s.gaplessEngine }); },
-        adjust: () => { if (nativeGaplessAvailable) updateSettings({ gaplessEngine: !s.gaplessEngine }); } },
-      { key: 'repeat', label: 'Repeat', detail: repeat === 'off' ? 'Off' : repeat === 'one' ? 'One' : 'All', chevron: false,
-        action: () => cycleRepeat(1), adjust: cycleRepeat },
-      // Fetches what offline Genres, Favorites and Playlists need. Only by hand, so it never uses data unasked.
-      {
-        key: 'sync-offline',
-        label: busyStore.get().key === 'sync-offline' ? 'Syncing…' : busyStore.get().key === 'sync-offline:failed' ? 'Sync failed' : 'Sync Offline Data',
-        detail: lastSyncStore.get().at ? ago(lastSyncStore.get().at) : 'Never',
-        chevron: false, dim: !networkStore.get().online,
-        action: () => { if (networkStore.get().online) void withBusy('sync-offline', syncOfflineData); },
-      },
-      // iPod colour, UI theme and Cover Flow theme.
-      { key: 'theme', label: 'Theme', open: () => themeMenu },
-      { key: 'clicker', label: 'Clicker', detail: CLICKER_LABEL[s.clicker], chevron: false,
-        action: () => cycleClicker(1), adjust: cycleClicker },
-      { key: 'about', label: 'About', open: () => aboutPage },
-      { key: 'signout', label: 'Sign Out', detail: session?.userName,
-        open: () => confirmPage('signout', 'Sign Out?', 'Sign Out', async () => {
-          playerStore.set({ queue: [], index: -1 });
-          clearPageData();
-          await sessionActions.signOut();
-        }) },
-    ];
-  },
+  // The skin's own settings, then the app's: those are a screen of their own, the same for every skin.
+  items: () => [
+    ...skinHooks().settingsRows(),
+    { key: 'app-settings', label: 'App Settings', chevron: true, action: () => router.push('/settings') },
+  ],
 };
 
-/** "Just now", "5 min ago", "3 h ago", "2 days ago". */
-function ago(at: number): string {
-  const minutes = Math.floor((Date.now() - at) / 60000);
-  if (minutes < 1) return 'Just now';
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} h ago`;
-  const days = Math.floor(hours / 24);
-  return `${days} ${days === 1 ? 'day' : 'days'} ago`;
-}
-
-const CLICKER_ORDER =['vibration', 'both', 'sound', 'off'] as const;
-const CLICKER_LABEL = { vibration: 'Vibration', both: 'Vibration & Sound', sound: 'Sound', off: 'Off' } as const;
-
-/** Steps the clicker through Vibration, Vibration & Sound, Sound and Off. */
-function cycleClicker(dir: 1 | -1) {
-  const index = CLICKER_ORDER.indexOf(settingsStore.get().clicker);
-  const clicker = CLICKER_ORDER[(index + dir + CLICKER_ORDER.length) % CLICKER_ORDER.length];
-  updateSettings({ clicker });
-  // Let the user hear or feel the new setting straight away.
-  if (clicker !== 'off') click();
-}
-
-/** Left and right wheel buttons step through the iPod colours. */
-function cycleColour(dir: 1 | -1) {
-  const index = presets.findIndex((p) => p.color === settingsStore.get().bodyColor);
-  const next = index < 0 ? (dir > 0 ? 0 : presets.length - 1) : (index + dir + presets.length) % presets.length;
-  updateSettings({ bodyColor: presets[next].color });
-}
-
-/** Theme: the iPod's colour, the screen's theme (System follows the phone) and Cover Flow's own theme, independent of the screen. */
-const themeMenu: Page = {
-  kind: 'menu', id: 'theme', title: 'Theme',
-  items: () => {
-    const s = settingsStore.get();
-    return [
-      { key: 'ipod-colour', label: 'iPod Colour', detail: presetName(s.bodyColor), open: () => colourMenu, adjust: cycleColour },
-      { key: 'ui-theme', label: 'UI Theme', detail: THEME_LABEL[s.uiTheme], chevron: false, action: () => cycleTheme('uiTheme', 1), adjust: (dir: 1 | -1) => cycleTheme('uiTheme', dir) },
-      { key: 'coverflow-theme', label: 'Cover Flow', detail: THEME_LABEL[s.coverFlowTheme], chevron: false, action: () => cycleTheme('coverFlowTheme', 1), adjust: (dir: 1 | -1) => cycleTheme('coverFlowTheme', dir) },
-    ];
-  },
-};
-
-const THEME_ORDER = ['system', 'light', 'dark'] as const;
-const THEME_LABEL = { system: 'System', light: 'Light', dark: 'Dark' } as const;
-
-/** Steps a theme setting to the next (or previous) of System, Light, Dark. */
-function cycleTheme(key: 'uiTheme' | 'coverFlowTheme', dir: 1 | -1) {
-  const index = THEME_ORDER.indexOf(settingsStore.get()[key]);
-  updateSettings({ [key]: THEME_ORDER[(index + dir + THEME_ORDER.length) % THEME_ORDER.length] });
-}
-
-const presetName = (color: string) => presets.find((p) => p.color === color)?.name ?? 'Custom';
-
-/** Body colour: presets (✓ on the current one) and a custom colour picker. */
-const colourMenu: Page = {
-  kind: 'menu', id: 'colour', title: 'Colour',
-  items: () => {
-    const current = settingsStore.get().bodyColor;
-    const isPreset = presets.some((p) => p.color === current);
-    return [
-      ...presets.map((p) => ({
-        key: p.name, label: p.name, chevron: false,
-        detail: p.color === current ? '✓' : undefined,
-        action: () => updateSettings({ bodyColor: p.color }),
-      })),
-      { key: 'custom', label: 'Custom…', detail: isPreset ? undefined : '✓', open: () => colourPickerPage },
-    ];
-  },
-};
-
-export const colourPickerPage: Page = { kind: 'colorPicker', id: 'colour-picker', title: 'Custom Colour' };
-
-const aboutPage: Page = {
-  kind: 'menu', id: 'about', title: 'About',
-  items: (_d, ctx) => {
-    const { session } = getCurrent();
-    const done = Object.values(rowsOf(ctx.rows)).filter((r) => r.status === 'done');
-    const info: [string, string][] = [
-      ['Server', session?.serverUrl.replace(/^https?:\/\//, '') ?? '-'],
-      ['User', session?.userName ?? '-'],
-      ['Songs', String(done.length)],
-      ['Used', formatBytes(done.reduce((n, r) => n + r.bytes_written, 0))],
-      ['Network', ctx.online ? 'Online' : 'Offline'],
-      ['Version', Constants.expoConfig?.version ?? '1.0.0'],
-    ];
-    return info.map(([label, detail]) => ({ key: label, label, detail, chevron: false }));
-  },
-};

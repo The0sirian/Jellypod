@@ -3,7 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRef, useState } from 'react';
 import { PanResponder, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { makeBodyTheme } from './colors';
-import { settingsStore } from '../../core/settings';
+import { ipodSettingsStore } from './settings';
 import { click, tick } from '../../core/nav';
 
 /** Degrees of rotation per scroll step (24 notches per full turn). */
@@ -123,7 +123,7 @@ function createWheelResponder(actions: WheelActions) {
 }
 
 export function ClickWheel({ size, actions }: { size: number; actions: WheelActions }) {
-  const theme = makeBodyTheme(settingsStore.use((s) => s.bodyColor));
+  const theme = makeBodyTheme(ipodSettingsStore.use((s) => s.bodyColor));
   const centerSize = size * 0.38;
   const wheelRef = useRef<React.ComponentRef<typeof View>>(null);
   const [responder] = useState(() => createWheelResponder(actions));

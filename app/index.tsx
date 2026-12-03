@@ -1,6 +1,7 @@
-import { IPod } from '../src/skins/ipod/IPod';
+import { activeSkin } from '../src/skins';
 
-/** The whole signed-in app is one iPod-style screen with menus driven by the click wheel. */
+/** The whole signed-in app is drawn by the skin in use. */
 export default function Home() {
-  return <IPod />;
+  const { Root } = activeSkin();
+  return <Root />;
 }

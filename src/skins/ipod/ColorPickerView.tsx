@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { hexToHsl, hslToHex, type Hsl } from './colors';
 import { registerInput } from '../../core/nav';
-import { settingsStore, updateSettings } from '../../core/settings';
+import { ipodSettingsStore, updateIpodSettings } from './settings';
 import { useThemedStyles, type Palette } from './theme';
 
 type Channel = 'h' | 's' | 'l';
@@ -31,15 +31,15 @@ function trackColors(c: Channel, hsl: Hsl): [string, string, ...string[]] {
 export function ColorPickerView({ active }: { active: boolean }) {
   const { styles, palette } = useThemedStyles(makeStyles);
   // Kept as HSL (not re-derived from hex) so hue isn't lost when saturation is 0.
-  const [hsl, setHsl] = useState<Hsl>(() => hexToHsl(settingsStore.get().bodyColor));
+  const [hsl, setHsl] = useState<Hsl>(() => hexToHsl(ipodSettingsStore.get().bodyColor));
   const [selected, setSelected] = useState(0);
   const [editing, setEditing] = useState(false);
   const color = hslToHex(hsl);
 
   // Live preview without writing to storage on every wheel notch.
-  useEffect(() => { settingsStore.set({ bodyColor: color }); }, [color]);
+  useEffect(() => { ipodSettingsStore.set({ bodyColor: color }); }, [color]);
   // Save once, when leaving the picker.
-  useEffect(() => () => updateSettings({ bodyColor: settingsStore.get().bodyColor }), []);
+  useEffect(() => () => updateIpodSettings({ bodyColor: ipodSettingsStore.get().bodyColor }), []);
 
   const latest = useRef({ selected, editing });
   useLayoutEffect(() => { latest.current = { selected, editing }; });

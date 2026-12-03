@@ -1,6 +1,6 @@
-import { useMemo } from 'react';
+import { createContext, useContext, useMemo } from 'react';
 import { useColorScheme } from 'react-native';
-import { settingsStore, type ThemeChoice } from '../../core/settings';
+import { ipodSettingsStore, type ThemeChoice } from './settings';
 
 /** Height of one plain menu row. */
 export const screen = { rowHeight: 27 };
@@ -182,14 +182,18 @@ export const lightCoverPalette: CoverPalette = {
 const resolve = (choice: ThemeChoice, system: 'light' | 'dark' | null | undefined): 'light' | 'dark' =>
   choice === 'system' ? (system === 'dark' ? 'dark' : 'light') : choice;
 
+/** Which theme setting the screens below follow: the menus', unless a provider says Now Playing. */
+export const ThemeKey = createContext<'uiTheme' | 'nowPlayingTheme'>('uiTheme');
+
 export function usePalette(): Palette {
-  const choice = settingsStore.use((s) => s.uiTheme);
+  const key = useContext(ThemeKey);
+  const choice = ipodSettingsStore.use((s) => s[key]);
   const system = useColorScheme();
   return resolve(choice, system) === 'dark' ? darkPalette : lightPalette;
 }
 
 export function useCoverPalette(): CoverPalette {
-  const choice = settingsStore.use((s) => s.coverFlowTheme);
+  const choice = ipodSettingsStore.use((s) => s.coverFlowTheme);
   const system = useColorScheme();
   return resolve(choice, system) === 'dark' ? darkCoverPalette : lightCoverPalette;
 }

@@ -11,6 +11,7 @@ import { effectiveFavorite, favoriteStore } from '../../core/favorites';
 import { busyStore, counterStore, getPageData, highlightStore, navStore, push, registerInput, setPageData, setScroll, setSelection, type MenuItem, type Page } from '../../core/nav';
 import { LetterBadge, indexChar, useFastScroll } from './LetterBadge';
 import { settingsStore } from '../../core/settings';
+import { ipodSettingsStore } from './settings';
 import { currentSort } from '../../core/sorting';
 import { screen, useThemedStyles, type Palette } from './theme';
 
@@ -33,6 +34,7 @@ export function MenuView({ page, active }: { page: MenuPage; active: boolean }) 
   networkStore.use((s) => s.wifi); // rows that say "Waiting for Wi-Fi"
   const sel = navStore.use((s) => s.selection[page.id] ?? 0);
   settingsStore.use((s) => s); // re-render Settings rows when they change
+  ipodSettingsStore.use((s) => s);
   favoriteStore.use((s) => s.overrides); // hearts change at once when something is favourited
   busyStore.use((s) => s.key); // re-render rows that show "Loading…" while a slow action runs
   downloadAllStore.use((s) => `${s.running}-${s.letter}-${s.albumsDone}-${s.queue.join('')}`); // Download All progress and waiting letters

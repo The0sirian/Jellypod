@@ -8,6 +8,7 @@ import { navStore, type Page } from '../../core/nav';
 import { NowPlayingView } from './NowPlayingView';
 import { QuizView } from './QuizView';
 import { SearchView } from './SearchView';
+import { ThemeKey } from './theme';
 
 /** How long a screen change takes. */
 const DURATION_MS = 280;
@@ -33,7 +34,7 @@ type Range = [number, number];
 
 function PageView({ page, active }: { page: Page; active: boolean }) {
   switch (page.kind) {
-    case 'nowPlaying': return <NowPlayingView active={active} />;
+    case 'nowPlaying': return <ThemeKey.Provider value="nowPlayingTheme"><NowPlayingView active={active} /></ThemeKey.Provider>;
     case 'coverFlow': return <CoverFlowView page={page} active={active} />;
     case 'colorPicker': return <ColorPickerView active={active} />;
     case 'search': return <SearchView page={page} active={active} />;

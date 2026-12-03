@@ -1,0 +1,95 @@
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { Alert } from 'react-native';
+import { List, Row, Section, SwitchRow } from '../../src/appSettings/List';
+import { getCurrent, sessionActions } from '../../src/auth/SessionContext';
+import { clearPageData } from '../../src/core/nav';
+import { settingsStore, updateSettings } from '../../src/core/settings';
+import { downloadBlock, downloadStore, removeAllDownloads } from '../../src/downloads/manager';
+import { formatBytes } from '../../src/lib/store';
+import { appIconNames, nativeGaplessAvailable } from '../../src/player/nativeGapless';
+import { playerStore, setRepeat, setShuffle, type RepeatMode } from '../../src/player/player';
+import { lastSyncStore, syncOfflineData } from '../../src/sync/offlineData';
+import { networkStore } from '../../src/sync/sync';
+
+const REPEAT: Record<RepeatMode, string> = { all: 'All', one: 'One', off: 'Off' };
+const NEXT_REPEAT: Record<RepeatMode, RepeatMode> = { all: 'one', one: 'off', off: 'all' };
+
+/** "Just now", "5 min ago", "3 h ago", "2 days ago". */
+function ago(at: number): string {
+  const minutes = Math.floor((Date.now() - at) / 60000);
+  if (minutes < 1) return 'Just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  const days = Math.floor(hours / 24);
+  return `${days} ${days === 1 ? 'day' : 'days'} ago`;
+}
+
+export default function AppSettings() {
+  const s = settingsStore.use((x) => x);
+  const shuffle = playerStore.use((x) => x.shuffle);
+  const repeat = playerStore.use((x) => x.repeat);
+  const rows = Object.values(downloadStore.use((x) => x.rows));
+  const online = networkStore.use((x) => x.online);
+  networkStore.use((x) => x.wifi);
+  const syncedAt = lastSyncStore.use((x) => x.at);
+  const [sync, setSync] = useState<'idle' | 'busy' | 'failed'>('idle');
+
+  const pending = rows.filter((r) => r.status !== 'done').length;
+  const bytes = rows.filter((r) => r.status === 'done').reduce((n, r) => n + r.bytes_written, 0);
+  const block = downloadBlock();
+
+  const syncNow = () => {
+    setSync('busy');
+    syncOfflineData().then(() => setSync('idle'), () => setSync('failed'));
+  };
+  const confirmDeleteAll = () => Alert.alert('Delete All Downloads?', undefined, [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Delete All', style: 'destructive', onPress: () => void removeAllDownloads() },
+  ]);
+  const confirmSignOut = () => Alert.alert('Sign Out?', undefined, [
+    { text: 'Cancel', style: 'cancel' },
+    {
+      text: 'Sign Out', style: 'destructive',
+      onPress: () => {
+        router.dismissTo('/');
+        playerStore.set({ queue: [], index: -1 });
+        clearPageData();
+        void sessionActions.signOut();
+      },
+    },
+  ]);
+
+  return (
+    <List>
+      <Section title="PLAYBACK">
+        <SwitchRow label="Shuffle" on={shuffle} onChange={setShuffle} />
+        <Row label="Repeat" value={REPEAT[repeat]} onPress={() => setRepeat(NEXT_REPEAT[repeat])} />
+        <SwitchRow label="Gapless Engine" on={nativeGaplessAvailable && s.gaplessEngine} disabled={!nativeGaplessAvailable}
+          onChange={(gaplessEngine) => updateSettings({ gaplessEngine })} />
+      </Section>
+      <Section title="LIBRARY">
+        <SwitchRow label="Offline Mode" on={s.offlineMode} onChange={(offlineMode) => updateSettings({ offlineMode })} />
+        <Row label={sync === 'busy' ? 'Syncing…' : sync === 'failed' ? 'Sync failed' : 'Sync Offline Data'} tone="action"
+          value={syncedAt ? ago(syncedAt) : 'Never'} disabled={!online || sync === 'busy'} onPress={syncNow} />
+      </Section>
+      <Section title="DOWNLOADS">
+        <Row label="Download All" link disabled={!online} onPress={() => router.push('/settings/download-all')} />
+        <Row label="Download Queue" link value={block === 'wifi' && pending ? 'Waiting for Wi-Fi' : String(pending)}
+          onPress={() => router.push('/settings/download-queue')} />
+        <SwitchRow label="Wi-Fi Only" on={s.wifiOnlyDownloads} onChange={(wifiOnlyDownloads) => updateSettings({ wifiOnlyDownloads })} />
+        <Row label="Delete All" tone="destructive" value={formatBytes(bytes)} disabled={!rows.length} onPress={confirmDeleteAll} />
+      </Section>
+      {appIconNames().length ? (
+        <Section title="APPEARANCE">
+          <Row label="App Icon" link value={s.appIcon ?? 'Default'} onPress={() => router.push('/settings/app-icon')} />
+        </Section>
+      ) : null}
+      <Section title="ACCOUNT">
+        <Row label="About" link onPress={() => router.push('/settings/about')} />
+        <Row label="Sign Out" tone="destructive" value={getCurrent().session?.userName} onPress={confirmSignOut} />
+      </Section>
+    </List>
+  );
+}

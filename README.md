@@ -68,6 +68,14 @@ src/
 .github/workflows/ios-build.yml   Unsigned .ipa build
 ```
 
+## Skins and settings
+
+- `src/core/`: app settings, what the menus contain, navigation and sorting. It never imports a skin (lint enforces this).
+- `src/skins/ipod/`: the iPod Classic skin (click wheel, screens, colours, its own settings).
+- `app/settings/`: App Settings, an iOS-style screen shared by every skin: playback, library, downloads, app icon, account.
+- A skin's Settings menu shows its own rows, then **App Settings**.
+- To add a skin: make `src/skins/<name>/` that calls `setSkinHooks` (see `src/core/skinHooks.ts`), exports a `Skin`, and add it to `src/skins/index.ts`. A chooser still has to be built with the second skin.
+
 ## 1. Run in Expo Go (for development)
 
 1. Install Node.js 20 or newer.

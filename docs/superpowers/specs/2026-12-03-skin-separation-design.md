@@ -43,15 +43,16 @@ the phone's light or dark mode. "Done" or swiping it away returns to the skin wh
 
 ```
 Skin (iPod Classic)            App Settings (iOS style)           Done
-  Downloads                      PLAYBACK   Shuffle, Repeat, Gapless Engine
-  Theme                          LIBRARY    Offline Mode, Wi-Fi Only Downloads, Sync Offline Data
-  Clicker                        APPEARANCE App Icon
-  App Settings  ->               ACCOUNT    About, Sign Out
+  Theme                          PLAYBACK   Shuffle, Repeat, Gapless Engine
+  Clicker                        LIBRARY    Offline Mode, Sync Offline Data
+  App Settings  ->               DOWNLOADS  Download All, Download Queue, Wi-Fi Only, Delete All
+                                 APPEARANCE App Icon
+                                 ACCOUNT    About, Sign Out
 ```
 - It is an Expo Router screen outside `src/skins/`, built with React Native's own components (no new library).
 - The wheel and skin are not involved while it is open.
-- Downloads stays a skin menu, since it is a place to browse music (builder's call). Wi-Fi Only moves to App
-  Settings and also stays in Downloads.
+- Downloads belong to the app and are shared by all skins, so managing them (including storage used) happens only
+  here. Playing downloaded music stays in each skin's browsing (offline menus).
 - A "Skin" chooser goes under APPEARANCE once there is a second skin.
 
 ## Stored settings

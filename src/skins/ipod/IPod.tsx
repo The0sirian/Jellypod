@@ -41,8 +41,11 @@ const wheelActions: WheelActions = {
   next: () => { if (!input.adjust(1)) void next(); },
 };
 
-/** A swipe that starts this close to the left edge of the phone and moves right is the same as pressing MENU. */
-const EDGE_PX = 45;
+/**
+ * A swipe that starts near the left edge of the iPod's screen and moves right is the same as pressing MENU. Only the
+ * screen listens, not the body or the wheel. EDGE_PX is measured from the phone's edge (the screen starts 25 in).
+ */
+const EDGE_PX = 70;
 const swipeBack = PanResponder.create({
   // (x0 isn't set yet while deciding: where the finger started is its position now minus how far it moved.)
   onMoveShouldSetPanResponderCapture: (_e, g) => g.moveX - g.dx < EDGE_PX && g.dx > 14 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
@@ -94,7 +97,7 @@ export function IPod() {
   const wheelSize = Math.min(size.w * 0.8, (size.h - screenHeight) * 0.85);
 
   return (
-    <View {...swipeBack.panHandlers} style={[styles.root, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 8 }]}>
+    <View style={[styles.root, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 8 }]}>
       {/* The body fills the whole phone, behind the status bar and home indicator too. */}
       <LinearGradient colors={theme.body} style={StyleSheet.absoluteFill} />
       {/* Fine grain over the body colour, tiled. Explicit pixel sizes: percentage/fill sizing
@@ -109,7 +112,7 @@ export function IPod() {
       <View style={styles.body} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
         {size.h > 0 && page ? (
           <>
-            <View style={[styles.screenBezel, { height: screenHeight }]}>
+            <View {...swipeBack.panHandlers} style={[styles.screenBezel, { height: screenHeight }]}>
               <View style={[styles.screen, { backgroundColor: palette.bg }]}>
                 <TitleBar title={page.title} />
                 <ScreenStack />

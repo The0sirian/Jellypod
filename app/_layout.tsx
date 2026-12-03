@@ -57,7 +57,7 @@ function RootStack() {
       </Stack.Protected>
       <Stack.Protected guard={!!session}>
         <Stack.Screen name="index" />
-        <Stack.Screen name="(music)" />
+        <Stack.Screen name="(music)" options={{ gestureEnabled: false }} />
         <Stack.Screen name="now-playing" options={{ presentation: 'modal', animation: 'default' }} />
         <Stack.Screen name="play" />
         <Stack.Screen name="settings" options={{ presentation: 'modal', animation: 'default' }} />

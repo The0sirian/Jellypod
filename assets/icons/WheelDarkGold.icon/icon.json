@@ -1,0 +1,218 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "srgb:0.81760,0.59936,0.22240,1.00000",
+      "srgb:0.80000,0.65333,0.40000,1.00000"
+    ],
+    "orientation": {
+      "start": {
+        "x": 0.5,
+        "y": 0
+      },
+      "stop": {
+        "x": 0.5,
+        "y": 1
+      }
+    }
+  },
+  "groups": [
+    {
+      "blend-mode": "normal",
+      "blur-material": null,
+      "hidden": false,
+      "layers": [
+        {
+          "blend-mode": "normal",
+          "fill": {
+            "solid": "srgb:0.33333,0.33333,0.33333,1.00000"
+          },
+          "glass": false,
+          "hidden": false,
+          "image-name": "text.svg",
+          "name": "text",
+          "opacity": 1,
+          "position": {
+            "scale": 0.25,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "lighting": "individual",
+      "opacity": 1,
+      "position": {
+        "scale": 1,
+        "translation-in-points": [
+          0,
+          0
+        ]
+      },
+      "refractivity": {
+        "depth": 0,
+        "enabled": false,
+        "strength": 0.5
+      },
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.5
+      }
+    },
+    {
+      "blend-mode": "normal",
+      "blur-material": null,
+      "hidden": true,
+      "layers": [
+        {
+          "blend-mode": "normal",
+          "fill": {
+            "solid": "srgb:0.53333,0.53333,0.53333,1.00000"
+          },
+          "glass": false,
+          "hidden": false,
+          "image-name": "text 2.svg",
+          "name": "text",
+          "opacity": 1,
+          "position": {
+            "scale": 0.2625,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "lighting": "individual",
+      "opacity": 1,
+      "position": {
+        "scale": 1,
+        "translation-in-points": [
+          0,
+          0
+        ]
+      },
+      "refractivity": {
+        "depth": 0,
+        "enabled": false,
+        "strength": 0.5
+      },
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 1
+      }
+    },
+    {
+      "blend-mode": "normal",
+      "blur-material": null,
+      "hidden": false,
+      "layers": [
+        {
+          "blend-mode": "normal",
+          "fill": {
+            "solid": "srgb:0.12549,0.12549,0.12549,1.00000"
+          },
+          "glass": true,
+          "hidden": false,
+          "image-name": "centre.svg",
+          "name": "centre",
+          "opacity": 1,
+          "position": {
+            "scale": 0.2625,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "lighting": "individual",
+      "opacity": 1,
+      "position": {
+        "scale": 1,
+        "translation-in-points": [
+          0,
+          0
+        ]
+      },
+      "refractivity": {
+        "depth": 0,
+        "enabled": false,
+        "strength": 0.5
+      },
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 1
+      }
+    },
+    {
+      "blend-mode": "normal",
+      "blur-material": null,
+      "hidden": false,
+      "layers": [
+        {
+          "blend-mode": "normal",
+          "fill": {
+            "solid": "srgb:0.12549,0.12549,0.12549,1.00000"
+          },
+          "glass": true,
+          "hidden": false,
+          "image-name": "disc.svg",
+          "name": "disc",
+          "opacity": 1,
+          "position": {
+            "scale": 0.2625,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "lighting": "individual",
+      "opacity": 1,
+      "position": {
+        "scale": 1,
+        "translation-in-points": [
+          0,
+          0
+        ]
+      },
+      "refractivity": {
+        "depth": 0,
+        "enabled": false,
+        "strength": 0.5
+      },
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.5
+      }
+    }
+  ],
+  "supported-platforms": {
+    "circles": [
+      "watchOS"
+    ],
+    "squares": "shared"
+  }
+}

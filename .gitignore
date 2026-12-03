@@ -44,6 +44,6 @@ yarn-error.*
 .claude/
 
 # Full-size icon exports; the square versions are in assets/icons/fallback/
-assets/icons/icon-*.png
+assets/icon-exports/
 
 .superpowers/

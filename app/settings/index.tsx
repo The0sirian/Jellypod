@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Alert } from 'react-native';
 import { List, Row, Section, SwitchRow } from '../../src/appSettings/List';
 import { getCurrent, sessionActions } from '../../src/auth/SessionContext';
+import { iconLabel } from '../../src/core/appIcon';
 import { clearPageData } from '../../src/core/nav';
 import { settingsStore, updateSettings } from '../../src/core/settings';
 import { downloadBlock, downloadStore, removeAllDownloads } from '../../src/downloads/manager';
@@ -83,7 +84,7 @@ export default function AppSettings() {
       </Section>
       {appIconNames().length ? (
         <Section title="APPEARANCE">
-          <Row label="App Icon" link value={s.appIcon ?? 'Default'} onPress={() => router.push('/settings/app-icon')} />
+          <Row label="App Icon" link value={iconLabel(s.appIcon)} onPress={() => router.push('/settings/app-icon')} />
         </Section>
       ) : null}
       <Section title="ACCOUNT">

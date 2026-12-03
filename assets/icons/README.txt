@@ -1,2 +1,1 @@
-Put alternate app icons here as Icon Composer files, e.g. Red.icon, Blue.icon (letters and digits only).
-The default icon stays assets/jellypod.icon.
+App icons are generated: put drawings in assets/icon-designs/ and run  python scripts/make-icons.py

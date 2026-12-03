@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SessionProvider, useSession } from '../src/auth/SessionContext';
+import { keepIconChoice } from '../src/core/keepIconChoice';
 import { loadSettings } from '../src/core/settings';
 import { getDb } from '../src/db/database';
 import { initDownloads } from '../src/downloads/manager';
@@ -19,7 +20,7 @@ function RootStack() {
   useEffect(() => {
     getDb();
     // Here and not in a skin: App Settings must never save over settings that haven't been read.
-    void loadSettings();
+    void loadSettings().then(keepIconChoice);
     return startNetworkWatcher();
   }, []);
 

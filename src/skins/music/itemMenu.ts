@@ -1,0 +1,81 @@
+import { ActionSheetIOS } from 'react-native';
+import type { Album, Track } from '../../api/types';
+import { effectiveFavorite, toggleFavorite } from '../../core/favorites';
+import * as library from '../../core/library';
+import { downloadStore, downloadTracks, removeDownload } from '../../downloads/manager';
+import { addToQueue, playerStore, playNext, playQueue } from '../../player/player';
+import { networkStore } from '../../sync/sync';
+
+export type MenuTarget = { track: Track } | { album: Album };
+
+const warn = (e: unknown) => console.warn('[menu]', e instanceof Error ? e.message : e);
+
+/** The ⋯ and long-press menu of a song or an album. */
+export function showItemMenu(target: MenuTarget) {
+  const item = 'track' in target ? target.track : target.album;
+  const songs = async (): Promise<Track[]> => ('track' in target ? [target.track] : (await library.album(target.album.id)).tracks);
+  const rows = downloadStore.get().rows;
+  const downloaded = 'track' in target
+    ? !!rows[target.track.id]
+    : Object.values(rows).some((r) => r.album_id === target.album.id);
+  const favorite = effectiveFavorite(item.id, item.favorite);
+
+  const actions: { label: string; destructive?: boolean; run: () => unknown }[] = [
+    {
+      label: 'Play Next',
+      run: async () => {
+        const list = await songs();
+        if (playerStore.get().index < 0) return playQueue(list, 0);
+        // Each goes straight after the playing song, so the last one is added first.
+        for (const t of [...list].reverse()) await playNext(t);
+      },
+    },
+    {
+      label: 'Add to Queue',
+      run: async () => {
+        const list = await songs();
+        if (playerStore.get().index < 0) return playQueue(list, 0);
+        for (const t of list) await addToQueue(t);
+      },
+    },
+  ];
+  // Favourites and downloading need the server.
+  if (networkStore.get().online) {
+    actions.push({ label: favorite ? 'Unfavourite' : 'Favourite', run: () => toggleFavorite(item.id, item.favorite) });
+  }
+  if (downloaded) {
+    actions.push({
+      label: 'Remove Download', destructive: true,
+      run: async () => {
+        const ids = 'track' in target
+          ? [target.track.id]
+          : Object.values(downloadStore.get().rows).filter((r) => r.album_id === target.album.id).map((r) => r.item_id);
+        for (const id of ids) await removeDownload(id);
+      },
+    });
+  } else if (networkStore.get().online) {
+    actions.push({
+      label: 'Download',
+      run: async () => {
+        if ('album' in target) {
+          const { album, tracks } = await library.album(target.album.id);
+          return downloadTracks(album, tracks);
+        }
+        // The album is saved with the song, so it can be browsed offline.
+        const album = target.track.albumId ? (await library.album(target.track.albumId)).album : null;
+        return downloadTracks(album, [target.track]);
+      },
+    });
+  }
+
+  const destructive = actions.findIndex((a) => a.destructive);
+  ActionSheetIOS.showActionSheetWithOptions(
+    {
+      title: item.name,
+      options: [...actions.map((a) => a.label), 'Cancel'],
+      cancelButtonIndex: actions.length,
+      destructiveButtonIndex: destructive < 0 ? undefined : destructive,
+    },
+    (i) => { void Promise.resolve(actions[i]?.run()).catch(warn); },
+  );
+}

@@ -7,6 +7,7 @@ import { downloadStore, downloadTracks, removeDownload } from '../../downloads/m
 import { playerStore } from '../../player/player';
 import { networkStore } from '../../sync/sync';
 import { Cover } from './Cover';
+import { showItemMenu } from './itemMenu';
 import { play, playShuffled } from './PlayButtons';
 import { Row } from './rows';
 import { Status } from './Status';
@@ -108,6 +109,7 @@ function Tracks({ data, error, reload, album, numbered, title, art, line, detail
         renderItem={({ item: t, index }) => (
           <Row
             title={t.name} playing={t.id === current} onPress={() => play(tracks, index)}
+            onMenu={() => showItemMenu({ track: t })}
             lead={numbered ? String(t.indexNumber ?? index + 1) : undefined}
             art={numbered ? undefined : t.art}
             subtitle={numbered && t.artist === line ? undefined : t.artist}

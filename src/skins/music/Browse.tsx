@@ -7,6 +7,7 @@ import { ALBUM_SORT, ARTIST_SORT, currentSort, GENRE_SORT, indexChar, PLAYLIST_S
 import { playerStore } from '../../player/player';
 import { AlbumTile, gridRow, useTileSize } from './AlbumTile';
 import { IndexedList } from './IndexedList';
+import { showItemMenu } from './itemMenu';
 import { play, PlayButtons, playShuffled } from './PlayButtons';
 import { Row, ROW_HEIGHT } from './rows';
 import { SortButton } from './SortButton';
@@ -78,7 +79,7 @@ function Songs({ favorite }: Params) {
         items={list} letter={letter} rowHeight={ROW_HEIGHT} keyOf={idOf}
         header={list.length ? <PlayButtons onPlay={() => play(list)} onShuffle={() => playShuffled(list)} /> : undefined}
         empty={<Status data={data} error={error} empty="No songs" retry={reload} />}
-        renderItem={(t, i) => <Row title={t.name} subtitle={t.artist} art={t.art} playing={t.id === current} onPress={() => play(list, i)} />}
+        renderItem={(t, i) => <Row title={t.name} subtitle={t.artist} art={t.art} playing={t.id === current} onPress={() => play(list, i)} onMenu={() => showItemMenu({ track: t })} />}
       />
     </>
   );

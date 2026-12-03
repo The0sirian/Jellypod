@@ -42,6 +42,9 @@ public class JellypodAudioModule: Module {
 
     Events("status", "trackChanged", "remote", "link")
 
+    // The AirPlay button (RoutePickerView.swift).
+    View(RoutePickerView.self) {}
+
     OnCreate {
       // A Siri action ran (plugins/JellypodIntents.swift): the link waits in UserDefaults until JavaScript takes it.
       self.linkObserver = NotificationCenter.default.addObserver(
@@ -91,7 +94,7 @@ public class JellypodAudioModule: Module {
 
     AsyncFunction("setSystemVolume") { (volume: Double) in
       self.setSystemVolume(Float(volume))
-    }.runOnQueue(.main).runOnQueue(.main)
+    }.runOnQueue(.main)
 
     Function("add") { (path: String) in
       self.engine.add(path)

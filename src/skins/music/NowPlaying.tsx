@@ -7,8 +7,13 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-na
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { effectiveFavorite, favoriteStore, toggleFavorite } from '../../core/favorites';
 import { formatTime } from '../../lib/store';
+import { lyricsStore } from '../../lyrics/lyrics';
 import { next, playerStore, previous, refreshVolume, seek, setVolume, togglePlay } from '../../player/player';
+import { AirPlayButton } from './AirPlayButton';
 import { Cover } from './Cover';
+import { showItemMenu } from './itemMenu';
+import { Lyrics } from './Lyrics';
+import { Queue } from './Queue';
 import { Slider } from './Slider';
 import { useTrackArt } from './useTrackArt';
 
@@ -25,6 +30,12 @@ export function NowPlaying() {
   const favorite = favoriteStore.use(() => (track ? effectiveFavorite(track.id, track.favorite) : false));
   const art = useTrackArt(track, 800);
   const [scrub, setScrub] = useState<number | null>(null);
+  const [panel, setPanel] = useState<'cover' | 'lyrics' | 'queue'>('cover');
+  const lyricsTrack = lyricsStore.use((s) => s.trackId);
+  const lines = lyricsStore.use((s) => s.lines);
+  const lyrics = track && lyricsTrack === track.id && lines?.length ? lines : null;
+  // A song without lyrics shows its cover again.
+  const shown = panel === 'lyrics' && !lyrics ? 'cover' : panel;
 
   // The side buttons change the phone's volume too, so it is read again while this is open.
   useEffect(() => {
@@ -46,6 +57,15 @@ export function NowPlaying() {
     </Pressable>
   );
 
+  const toggle = (name: 'lyrics' | 'queue', icon: 'chatbox-ellipses-outline' | 'list', label: string, disabled = false) => (
+    <Pressable
+      onPress={() => setPanel(shown === name ? 'cover' : name)} disabled={disabled} accessibilityLabel={label}
+      style={[styles.toggle, shown === name && styles.toggleOn, disabled && { opacity: 0.3 }]}
+    >
+      <Ionicons name={icon} size={24} color={DIM} />
+    </Pressable>
+  );
+
   return (
     <View style={styles.page}>
       <StatusBar style="light" />
@@ -53,8 +73,10 @@ export function NowPlaying() {
       <View style={[StyleSheet.absoluteFill, styles.shade]} />
       <View style={[styles.content, { paddingBottom: insets.bottom + 16 }]}>
         <View style={styles.grabber} />
-        <View style={styles.coverArea}>
-          <Cover uri={art} size={coverSize} radius={12} />
+        <View style={[styles.main, shown === 'cover' && styles.coverArea]}>
+          {shown === 'lyrics' && lyrics ? <Lyrics key={track.id} lines={lyrics} />
+            : shown === 'queue' ? <Queue />
+            : <Cover uri={art} size={coverSize} radius={12} />}
         </View>
 
         <View style={styles.titleRow}>
@@ -64,6 +86,9 @@ export function NowPlaying() {
           </View>
           <Pressable onPress={() => void toggleFavorite(track.id, track.favorite)} hitSlop={12} accessibilityLabel="Favourite">
             <Ionicons name={favorite ? 'star' : 'star-outline'} size={28} color="#ffffff" />
+          </Pressable>
+          <Pressable onPress={() => showItemMenu({ track })} hitSlop={12} accessibilityLabel="More">
+            <Ionicons name="ellipsis-horizontal" size={26} color="#ffffff" />
           </Pressable>
         </View>
         {error ? <Text numberOfLines={2} style={styles.time}>{error}</Text> : null}
@@ -93,6 +118,12 @@ export function NowPlaying() {
           </View>
           <Ionicons name="volume-high" size={18} color={DIM} />
         </View>
+
+        <View style={styles.bottom}>
+          {toggle('lyrics', 'chatbox-ellipses-outline', 'Lyrics', !lyrics)}
+          <View style={styles.airplay}><AirPlayButton /></View>
+          {toggle('queue', 'list', 'Queue')}
+        </View>
       </View>
     </View>
   );
@@ -105,7 +136,12 @@ const styles = StyleSheet.create({
   shade: { backgroundColor: 'rgba(0,0,0,0.4)' },
   content: { flex: 1, paddingHorizontal: 26, gap: 18 },
   grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.45)', marginTop: 10 },
-  coverArea: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  main: { flex: 1 },
+  coverArea: { alignItems: 'center', justifyContent: 'center' },
+  bottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' },
+  airplay: { width: 44, height: 44 },
+  toggle: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  toggleOn: { backgroundColor: 'rgba(255,255,255,0.2)' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   words: { flex: 1 },
   title: { color: '#ffffff', fontSize: 21, fontWeight: '700' },
@@ -113,5 +149,5 @@ const styles = StyleSheet.create({
   times: { flexDirection: 'row', justifyContent: 'space-between' },
   time: { color: DIM, fontSize: 13, fontVariant: ['tabular-nums'] },
   controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', paddingHorizontal: 20, paddingVertical: 14 },
-  volume: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 20 },
+  volume: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 4 },
 });

@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, useWindowDimensions } from 'react-native';
 import type { Album } from '../../api/types';
 import type { Art } from '../../core/library';
 import { Cover } from './Cover';
+import { showItemMenu } from './itemMenu';
 import { useMusicColors } from './theme';
 
 export const GRID_PAD = 20;
@@ -18,7 +19,7 @@ export function AlbumTile({ album }: { album: Art<Album> }) {
   const c = useMusicColors();
   const { width, height } = useTileSize();
   return (
-    <Pressable onPress={() => router.push(`/album/${album.id}`)} style={{ width, height }}>
+    <Pressable onPress={() => router.push(`/album/${album.id}`)} onLongPress={() => showItemMenu({ album })} style={{ width, height }}>
       <Cover uri={album.art} size={width} radius={8} />
       <Text numberOfLines={1} style={[styles.name, { color: c.text }]}>{album.name}</Text>
       <Text numberOfLines={1} style={[styles.artist, { color: c.muted }]}>{album.artist}</Text>

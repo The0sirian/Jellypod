@@ -17,12 +17,14 @@ interface Props {
   playing?: boolean;
   link?: boolean;
   onPress: () => void;
+  /** Long press, and a ⋯ button. */
+  onMenu?: () => void;
 }
 
-export function Row({ title, subtitle, art, lead, icon, playing, link, onPress }: Props) {
+export function Row({ title, subtitle, art, lead, icon, playing, link, onPress, onMenu }: Props) {
   const c = useMusicColors();
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.row, pressed && { backgroundColor: c.fill }]}>
+    <Pressable onPress={onPress} onLongPress={onMenu} style={({ pressed }) => [styles.row, pressed && { backgroundColor: c.fill }]}>
       {art !== undefined ? <Cover uri={art} size={48} /> : null}
       {lead !== undefined ? <Text style={[styles.lead, { color: c.muted }]}>{lead}</Text> : null}
       {icon ? <Ionicons name={icon} size={24} color={ACCENT} /> : null}
@@ -32,6 +34,11 @@ export function Row({ title, subtitle, art, lead, icon, playing, link, onPress }
           {subtitle ? <Text numberOfLines={1} style={[styles.subtitle, { color: c.muted }]}>{subtitle}</Text> : null}
         </View>
         {playing ? <Ionicons name="volume-medium" size={16} color={ACCENT} /> : null}
+        {onMenu ? (
+          <Pressable onPress={onMenu} hitSlop={12} accessibilityLabel={`More for ${title}`}>
+            <Ionicons name="ellipsis-horizontal" size={18} color={c.text} />
+          </Pressable>
+        ) : null}
         {link ? <Ionicons name="chevron-forward" size={18} color={c.muted} /> : null}
       </View>
     </Pressable>

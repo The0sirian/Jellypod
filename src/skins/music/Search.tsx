@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text } from 'react-native';
 import * as library from '../../core/library';
 import { playerStore } from '../../player/player';
+import { showItemMenu } from './itemMenu';
 import { play } from './PlayButtons';
 import { Row } from './rows';
 import { Status } from './Status';
@@ -42,10 +43,10 @@ export function Search() {
           <Row key={a.id} title={a.name} art={a.art} link onPress={() => router.push({ pathname: '/browse/[kind]', params: { kind: 'albums', artistId: a.id, title: a.name } })} />
         ))}
         {found?.albums.length ? heading('Albums') : null}
-        {found?.albums.map((a) => <Row key={a.id} title={a.name} subtitle={a.artist} art={a.art} link onPress={() => router.push(`/album/${a.id}`)} />)}
+        {found?.albums.map((a) => <Row key={a.id} title={a.name} subtitle={a.artist} art={a.art} link onPress={() => router.push(`/album/${a.id}`)} onMenu={() => showItemMenu({ album: a })} />)}
         {found?.tracks.length ? heading('Songs') : null}
         {found?.tracks.map((t, i) => (
-          <Row key={t.id} title={t.name} subtitle={t.artist} art={t.art} playing={t.id === current} onPress={() => play(found.tracks, i)} />
+          <Row key={t.id} title={t.name} subtitle={t.artist} art={t.art} playing={t.id === current} onPress={() => play(found.tracks, i)} onMenu={() => showItemMenu({ track: t })} />
         ))}
       </ScrollView>
     </>

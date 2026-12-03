@@ -69,6 +69,14 @@ public class JellypodAudioModule: Module {
       return link
     }
 
+    // Leaves a folder (and everything in it) out of iCloud and computer backups.
+    Function("excludeFromBackup") { (uri: String) throws in
+      guard var url = URL(string: uri), url.isFileURL else { return }
+      var values = URLResourceValues()
+      values.isExcludedFromBackup = true
+      try url.setResourceValues(values)
+    }
+
     // Alternate app icons (added by plugins/withAlternateIcons.js).
     Function("iconNames") { () -> [String] in
       return Bundle.main.object(forInfoDictionaryKey: "JellypodAlternateIcons") as? [String] ?? []

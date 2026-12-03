@@ -28,6 +28,7 @@ interface NativeModule {
   setNowPlaying(title: string, artist: string, album: string, artworkUrl: string | null): void;
   addListener(event: 'status' | 'trackChanged' | 'remote' | 'link', listener: (payload: any) => void): Subscription;
   takePendingLink(): string | null;
+  excludeFromBackup(uri: string): void;
   getSystemVolume(): number;
   setSystemVolume(volume: number): Promise<void>;
   iconNames(): string[];
@@ -110,6 +111,15 @@ export function onSiriLink(handler: (url: string) => void): () => void {
 /** The phone's own volume, 0 to 1 (standalone build only; null in Expo Go, where only the player's volume exists). */
 export const getSystemVolume = (): number | null => native?.getSystemVolume?.() ?? null;
 export const setSystemVolume = (volume: number): void => { void native?.setSystemVolume(volume); };
+
+/** Keeps a folder out of iCloud backup (standalone build only). */
+export const excludeFromBackup = (uri: string): void => {
+  try {
+    native?.excludeFromBackup?.(uri);
+  } catch (e) {
+    console.warn('[backup]', e instanceof Error ? e.message : e);
+  }
+};
 
 /** Alternate app icons (standalone build only). null is the default icon. */
 export const appIconNames = (): string[] => native?.iconNames?.() ?? [];

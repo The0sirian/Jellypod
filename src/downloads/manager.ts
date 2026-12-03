@@ -9,6 +9,7 @@ import {
 import { createStore } from '../lib/store';
 import { settingsStore } from '../core/settings';
 import { ensureLyrics } from '../lyrics/lyrics';
+import { excludeFromBackup } from '../player/nativeGapless';
 import { syncNewDownloads } from '../sync/offlineData';
 import { networkStore } from '../sync/sync';
 
@@ -22,7 +23,7 @@ import { networkStore } from '../sync/sync';
 const MAX_CONCURRENT = 2;
 /**
  * Downloads live in the app's Documents folder, not in a cache: iOS keeps Documents when the app is updated or re-signed in
- * place (same bundle id), and it is included in backups. With file sharing on (app.json) the folder also shows up in the
+ * place (same bundle id). The music folder is left out of backups (see initDownloads). With file sharing on (app.json) the folder also shows up in the
  * Files app under On My iPhone > Jellypod. Only deleting the app, or installing it under a different bundle id, removes it.
  */
 const MUSIC_DIR = `${FileSystem.documentDirectory}music/`;
@@ -87,6 +88,8 @@ export async function initDownloads() {
   initialised = true;
   await FileSystem.makeDirectoryAsync(MUSIC_DIR, { intermediates: true }).catch(() => {});
   await FileSystem.makeDirectoryAsync(IMAGE_DIR, { intermediates: true }).catch(() => {});
+  // The songs can be downloaded again, so they don't belong in the user's iCloud backup. (Covers are small and stay.)
+  excludeFromBackup(MUSIC_DIR);
   const rows = await getDownloads();
   // One look at the music folder: a download marked as done whose file has gone missing (a cleared folder, a
   // restore from a backup without the files) is marked as failed, so it shows up and can be downloaded again

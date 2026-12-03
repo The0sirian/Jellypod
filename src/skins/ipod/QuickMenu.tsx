@@ -12,7 +12,8 @@ import {
   closeQuickMenu, getPageData, highlightStore, navStore, push, quickMenuStore, registerOverlayInput, setScroll, setSelection,
   type FavTarget, type Page, type QuickSetting,
 } from '../../core/nav';
-import { albumOnSpeakerPage, playAlbumNow, queueOnSpeakerPage, UP_NEXT_ID, upNextPage } from '../../core/pages';
+import { albumOnSpeakerPage, devicesPage, playAlbumNow, queueOnSpeakerPage, UP_NEXT_ID, upNextPage } from '../../core/pages';
+import { deviceStore } from '../../core/devices';
 import { maStore, speakersConfigured } from '../../core/musicAssistant';
 import { lyricsStore } from '../../lyrics/lyrics';
 import { settingsStore, updateSettings, updateSort } from '../../core/settings';
@@ -196,6 +197,10 @@ function contextFor(page: Page | undefined): QuickContext | null {
   const { target: highlighted, track: highlightedTrack, queueIndex, albumId } = highlightStore.get();
 
   if (page.kind === 'nowPlaying') {
+    // The other entries act on the iPhone's queue, so while a speaker is shown only the device list is offered.
+    if (deviceStore.get().speaker) {
+      return { id: 'speaker', title: 'Quick Settings', settings: [{ key: 'device', label: 'Device', value: () => '', next: () => { closeQuickMenu(); push(devicesPage); } }] };
+    }
     // Favorite applies to the song that is playing.
     const { queue, index } = playerStore.get();
     const track = queue[index];
@@ -245,6 +250,7 @@ export function QuickMenu() {
   // Rebuild the entries when the highlighted row (or the queue under the Now Playing / Up Next rows) changes.
   highlightStore.use((s) => `${s.queueIndex}-${s.track?.id}-${s.target?.id}-${s.albumId}`);
   maStore.use((s) => s.token);
+  deviceStore.use((s) => s.speaker?.player_id);
   playerStore.use((s) => `${s.queue.length}-${s.index}`);
   const context = contextFor(page);
   // If the screen changed while the popup was open and the new one has nothing to offer, close it.

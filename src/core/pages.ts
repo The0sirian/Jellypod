@@ -9,6 +9,7 @@ import { networkStore } from '../sync/sync';
 import { formatTime } from '../lib/store';
 import { pauseMain, playerStore, playQueue, playQueueIndex } from '../player/player';
 import { busyStore, closeQuickMenu, navStore, pop, push, withBusy, type MenuContext, type MenuItem, type Page } from './nav';
+import { deviceStore, selectDevice } from './devices';
 import { listSpeakers, playOnSpeaker, type Speaker } from './musicAssistant';
 import { settingsStore } from './settings';
 import { skinHooks } from './skinHooks';
@@ -48,6 +49,8 @@ export const nowPlayingPage: Page = { kind: 'nowPlaying', id: 'now-playing', tit
 
 /** Plays from index and opens Now Playing. shuffled: started shuffled (Play Shuffled, Random Shuffled), so shuffle turns on. */
 export async function playAndShow(tracks: Track[], index: number, shuffled = false) {
+  // What is started here plays on the iPhone, so that is what Now Playing shows.
+  selectDevice(null);
   await playQueue(tracks, index, shuffled);
   skinHooks().showNowPlaying();
 }
@@ -116,13 +119,35 @@ function speakersPage(what: () => Promise<{ tracks: Track[]; from: number }>, st
         const { tracks, from } = await what();
         await playOnSpeaker(s.player_id, tracks, from);
         started?.();
+        selectDevice(s);
         // Unless MENU already left the list while the speaker was starting.
         const { stack } = navStore.get();
-        if (stack[stack.length - 1]?.id === 'speakers') pop();
+        if (stack[stack.length - 1]?.id !== 'speakers') return;
+        pop();
+        const under = navStore.get().stack;
+        if (under[under.length - 1]?.kind !== 'nowPlaying') push(nowPlayingPage);
       }),
     })),
   };
 }
+
+/** Which device Now Playing shows (hold MENU there). Only looks: nothing starts or stops. */
+export const devicesPage: Page = {
+  kind: 'menu', id: 'devices', title: 'Devices',
+  // Without the server there is still the iPhone.
+  load: () => listSpeakers().catch(() => [] as Speaker[]),
+  items: (speakers: Speaker[]) => {
+    const current = deviceStore.get().speaker?.player_id;
+    const row = (s: Speaker | null): MenuItem => ({
+      key: s?.player_id ?? 'iphone',
+      label: s?.name ?? 'iPhone',
+      detail: s?.player_id === current ? '✓' : s?.playback_state === 'playing' ? 'Playing' : undefined,
+      chevron: false,
+      action: () => { selectDevice(s); pop(); },
+    });
+    return [row(null), ...speakers.map(row)];
+  },
+};
 
 export const albumOnSpeakerPage = (albumId: string) =>
   speakersPage(async () => ({ tracks: await songsOfAlbum(albumId), from: 0 }));

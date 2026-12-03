@@ -12,6 +12,8 @@ import { useArtwork } from '../../components/useArtwork';
 import { formatTime } from '../../lib/store';
 import { playerStore, refreshVolume, seek, setVolume } from '../../player/player';
 import { registerInput } from '../../core/nav';
+import { deviceStore, refreshSpeakers, speakerControls, watchSpeaker } from '../../core/devices';
+import { speakerPosition } from '../../core/speakerState';
 import { usePalette, useThemedStyles, type Palette } from './theme';
 
 type Mode = 'progress' | 'volume' | 'scrub';
@@ -27,20 +29,12 @@ const OVERLAY_MS = 2500;
  */
 export function NowPlayingView({ active }: { active: boolean }) {
   const { styles, palette } = useThemedStyles(makeStyles);
-  const track = playerStore.use((s) => s.queue[s.index]);
-  const position = playerStore.use((s) => s.position);
-  const duration = playerStore.use((s) => s.duration);
-  const volume = playerStore.use((s) => s.volume);
-  const shuffle = playerStore.use((s) => s.shuffle);
-  const repeat = playerStore.use((s) => s.repeat);
-  const counter = playerStore.use((s) => (s.queue.length ? `${s.index + 1} of ${s.queue.length}` : ''));
-  const error = playerStore.use((s) => s.error);
-  const art = useArtwork(track?.imageItemId, track?.albumId, 500);
+  const { track, position, duration, volume, shuffle, repeat, counter, error, art, speaker, doSeek, doVolume } = useShownDevice(active);
   // Synced lyrics replace the cover and song info while on (Quick Settings > Lyrics), for songs that have them.
   const showLyrics = settingsStore.use((s) => s.showLyrics);
   const lyricsTrack = lyricsStore.use((s) => s.trackId);
   const lyrics = lyricsStore.use((s) => s.lines);
-  const lyricsAvailable = !!track && lyricsTrack === track.id && !!lyrics && lyrics.length > 0;
+  const lyricsAvailable = !speaker && !!track && lyricsTrack === track.id && !!lyrics && lyrics.length > 0;
   const haveLyrics = showLyrics && lyricsAvailable;
   const lyricsOffset = settingsStore.use((s) => s.lyricsOffset);
   // Double tap anywhere on the screen opens (or closes) the lyrics, for songs that have them.
@@ -63,8 +57,8 @@ export function NowPlayingView({ active }: { active: boolean }) {
   const [box, setBox] = useState({ w: 0, h: 0 });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Latest values for the wheel handler, updated after each render (not during it).
-  const state = useRef({ mode, scrubPos, position, duration, volume });
-  useLayoutEffect(() => { state.current = { mode, scrubPos, position, duration, volume }; });
+  const state = useRef({ mode, scrubPos, position, duration, volume, speaker, doSeek, doVolume });
+  useLayoutEffect(() => { state.current = { mode, scrubPos, position, duration, volume, speaker, doSeek, doVolume }; });
 
   const backToProgressLater = () => {
     if (timer.current) clearTimeout(timer.current);
@@ -81,13 +75,13 @@ export function NowPlayingView({ active }: { active: boolean }) {
         if (s.mode === 'scrub') {
           const next = Math.max(0, Math.min(s.duration, (s.scrubPos ?? s.position) + d * SCRUB_STEP_S));
           setScrubPos(next);
-          void seek(next);
+          s.doSeek(next);
         } else {
           // The first notch starts from where the phone's volume really is.
-          if (s.mode !== 'volume') { refreshVolume(); s.volume = playerStore.get().volume; }
+          if (s.mode !== 'volume' && !s.speaker) { refreshVolume(); s.volume = playerStore.get().volume; }
           setMode('volume');
           // Spinning fast changes the volume faster too, but never by more than a fifth per notch.
-          setVolume(s.volume + Math.sign(d) * Math.min(Math.abs(d), 4) * VOLUME_STEP);
+          s.doVolume(s.volume + Math.sign(d) * Math.min(Math.abs(d), 4) * VOLUME_STEP);
         }
         backToProgressLater();
       },
@@ -101,7 +95,7 @@ export function NowPlayingView({ active }: { active: boolean }) {
   }, [active]);
 
   if (!track) {
-    return <View style={styles.empty}><Text style={styles.muted}>Nothing playing</Text></View>;
+    return <View style={styles.empty}><Text style={styles.muted}>{speaker && !error ? 'Loading…' : error ?? 'Nothing playing'}</Text></View>;
   }
 
   const shown = scrubPos ?? position;
@@ -120,7 +114,7 @@ export function NowPlayingView({ active }: { active: boolean }) {
       </View>
 
       {haveLyrics && lyrics ? (
-        <LyricsView lines={lyrics} position={shown} lead={lyricsOffset} onSeek={(t) => void seek(t)} />
+        <LyricsView lines={lyrics} position={shown} lead={lyricsOffset} onSeek={doSeek} />
       ) : (
       <View style={styles.main}>
         {box.w > 0 ? (
@@ -165,6 +159,48 @@ export function NowPlayingView({ active }: { active: boolean }) {
       </View>
     </View>
   );
+}
+
+/** What Now Playing draws: the iPhone's player, or the selected speaker's. */
+function useShownDevice(active: boolean) {
+  const local = playerStore.use((s) => s.queue[s.index]);
+  const localPosition = playerStore.use((s) => s.position);
+  const localDuration = playerStore.use((s) => s.duration);
+  const localVolume = playerStore.use((s) => s.volume);
+  const shuffle = playerStore.use((s) => s.shuffle);
+  const repeat = playerStore.use((s) => s.repeat);
+  const localCounter = playerStore.use((s) => (s.queue.length ? `${s.index + 1} of ${s.queue.length}` : ''));
+  const localError = playerStore.use((s) => s.error);
+  const localArt = useArtwork(local?.imageItemId, local?.albumId, 500);
+  const speaker = deviceStore.use((s) => s.speaker);
+  const state = deviceStore.use((s) => s.state);
+  const [now, setNow] = useState(() => Date.now());
+  const id = speaker?.player_id;
+
+  // The list for tapping the title, and the speaker's state while it is on screen.
+  useEffect(() => { if (active) void refreshSpeakers(); }, [active]);
+  useEffect(() => (active && id ? watchSpeaker(id) : undefined), [active, id]);
+  // The bar moves on between two readings.
+  useEffect(() => {
+    if (!active || !id) return;
+    const timer = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(timer);
+  }, [active, id]);
+
+  if (!speaker) {
+    return {
+      speaker, track: local && { id: local.id, name: local.name, artist: local.artist, albumName: local.albumName },
+      position: localPosition, duration: localDuration, volume: localVolume, shuffle, repeat, counter: localCounter,
+      error: localError, art: localArt, doSeek: (s: number) => void seek(s), doVolume: setVolume,
+    };
+  }
+  return {
+    speaker, track: state?.title ? { id: '', name: state.title, artist: state.artist, albumName: state.album } : undefined,
+    position: state ? speakerPosition(state, now) : 0, duration: state?.duration ?? 0, volume: state?.volume ?? 0,
+    // A speaker's own shuffle and repeat aren't read.
+    shuffle: false, repeat: 'off' as const, counter: '', error: state && !state.title ? 'Nothing playing' : null,
+    art: state?.image ?? undefined, doSeek: speakerControls.seek, doVolume: speakerControls.setVolume,
+  };
 }
 
 function Art({ uri, size }: { uri?: string; size: number }) {

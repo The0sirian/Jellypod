@@ -41,7 +41,7 @@ export async function forgetMusicAssistant() {
   await SecureStore.deleteItemAsync(KEY);
 }
 
-async function call<T>(command: string, args: object = {}): Promise<T> {
+export async function callMusicAssistant<T>(command: string, args: object = {}): Promise<T> {
   await loadMusicAssistant();
   const { server, token } = maStore.get();
   if (settingsStore.get().offlineMode) throw new Error('Offline Mode is on');
@@ -67,7 +67,7 @@ async function call<T>(command: string, args: object = {}): Promise<T> {
 
 /** The speakers to choose from: playing ones first, then the recently used, then by name. */
 export async function listSpeakers(): Promise<Speaker[]> {
-  const all = await call<Speaker[]>('players/all');
+  const all = await callMusicAssistant<Speaker[]>('players/all');
   const usable = all.filter((s) => s.available && s.enabled !== false && !s.hide_in_ui);
   return sortSpeakers(usable, maStore.get().recent);
 }
@@ -76,6 +76,6 @@ export async function listSpeakers(): Promise<Speaker[]> {
 export async function playOnSpeaker(speakerId: string, tracks: Track[], startIndex = 0) {
   const media = tracks.slice(startIndex, startIndex + MAX_QUEUE).map((t) => `jellyfin://track/${t.id}`);
   if (!media.length) throw new Error('No songs');
-  await call('player_queues/play_media', { queue_id: speakerId, media, option: 'replace' });
+  await callMusicAssistant('player_queues/play_media', { queue_id: speakerId, media, option: 'replace' });
   await saveMusicAssistant({ recent: [speakerId, ...maStore.get().recent.filter((id) => id !== speakerId)].slice(0, 10) });
 }

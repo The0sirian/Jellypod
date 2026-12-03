@@ -14,7 +14,7 @@ export default function PlayLink() {
     const request: ShortcutParams = {};
     for (const [key, value] of Object.entries(params)) request[key] = Array.isArray(value) ? value[0] : value;
     shortcutStore.set({ request });
-    router.replace('/');
+    router.dismissTo('/');
   }, [params, router]);
   return <View style={{ flex: 1, backgroundColor: '#000' }} />;
 }

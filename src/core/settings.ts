@@ -33,7 +33,15 @@ export const settingsStore = createStore<Settings>({
   offlineMode: false, wifiOnlyDownloads: true, gaplessEngine: true, appIcon: null, showLyrics: false, lyricsOffset: 0.3, quizBests: {},
 });
 
-export async function loadSettings() {
+let loading: Promise<void> | null = null;
+
+/** Reads the saved settings, once. */
+export function loadSettings(): Promise<void> {
+  loading ??= readSettings();
+  return loading;
+}
+
+async function readSettings() {
   const raw = await SecureStore.getItemAsync(KEY);
   if (!raw) return;
   const saved = JSON.parse(raw) as Partial<Settings> & { coverSort?: string; coverDesc?: boolean; quizBest?: number };

@@ -8,10 +8,19 @@ public class JellypodAudioModule: Module {
   private let engine = GaplessEngine()
   private var linkObserver: NSObjectProtocol?
   /// iOS only lets an app change the phone's volume through the slider of an MPVolumeView that is in a window.
-  /// It sits off screen (which also keeps the system's volume popup away while the app draws its own bar).
+  /// It sits off screen. While it is there iOS shows no volume popup, so it only stays while the wheel is turning
+  /// (the app draws its own bar then); after that the side buttons show the popup again.
   private var volumeView: MPVolumeView?
+  private var volumeViewRemoval: DispatchWorkItem?
 
   private func setSystemVolume(_ volume: Float) {
+    volumeViewRemoval?.cancel()
+    let removal = DispatchWorkItem { [weak self] in
+      self?.volumeView?.removeFromSuperview()
+      self?.volumeView = nil
+    }
+    volumeViewRemoval = removal
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: removal)
     if volumeView?.window == nil {
       let window = UIApplication.shared.connectedScenes
         .compactMap { $0 as? UIWindowScene }
@@ -82,7 +91,7 @@ public class JellypodAudioModule: Module {
 
     AsyncFunction("setSystemVolume") { (volume: Double) in
       self.setSystemVolume(Float(volume))
-    }.runOnQueue(.main)
+    }.runOnQueue(.main).runOnQueue(.main)
 
     Function("add") { (path: String) in
       self.engine.add(path)

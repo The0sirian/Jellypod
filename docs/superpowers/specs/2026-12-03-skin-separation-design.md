@@ -37,16 +37,19 @@ Things core needs from a skin (for example the click on a menu change) are passe
 Cover Flow and the colour picker are iPod screens: core lists "Cover Flow" only when the skin offers it.
 
 ## Settings
+Each skin's Settings screen shows its own settings, with **App Settings** as the last row. Going back from App
+Settings (MENU, or the skin's own back) returns to the skin.
 ```
-Settings
-  App            Offline Mode, Shuffle, Repeat, Gapless Engine, Sync Offline Data, App Icon
-  iPod Classic   Theme (iPod Colour, Menus, Now Playing, Cover Flow), Clicker
-  Downloads      (includes Wi-Fi Only)
-  About
-  Sign Out
+Settings (iPod Classic)
+  Theme          iPod Colour, Menus, Now Playing, Cover Flow
+  Clicker
+  App Settings   (always last)
+    Offline Mode, Shuffle, Repeat, Gapless Engine, Sync Offline Data, App Icon
+    Downloads (includes Wi-Fi Only), About, Sign Out
 ```
-App and the skin are two submenus (builder's call: simpler with the wheel than headings in one list).
-A "Skin" chooser appears only once there is a second skin.
+App Settings' contents come from core, so every skin offers the same ones; core adds the row at the bottom, so no
+skin can leave it out. A "Skin" chooser goes in App Settings once there is a second skin (builder's call: it is
+then reachable from every skin).
 
 ## Stored settings
 - App: offline mode, Wi-Fi only, gapless, app icon, repeat, sorts, lyrics on/off and timing, quiz bests, last cover.

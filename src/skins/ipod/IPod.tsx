@@ -6,7 +6,7 @@ import { Image, PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, 
 import { Battery, PauseIcon, PlayIcon, TitleBarBackground } from './drawn';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { next, playerStore, previous, togglePlay } from '../../player/player';
+import { next, playerStore, previous, seek, togglePlay } from '../../player/player';
 import { ClickWheel, type WheelActions } from './ClickWheel';
 import { counterStore, input, navStore, closeQuickMenu, openDevices, openQuickMenu, pop, push, quickMenuStore, resetNav } from '../../core/nav';
 import { QuickMenu, canOpenQuickMenu } from './QuickMenu';
@@ -14,6 +14,7 @@ import { ScreenStack } from './ScreenStack';
 import { mainMenu, nowPlayingPage } from '../../core/pages';
 import { deviceStore, speakerControls } from '../../core/devices';
 import { maStore, speakersConfigured } from '../../core/musicAssistant';
+import { speakerPosition } from '../../core/speakerState';
 import { useShortcuts } from '../../shortcuts/useShortcuts';
 import { makeBodyTheme } from './colors';
 import { ipodSettingsStore, loadIpodSettings } from './settings';
@@ -30,7 +31,25 @@ const onSpeaker = () => {
 
 const toggleDevices = () => (quickMenuStore.get().devices ? closeQuickMenu() : openDevices());
 
+/** Where the held arrow has got to: kept here because the player reports its position a little late. */
+let scrubAt = 0;
+
+function scrub(dir: 1 | -1, repeat: number) {
+  const speaker = onSpeaker() ? deviceStore.get().state : null;
+  if (onSpeaker() && !speaker) return;
+  const { position, duration: localDuration, index } = playerStore.get();
+  if (!speaker && index < 0) return;
+  const duration = speaker ? speaker.duration : localDuration;
+  if (repeat === 0) scrubAt = speaker ? speakerPosition(speaker, Date.now()) : position;
+  // Five seconds a step, faster after three seconds of holding. Stops short of the end so it doesn't skip.
+  const target = scrubAt + dir * (repeat < 15 ? 5 : 15);
+  scrubAt = Math.max(0, duration ? Math.min(duration - 1, target) : target);
+  if (speaker) speakerControls.seek(scrubAt);
+  else void seek(scrubAt);
+}
+
 const wheelActions: WheelActions = {
+  scrub,
   scroll: input.scroll,
   select: input.select,
   menu: input.menu,
@@ -108,6 +127,7 @@ export function IPod() {
   const stack = navStore.use((s) => s.stack);
   const theme = makeBodyTheme(ipodSettingsStore.use((s) => s.bodyColor));
   const palette = usePalette();
+  const textureStrength = ipodSettingsStore.use((s) => s.textureStrength);
   const { width: winW, height: winH } = useWindowDimensions();
   const [size, setSize] = useState({ w: 0, h: 0 });
 
@@ -135,7 +155,7 @@ export function IPod() {
         source={TEXTURE}
         resizeMode="repeat"
         pointerEvents="none"
-        style={{ position: 'absolute', left: 0, top: 0, width: winW, height: winH, opacity: theme.textureOpacity }}
+        style={{ position: 'absolute', left: 0, top: 0, width: winW, height: winH, opacity: theme.textureOpacity * textureStrength }}
       />
       <StatusBar style={theme.statusBar} />
       <View style={styles.body} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>

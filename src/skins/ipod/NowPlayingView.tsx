@@ -154,7 +154,7 @@ export function NowPlayingView({ active }: { active: boolean }) {
         )}
         <ProgressBar fraction={fraction} knob={mode === 'scrub'} style={styles.bar} />
         {mode === 'volume' ? (
-          <Ionicons name="volume-high" size={14} color={palette.muted} style={styles.timeRight} />
+          <Text style={[styles.time, styles.timeRight]}>{Math.round(volume * 100)}%</Text>
         ) : (
           <Text style={[styles.time, styles.timeRight]}>-{formatTime(Math.floor(duration) - Math.floor(shown))}</Text>
         )}

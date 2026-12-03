@@ -203,6 +203,7 @@ export function MenuView({ page, active }: { page: MenuPage; active: boolean }) 
                     rich && styles.richRow,
                     item.header && styles.headerRow,
                     item.groupEnd && styles.groupEnd,
+                    item.indent && styles.indent,
                   ]}
                 >
                   {hi ? <LinearGradient colors={palette.highlight} style={StyleSheet.absoluteFill} /> : null}
@@ -212,7 +213,12 @@ export function MenuView({ page, active }: { page: MenuPage; active: boolean }) 
                     <View style={styles.richText}>
                       <Text numberOfLines={1} style={[styles.label, styles.richLabel, { color }]}>{item.label}</Text>
                       {item.subtitle ? (
-                        <Text numberOfLines={1} style={[styles.subtitle, { color: hi ? palette.highlightText : palette.subtitle }]}>{item.subtitle}</Text>
+                        <View style={styles.subtitleRow}>
+                          {item.kind ? (
+                            <Ionicons name={item.kind.icon} size={13} color={hi ? palette.highlightText : palette.subtitle} accessibilityLabel={item.kind.label} />
+                          ) : null}
+                          <Text numberOfLines={1} style={[styles.subtitle, { color: hi ? palette.highlightText : palette.subtitle }]}>{item.subtitle}</Text>
+                        </View>
                       ) : null}
                     </View>
                   ) : (
@@ -334,7 +340,9 @@ const makeStyles = (p: Palette) => StyleSheet.create({
   richRow: { paddingLeft: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: p.separator },
   richText: { flex: 1, paddingLeft: 8, justifyContent: 'center' },
   richLabel: { flex: 0, fontSize: 17 },
-  subtitle: { fontSize: 14, fontWeight: '500', marginTop: 1 },
+  subtitleRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 },
+  subtitle: { flexShrink: 1, fontSize: 14, fontWeight: '500' },
+  indent: { paddingLeft: 22 },
   // Play / Play Shuffled / Download: tinted, with an icon, and a heavier line under the group.
   headerRow: { backgroundColor: p.actionBg },
   groupEnd: { borderBottomWidth: 2, borderBottomColor: p.actionLine },

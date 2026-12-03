@@ -389,23 +389,30 @@ const quizDecadesPage: Page = {
 };
 
 /** Search box with the on-screen keyboard; what is typed becomes a list of artists, albums and songs. */
+/** What a search result is, shown as a small icon on its second line. */
+const ARTIST_KIND = { icon: 'person', label: 'Artist' } as const;
+const ALBUM_KIND = { icon: 'disc', label: 'Album' } as const;
+const SONG_KIND = { icon: 'musical-note', label: 'Song' } as const;
+
 const searchPage: Page = {
   kind: 'search', id: 'search', title: 'Search',
   results: (term) => !networkStore.get().online ? offlineSearchResults(term) : ({
-    kind: 'menu', id: `search-${term}`, title: 'Search', empty: 'No results',
+    kind: 'menu', id: `search-${term}`, title: 'Search', empty: 'No results', rich: true,
     load: async () => { const { api, session } = authed(); return searchLibrary(api, session.userId, term); },
     items: (r: SearchResults) => {
+      const { session } = authed();
+      const art = (id?: string) => (id ? imageUrl(session, id, 160) : null);
       const artists: MenuItem[] = r.artists.map((a) => ({
-        key: `artist-${a.id}`, label: a.name, detail: 'Artist', favId: a.id, favorite: a.favorite,
+        key: `artist-${a.id}`, label: a.name, subtitle: 'Artist', kind: ARTIST_KIND, thumb: art(a.imageItemId), favId: a.id, favorite: a.favorite,
         open: () => albumsPage({ artistId: a.id }, a.name),
       }));
       const albums: MenuItem[] = r.albums.map((a) => ({
-        key: `album-${a.id}`, label: a.name, detail: 'Album', favId: a.id, favorite: a.favorite,
+        key: `album-${a.id}`, label: a.name, subtitle: a.artist || 'Album', kind: ALBUM_KIND, thumb: art(a.imageItemId), favId: a.id, favorite: a.favorite,
         open: () => albumPage(a.id, a.name),
       }));
       // Songs play from the one you pick, onwards through the other matches.
       const songs: MenuItem[] = r.tracks.map((t, i) => ({
-        key: `song-${t.id}`, label: t.name, detail: 'Song', favId: t.id, favorite: t.favorite, track: t,
+        key: `song-${t.id}`, label: t.name, subtitle: t.artist || 'Song', kind: SONG_KIND, thumb: art(t.imageItemId), favId: t.id, favorite: t.favorite, track: t,
         action: () => playAndShow(r.tracks, i),
       }));
       // Albums, then songs, then artists; unless an artist's name is what was typed.
@@ -828,7 +835,7 @@ const offlinePlaylistPage = (playlistId: string, title: string): Page => ({
 
 /** Search without a connection: the downloaded artists, albums and songs whose names contain what was typed. */
 const offlineSearchResults = (term: string): Extract<Page, { kind: 'menu' }> => ({
-  kind: 'menu', id: `search-offline-${term}`, title: 'Search', empty: 'No results',
+  kind: 'menu', id: `search-offline-${term}`, title: 'Search', empty: 'No results', rich: true,
   load: loadOffline,
   items: (o: Offline) => {
     const typed = plain(term.trim());
@@ -838,14 +845,18 @@ const offlineSearchResults = (term: string): Extract<Page, { kind: 'menu' }> => 
     const tracks = o.tracks.filter((t) => matches(t.name));
     const artistNames = [...new Set(albumsWithSongs(o).map((a) => a.artist).filter((n) => n && matches(n)))];
     const artists: Artist[] = artistNames.map((name) => ({ id: name, name }));
+    // Offline covers are the downloaded albums' files; an artist shows the first of theirs.
+    const covers = new Map(o.albums.map((a) => [a.id, a.imageFile]));
+    const art = (file?: string | null) => (file ? imageFileUri(file) : null);
     const artistRows: MenuItem[] = artists.map((a) => ({
-      key: `artist-${a.id}`, label: a.name, detail: 'Artist', open: () => offlineAlbumsPage({ artist: a.name }, a.name),
+      key: `artist-${a.id}`, label: a.name, subtitle: 'Artist', kind: ARTIST_KIND,
+      thumb: art(o.albums.find((x) => x.artist === a.name && x.imageFile)?.imageFile), open: () => offlineAlbumsPage({ artist: a.name }, a.name),
     }));
     const albumRows: MenuItem[] = albums.map((a) => ({
-      key: `album-${a.id}`, label: a.name, detail: 'Album', open: () => offlineAlbumPage(a.id, a.name),
+      key: `album-${a.id}`, label: a.name, subtitle: a.artist || 'Album', kind: ALBUM_KIND, thumb: art(a.imageFile), open: () => offlineAlbumPage(a.id, a.name),
     }));
     const songRows: MenuItem[] = tracks.map((t, i) => ({
-      key: `song-${t.id}`, label: t.name, detail: 'Song', track: t, action: () => playAndShow(tracks, i),
+      key: `song-${t.id}`, label: t.name, subtitle: t.artist || 'Song', kind: SONG_KIND, thumb: art(t.albumId ? covers.get(t.albumId) : null), track: t, action: () => playAndShow(tracks, i),
     }));
     return artistTyped(term, artists) ? [...artistRows, ...albumRows, ...songRows] : [...albumRows, ...songRows, ...artistRows];
   },

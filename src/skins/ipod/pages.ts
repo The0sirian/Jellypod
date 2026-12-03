@@ -1,17 +1,29 @@
 import { click, type MenuItem, type Page } from '../../core/nav';
 import { presets } from './colors';
-import { ipodSettingsStore, updateIpodSettings } from './settings';
+import { ipodSettingsStore, updateIpodSettings, type ThemeChoice } from './settings';
 
 /** The iPod's own rows of the Settings menu. */
 export function ipodSettingsRows(): MenuItem[] {
   const s = ipodSettingsStore.get();
+  const themes = THEME_KEYS.map((k) => s[k.key]);
+  const common = themes.every((t) => t === themes[0]) ? themes[0] : null;
   return [
-    // iPod colour, menu theme, Now Playing theme and Cover Flow theme.
-    { key: 'theme', label: 'Theme', open: () => themeMenu },
+    { key: 'ipod-skin', label: 'iPod Skin', detail: presetName(s.bodyColor), open: () => skinPage, adjust: cycleColour },
     { key: 'clicker', label: 'Clicker', detail: CLICKER_LABEL[s.clicker], chevron: false,
       action: () => cycleClicker(1), adjust: cycleClicker },
+    { key: 'text-scroll', label: 'Text Scrolling', detail: s.textScroll === 'loop' ? 'Repeat' : 'Back and Forth', chevron: false,
+      action: toggleTextScroll, adjust: toggleTextScroll },
+    // Theme sets all three below at once; setting one of them afterwards changes that screen only.
+    { key: 'theme', label: 'Theme', detail: common ? THEME_LABEL[common] : 'Mixed', chevron: false, header: true,
+      action: () => cycleAllThemes(1), adjust: cycleAllThemes },
+    ...THEME_KEYS.map(({ key, label }) => ({
+      key, label, indent: true, detail: THEME_LABEL[s[key]], chevron: false,
+      action: () => cycleTheme(key, 1), adjust: (dir: 1 | -1) => cycleTheme(key, dir),
+    })),
   ];
 }
+
+const toggleTextScroll = () => updateIpodSettings({ textScroll: ipodSettingsStore.get().textScroll === 'loop' ? 'bounce' : 'loop' });
 
 const CLICKER_ORDER =['vibration', 'both', 'sound', 'off'] as const;
 const CLICKER_LABEL = { vibration: 'Vibration', both: 'Vibration & Sound', sound: 'Sound', off: 'Off' } as const;
@@ -32,47 +44,31 @@ function cycleColour(dir: 1 | -1) {
   updateIpodSettings({ bodyColor: presets[next].color });
 }
 
-/** Theme: the iPod's colour, the screen's theme (System follows the phone) and Cover Flow's own theme, independent of the screen. */
-const themeMenu: Page = {
-  kind: 'menu', id: 'theme', title: 'Theme',
-  items: () => {
-    const s = ipodSettingsStore.get();
-    return [
-      { key: 'ipod-colour', label: 'iPod Colour', detail: presetName(s.bodyColor), open: () => colourMenu, adjust: cycleColour },
-      { key: 'ui-theme', label: 'Menus', detail: THEME_LABEL[s.uiTheme], chevron: false, action: () => cycleTheme('uiTheme', 1), adjust: (dir: 1 | -1) => cycleTheme('uiTheme', dir) },
-      { key: 'now-playing-theme', label: 'Now Playing', detail: THEME_LABEL[s.nowPlayingTheme], chevron: false, action: () => cycleTheme('nowPlayingTheme', 1), adjust: (dir: 1 | -1) => cycleTheme('nowPlayingTheme', dir) },
-      { key: 'coverflow-theme', label: 'Cover Flow', detail: THEME_LABEL[s.coverFlowTheme], chevron: false, action: () => cycleTheme('coverFlowTheme', 1), adjust: (dir: 1 | -1) => cycleTheme('coverFlowTheme', dir) },
-    ];
-  },
-};
-
 const THEME_ORDER = ['system', 'light', 'dark'] as const;
 const THEME_LABEL = { system: 'System', light: 'Light', dark: 'Dark' } as const;
+const THEME_KEYS = [
+  { key: 'uiTheme', label: 'Menus' },
+  { key: 'nowPlayingTheme', label: 'Now Playing' },
+  { key: 'coverFlowTheme', label: 'Cover Flow' },
+] as const;
 
-/** Steps a theme setting to the next (or previous) of System, Light, Dark. */
-function cycleTheme(key: 'uiTheme' | 'nowPlayingTheme' | 'coverFlowTheme', dir: 1 | -1) {
-  const index = THEME_ORDER.indexOf(ipodSettingsStore.get()[key]);
-  updateIpodSettings({ [key]: THEME_ORDER[(index + dir + THEME_ORDER.length) % THEME_ORDER.length] });
+/** The next (or previous) of System, Light, Dark. */
+const stepTheme = (current: ThemeChoice, dir: 1 | -1) =>
+  THEME_ORDER[(THEME_ORDER.indexOf(current) + dir + THEME_ORDER.length) % THEME_ORDER.length];
+
+function cycleTheme(key: (typeof THEME_KEYS)[number]['key'], dir: 1 | -1) {
+  updateIpodSettings({ [key]: stepTheme(ipodSettingsStore.get()[key], dir) });
+}
+
+/** Steps on from the menus' theme and gives all three the result. */
+function cycleAllThemes(dir: 1 | -1) {
+  const next = stepTheme(ipodSettingsStore.get().uiTheme, dir);
+  updateIpodSettings({ uiTheme: next, nowPlayingTheme: next, coverFlowTheme: next });
 }
 
 const presetName = (color: string) => presets.find((p) => p.color === color)?.name ?? 'Custom';
 
-/** Body colour: presets (✓ on the current one) and a custom colour picker. */
-const colourMenu: Page = {
-  kind: 'menu', id: 'colour', title: 'Colour',
-  items: () => {
-    const current = ipodSettingsStore.get().bodyColor;
-    const isPreset = presets.some((p) => p.color === current);
-    return [
-      ...presets.map((p) => ({
-        key: p.name, label: p.name, chevron: false,
-        detail: p.color === current ? '✓' : undefined,
-        action: () => updateIpodSettings({ bodyColor: p.color }),
-      })),
-      { key: 'custom', label: 'Custom…', detail: isPreset ? undefined : '✓', open: () => colourPickerPage },
-    ];
-  },
-};
+/** Body colour previews and the grain's strength. */
+const skinPage: Page = { kind: 'skinGrid', id: 'ipod-skin', title: 'iPod Skin' };
 
-const colourPickerPage: Page = { kind: 'colorPicker', id: 'colour-picker', title: 'Custom Colour' };
-
+export const colourPickerPage: Page = { kind: 'colorPicker', id: 'colour-picker', title: 'Custom Colour' };

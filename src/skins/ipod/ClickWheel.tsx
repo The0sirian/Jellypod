@@ -33,6 +33,8 @@ export interface WheelActions {
   playPause: () => void;
   prev: () => void;
   next: () => void;
+  /** Holding the left (-1) or right (1) button: called again and again, `repeat` counting up from 0. */
+  scrub: (dir: 1 | -1, repeat: number) => void;
   /** Holding the centre button. */
   longSelect: () => void;
   /** Holding MENU: jump to Now Playing, and back again when held on Now Playing. */
@@ -41,6 +43,8 @@ export interface WheelActions {
 
 /** How long MENU must be held to count as a hold. */
 const HOLD_MS = 500;
+/** Time between scrub steps while an arrow stays held. */
+const SCRUB_MS = 200;
 
 /** Wheel centre in window coordinates. There is only one click wheel on screen. */
 const wheelOrigin = { x: 0, y: 0 };
@@ -56,10 +60,14 @@ function createWheelResponder(actions: WheelActions) {
   let lastMove = 0;
   /** Smoothed rotation speed in degrees per second. */
   let speed = 0;
-  // Holding MENU: a timer started on touch, and a flag so the release afterwards isn't also a tap.
+  // Holding MENU or an arrow: a timer started on touch, and a flag so the release afterwards isn't also a tap.
   let holdTimer: ReturnType<typeof setTimeout> | null = null;
   let held = false;
-  const clearHold = () => { if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } };
+  let scrubTimer: ReturnType<typeof setInterval> | null = null;
+  const clearHold = () => {
+    if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+    if (scrubTimer) { clearInterval(scrubTimer); scrubTimer = null; }
+  };
   const isMenuZone = (angle: number) => angle >= -135 && angle < -45;
 
   const angleOf = (e: GestureResponderEvent) => {
@@ -80,12 +88,21 @@ function createWheelResponder(actions: WheelActions) {
       speed = 0;
       held = false;
       clearHold();
-      if (isMenuZone(lastAngle)) {
-        holdTimer = setTimeout(() => {
-          // Still pressing MENU without turning the wheel: go to Now Playing.
-          if (travelled <= TAP_SLOP_DEG) { held = true; click(); actions.nowPlaying(); }
-        }, HOLD_MS);
-      }
+      const angle = lastAngle;
+      // The bottom button (play/pause) has no hold.
+      if (angle >= 45 && angle < 135) return;
+      holdTimer = setTimeout(() => {
+        // Only while still pressing without turning the wheel.
+        if (travelled > TAP_SLOP_DEG) return;
+        held = true;
+        click();
+        // MENU goes to Now Playing; the arrows scrub through the song.
+        if (isMenuZone(angle)) return actions.nowPlaying();
+        const dir = angle >= -45 && angle < 45 ? 1 : -1;
+        let repeat = 0;
+        actions.scrub(dir, repeat);
+        scrubTimer = setInterval(() => actions.scrub(dir, ++repeat), SCRUB_MS);
+      }, HOLD_MS);
     },
     onPanResponderMove: (e) => {
       const angle = angleOf(e);
@@ -95,6 +112,8 @@ function createWheelResponder(actions: WheelActions) {
       lastAngle = angle;
       acc += d;
       travelled += Math.abs(d);
+      // Turning the wheel ends a hold.
+      if (travelled > TAP_SLOP_DEG) clearHold();
 
       // How fast the finger is turning, smoothed over a few touch events. After a pause (more than
       // 120 ms between events) the measurement starts again from the new movement.
@@ -109,6 +128,7 @@ function createWheelResponder(actions: WheelActions) {
       while (acc >= STEP_DEG) { acc -= STEP_DEG; tick(); actions.scroll(stepsFor(speed)); }
       while (acc <= -STEP_DEG) { acc += STEP_DEG; tick(); actions.scroll(-stepsFor(speed)); }
     },
+    onPanResponderTerminate: clearHold,
     onPanResponderRelease: (e) => {
       clearHold();
       if (held || travelled > TAP_SLOP_DEG) return;

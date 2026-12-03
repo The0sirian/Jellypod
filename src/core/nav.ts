@@ -12,6 +12,10 @@ import type { SortChoice, SortConfig } from './sorting';
 export interface MenuItem {
   key: string;
   label: string;
+  /** Set in from the left, as part of the group above. */
+  indent?: boolean;
+  /** Rich rows: a small icon before the subtitle saying what kind of thing the row is, with its spoken name. */
+  kind?: { icon: IconName; label: string };
   /** Small text on the right (status, %, duration). */
   detail?: string;
   /** Shows the ">" arrow. Defaults to true when `open` is set. */
@@ -131,6 +135,7 @@ export interface MenuContext {
 }
 
 export type Page =
+  | { kind: 'skinGrid'; id: string; title: string }
   | {
       kind: 'menu';
       id: string;

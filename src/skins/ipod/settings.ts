@@ -9,6 +9,9 @@ export type ThemeChoice = 'system' | 'light' | 'dark';
 /** What the wheel does on each click: vibrate, make a click sound, both, or nothing. */
 export type ClickerMode = 'vibration' | 'both' | 'sound' | 'off';
 
+/** How text that doesn't fit moves: round and round, or to the end and back. */
+export type TextScroll = 'loop' | 'bounce';
+
 export interface IpodSettings {
   /** Body colour as #rrggbb: a preset or a custom colour. */
   bodyColor: string;
@@ -17,6 +20,9 @@ export interface IpodSettings {
   uiTheme: ThemeChoice;
   nowPlayingTheme: ThemeChoice;
   coverFlowTheme: ThemeChoice;
+  textScroll: TextScroll;
+  /** Body grain, 0 (smooth) to 1 (full). */
+  textureStrength: number;
 }
 
 const KEY = 'jellypod.skin.ipod';
@@ -25,6 +31,7 @@ const APP_KEY = 'jellypod.settings';
 
 export const ipodSettingsStore = createStore<IpodSettings>({
   bodyColor: DEFAULT_BODY, clicker: 'vibration', uiTheme: 'light', nowPlayingTheme: 'light', coverFlowTheme: 'dark',
+  textScroll: 'loop', textureStrength: 1,
 });
 
 let loading: Promise<void> | null = null;

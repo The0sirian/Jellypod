@@ -12,7 +12,9 @@ export default function SkinChooser() {
       updateSettings({ skin: id });
       // Nothing of the other skin stays underneath, or a swipe would go back to it. (router.dismissAll() only
       // closes App Settings' own screens, so the whole navigator is reset.)
-      root?.reset({ index: 0, routes: [{ name: 'index' }] });
+      // The reset is ignored unless it is given a complete state, hence the copy of the current one.
+      const state = root?.getState();
+      if (state) root?.reset({ ...state, index: 0, routes: [{ name: 'index' }] } as typeof state);
     }
   };
   return (

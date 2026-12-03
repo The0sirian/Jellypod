@@ -133,7 +133,11 @@ export function MenuView({ page, active }: { page: MenuPage; active: boolean }) 
       scroll: (d) => {
         const { items: list, selected: s } = latest.current;
         if (!list.length) return;
-        setSelection(page.id, Math.max(0, Math.min(list.length - 1, s + d)));
+        // A fast turn stops at the end first; the next click goes round to the other end.
+        const last = list.length - 1;
+        const from = Math.min(s, last);
+        const to = from + d;
+        setSelection(page.id, to > last ? (from === last ? 0 : last) : to < 0 ? (from === 0 ? last : 0) : to);
         if (letters) noteScroll(Math.abs(d));
       },
       select: () => void activate(latest.current.items[latest.current.selected]),

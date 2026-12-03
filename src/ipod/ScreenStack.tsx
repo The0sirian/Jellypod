@@ -1,19 +1,16 @@
-import { useLayoutEffect, useRef, useState } from 'react';
-import { Animated, Easing, PanResponder, StyleSheet, View } from 'react-native';
+import { useLayoutEffect, useState } from 'react';
+import { Animated, Easing, StyleSheet, View } from 'react-native';
 import { ArtPane } from './ArtPane';
 import { ColorPickerView } from './ColorPickerView';
 import { CoverFlowView } from './CoverFlowView';
 import { MenuView } from './MenuView';
-import { input, navStore, type Page } from './nav';
+import { navStore, type Page } from './nav';
 import { NowPlayingView } from './NowPlayingView';
 import { QuizView } from './QuizView';
 import { SearchView } from './SearchView';
 
 /** How long a screen change takes. */
 const DURATION_MS = 280;
-/** A swipe that starts this close to the left edge of the screen (in points) and moves right goes back. */
-const EDGE_PX = 30;
-
 /** Menus with `art` use the left half of the screen; the cover pane takes the right half. */
 const isHalf = (page: Page) => page.kind === 'menu' && !!page.art;
 
@@ -58,16 +55,6 @@ export function ScreenStack() {
   const stack = navStore.use((s) => s.stack);
   const top = stack[stack.length - 1];
   const [width, setWidth] = useState(0);
-  // Swipe from the left edge: the same as pressing MENU (so a screen like the quiz can still ask first).
-  const areaRef = useRef<React.ComponentRef<typeof View>>(null);
-  const [areaX] = useState({ x: 0 });
-  const [swipeBack] = useState(() =>
-    PanResponder.create({
-      onMoveShouldSetPanResponderCapture: (_e, g) =>
-        g.x0 - areaX.x < EDGE_PX && g.dx > 14 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
-      onPanResponderRelease: (_e, g) => { if (g.dx > 60 || g.vx > 0.5) input.menu(); },
-    }),
-  );
   const [anim] = useState(() => new Animated.Value(1));
   const [state, setState] = useState<State>({ current: null, previous: null, dir: 'push', depth: 0 });
 
@@ -140,15 +127,7 @@ export function ScreenStack() {
   const halves = layers.filter((l) => isHalf(l.page));
 
   return (
-    <View
-      ref={areaRef}
-      style={styles.area}
-      onLayout={(e) => {
-        setWidth(e.nativeEvent.layout.width);
-        areaRef.current?.measureInWindow((x) => { areaX.x = x; });
-      }}
-      {...swipeBack.panHandlers}
-    >
+    <View style={styles.area} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       {fulls.map((l) => render(l, false))}
       {halves.length ? (
         // Clips the list to the left half, so a new menu slides in from the middle of the screen.

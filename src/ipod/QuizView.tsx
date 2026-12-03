@@ -6,7 +6,7 @@ import { getPlaylistTracks, getSongs } from '../api/library';
 import type { Track } from '../api/types';
 import { authHeaders, streamUrl } from '../api/urls';
 import { getCurrent } from '../auth/SessionContext';
-import { getCachedTracks } from '../db/database';
+import { getCachedAlbums, getCachedPlaylists, getCachedTracks } from '../db/database';
 import { downloadStore, localTrackUri } from '../downloads/manager';
 import { pauseMain } from '../player/player';
 import { networkStore } from '../sync/sync';
@@ -44,9 +44,31 @@ function shuffle<T>(list: T[]): T[] {
   return a;
 }
 
+/** The downloaded songs of a theme. Artist and genre ids are their names here (see the offline quiz pages). */
+async function offlinePool(filter: QuizFilter): Promise<Track[]> {
+  const [tracks, albums, playlists] = await Promise.all([getCachedTracks(), getCachedAlbums(), getCachedPlaylists()]);
+  const done = tracks.filter((t) => downloadStore.get().rows[t.id]?.status === 'done');
+  const byAlbum = new Map(albums.map((a) => [a.id, a]));
+  const albumOf = (t: Track) => (t.albumId ? byAlbum.get(t.albumId) : undefined);
+  switch (filter.kind) {
+    case 'favorites': return done.filter((t) => t.favorite);
+    case 'artist': return done.filter((t) => (albumOf(t)?.artist ?? t.artist) === filter.name);
+    case 'genre': return done.filter((t) => (albumOf(t)?.genres?.length ? albumOf(t)?.genres : t.genres)?.includes(filter.name));
+    case 'playlist': {
+      const ids = new Set(playlists.find((p) => p.id === filter.id)?.trackIds ?? []);
+      return done.filter((t) => ids.has(t.id));
+    }
+    case 'decade': {
+      const years = new Set(decadeYears(filter.start));
+      return done.filter((t) => years.has(albumOf(t)?.year ?? 0));
+    }
+    default: return done;
+  }
+}
+
 /**
  * Songs to quiz on, for a theme: a random selection from the server (an artist, a genre, a playlist, a decade,
- * favourites, or everything), or the downloaded songs when offline (the themes need the server).
+ * favourites, or everything), or the same from the downloaded songs when offline.
  */
 async function loadPool(filter: QuizFilter): Promise<Track[]> {
   const { api, session } = getCurrent();
@@ -62,7 +84,7 @@ async function loadPool(filter: QuizFilter): Promise<Track[]> {
       default: songs = await getSongs(api, session.userId, random);
     }
   } else {
-    songs = (await getCachedTracks()).filter((t) => downloadStore.get().rows[t.id]?.status === 'done');
+    songs = await offlinePool(filter);
   }
   return songs.filter((t) => t.duration >= MIN_SONG_S);
 }
@@ -157,7 +179,7 @@ function QuizGame({ active, filter, onRestart, onQuit }: { active: boolean; filt
         if (!alive) return;
         const built = buildQuestions(pool);
         if (!built.length) {
-          setMessage(networkStore.get().online ? 'Not enough songs for a quiz' : 'Download at least 4 songs to play offline');
+          setMessage(networkStore.get().online ? 'Not enough songs for a quiz' : 'Not enough downloaded songs for this quiz');
           setPhase('error');
           return;
         }

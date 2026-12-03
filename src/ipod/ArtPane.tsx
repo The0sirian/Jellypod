@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
-import { Animated, Easing, StyleSheet, View } from 'react-native';
+import { Animated, AppState, Easing, StyleSheet, View } from 'react-native';
 import { useArtwork } from '../components/useArtwork';
 import { settingsStore } from './settings';
 import { usePalette } from './theme';
@@ -13,7 +13,7 @@ const DRIFT_X_MS = 17000;
 const DRIFT_Y_MS = 23000;
 
 /** A slow back-and-forth drift, 0 to 1 and back. */
-function useDrift(duration: number) {
+function useDrift(duration: number, restartKey: string) {
   const [value] = useState(() => new Animated.Value(0));
   useEffect(() => {
     const ease = Easing.inOut(Easing.sin);
@@ -24,8 +24,10 @@ function useDrift(duration: number) {
       ]),
     );
     loop.start();
-    return () => loop.stop();
-  }, [value, duration]);
+    // iOS drops native animations while the app is in the background: start again on the way back.
+    const subscription = AppState.addEventListener('change', (state) => { if (state === 'active') { loop.reset(); loop.start(); } });
+    return () => { subscription.remove(); loop.stop(); };
+  }, [value, duration, restartKey]);
   return value;
 }
 
@@ -38,8 +40,8 @@ export function ArtPane() {
   const uri = useArtwork(last?.imageItemId, last?.albumId, 700);
   const palette = usePalette();
   const [size, setSize] = useState({ w: 0, h: 0 });
-  const driftX = useDrift(DRIFT_X_MS);
-  const driftY = useDrift(DRIFT_Y_MS);
+  const driftX = useDrift(DRIFT_X_MS, uri ?? '');
+  const driftY = useDrift(DRIFT_Y_MS, uri ?? '');
 
   // The overscan margin is how far it can move in each direction without showing an edge.
   const maxX = (size.w * (OVERSCAN - 1)) / 2;

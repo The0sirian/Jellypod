@@ -10,7 +10,7 @@ import { lyricsStore } from '../lyrics/lyrics';
 import { settingsStore, updateSettings } from './settings';
 import { useArtwork } from '../components/useArtwork';
 import { formatTime } from '../lib/store';
-import { playerStore, seek, setVolume } from '../player/player';
+import { playerStore, refreshVolume, seek, setVolume } from '../player/player';
 import { registerInput } from './nav';
 import { usePalette, useThemedStyles, type Palette } from './theme';
 
@@ -83,6 +83,8 @@ export function NowPlayingView({ active }: { active: boolean }) {
           setScrubPos(next);
           void seek(next);
         } else {
+          // The first notch starts from where the phone's volume really is.
+          if (s.mode !== 'volume') { refreshVolume(); s.volume = playerStore.get().volume; }
           setMode('volume');
           // Spinning fast changes the volume faster too, but never by more than a fifth per notch.
           setVolume(s.volume + Math.sign(d) * Math.min(Math.abs(d), 4) * VOLUME_STEP);

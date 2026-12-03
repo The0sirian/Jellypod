@@ -70,7 +70,8 @@ final class GaplessEngine: NSObject {
       guard index >= 0, index < self.urls.count else { return }
       let wasScheduled = self.scheduled.contains { $0.index >= index }
       self.urls.remove(at: index)
-      self.files[index] = nil
+      // The files are kept by queue position, which has just changed from here on.
+      self.files = self.files.filter { $0.key < index }
       if wasScheduled { self.rescheduleFromCurrent() }
     }
   }
@@ -96,7 +97,7 @@ final class GaplessEngine: NSObject {
       let single = mode == "single"
       if single != self.loopSingle {
         self.loopSingle = single
-        self.rescheduleFromCurrent()
+        if self.scheduled.count > 1 { self.rescheduleFromCurrent() } else { self.fill() }
       }
     }
   }
@@ -251,9 +252,14 @@ final class GaplessEngine: NSObject {
     }
   }
 
-  /// Keeps the node supplied with the playing song and the one after it.
+  /// How long before the end of the playing song the next one is handed to the node. Something already on the node
+  /// can only be taken back by stopping it (an audible cut), so a change of shuffle or repeat must not find it there.
+  private let prepareSeconds = 6.0
+
+  /// Keeps the node supplied with the playing song and, near its end, the one after it.
   private func fill() {
     while scheduled.count < 2 {
+      if !scheduled.isEmpty && durationOfCurrent() - computeTime() > prepareSeconds { break }
       let next: Int
       if let last = scheduled.last {
         next = loopSingle ? last.index : last.index + 1
@@ -400,6 +406,7 @@ final class GaplessEngine: NSObject {
     let t = DispatchSource.makeTimerSource(queue: q)
     t.schedule(deadline: .now() + 0.2, repeating: 0.2)
     t.setEventHandler { [weak self] in
+      if let self = self, !self.scheduled.isEmpty { self.fill() }
       self?.emitStatus()
     }
     timer = t

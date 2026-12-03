@@ -28,6 +28,8 @@ interface NativeModule {
   setNowPlaying(title: string, artist: string, album: string, artworkUrl: string | null): void;
   addListener(event: 'status' | 'trackChanged' | 'remote' | 'link', listener: (payload: any) => void): Subscription;
   takePendingLink(): string | null;
+  getSystemVolume(): number;
+  setSystemVolume(volume: number): Promise<void>;
   iconNames(): string[];
   getIcon(): Promise<string | null>;
   setIcon(name: string | null): Promise<void>;
@@ -104,6 +106,10 @@ export function onSiriLink(handler: (url: string) => void): () => void {
   take();
   return () => subscription.remove();
 }
+
+/** The phone's own volume, 0 to 1 (standalone build only; null in Expo Go, where only the player's volume exists). */
+export const getSystemVolume = (): number | null => native?.getSystemVolume?.() ?? null;
+export const setSystemVolume = (volume: number): void => { void native?.setSystemVolume(volume); };
 
 /** Alternate app icons (standalone build only). null is the default icon. */
 export const appIconNames = (): string[] => native?.iconNames?.() ?? [];

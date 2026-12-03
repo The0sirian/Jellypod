@@ -1,7 +1,7 @@
 import { useBatteryLevel } from 'expo-battery';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
-import { Image, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Image, PanResponder, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Battery, PauseIcon, PlayIcon, TitleBarBackground } from './drawn';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -41,6 +41,14 @@ const wheelActions: WheelActions = {
   prev: () => { if (!input.adjust(-1)) void previous(); },
   next: () => { if (!input.adjust(1)) void next(); },
 };
+
+/** A swipe that starts this close to the left edge of the phone and moves right is the same as pressing MENU. */
+const EDGE_PX = 45;
+const swipeBack = PanResponder.create({
+  // (x0 isn't set yet while deciding: where the finger started is its position now minus how far it moved.)
+  onMoveShouldSetPanResponderCapture: (_e, g) => g.moveX - g.dx < EDGE_PX && g.dx > 14 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+  onPanResponderRelease: (_e, g) => { if (g.dx > 60 || g.vx > 0.5) input.menu(); },
+});
 
 function TitleBar({ title }: { title: string }) {
   const playing = playerStore.use((s) => s.playing);
@@ -96,7 +104,7 @@ export function IPod() {
   const wheelSize = Math.min(size.w * 0.8, (size.h - screenHeight) * 0.85);
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 8 }]}>
+    <View {...swipeBack.panHandlers} style={[styles.root, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 8 }]}>
       {/* The body fills the whole phone, behind the status bar and home indicator too. */}
       <LinearGradient colors={theme.body} style={StyleSheet.absoluteFill} />
       {/* Fine grain over the body colour, tiled. Explicit pixel sizes: percentage/fill sizing

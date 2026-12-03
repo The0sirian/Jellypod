@@ -1,10 +1,32 @@
+import AVFoundation
 import ExpoModulesCore
+import MediaPlayer
 import UIKit
 
 /// JavaScript side of the gapless engine (see GaplessEngine.swift and src/player/nativeGapless.ts).
 public class JellypodAudioModule: Module {
   private let engine = GaplessEngine()
   private var linkObserver: NSObjectProtocol?
+  /// iOS only lets an app change the phone's volume through the slider of an MPVolumeView that is in a window.
+  /// It sits off screen (which also keeps the system's volume popup away while the app draws its own bar).
+  private var volumeView: MPVolumeView?
+
+  private func setSystemVolume(_ volume: Float) {
+    if volumeView?.window == nil {
+      let window = UIApplication.shared.connectedScenes
+        .compactMap { $0 as? UIWindowScene }
+        .flatMap { $0.windows }
+        .first { $0.isKeyWindow }
+      let view = MPVolumeView(frame: CGRect(x: -2000, y: -2000, width: 100, height: 40))
+      window?.addSubview(view)
+      volumeView = view
+    }
+    // The slider appears a moment after the view is added the first time.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+      let slider = self?.volumeView?.subviews.compactMap { $0 as? UISlider }.first
+      slider?.value = max(0, min(1, volume))
+    }
+  }
 
   public func definition() -> ModuleDefinition {
     Name("JellypodAudio")
@@ -52,6 +74,14 @@ public class JellypodAudioModule: Module {
           promise.resolve(nil)
         }
       }
+    }.runOnQueue(.main)
+
+    Function("getSystemVolume") { () -> Double in
+      return Double(AVAudioSession.sharedInstance().outputVolume)
+    }
+
+    AsyncFunction("setSystemVolume") { (volume: Double) in
+      self.setSystemVolume(Float(volume))
     }.runOnQueue(.main)
 
     Function("add") { (path: String) in

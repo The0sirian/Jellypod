@@ -284,21 +284,36 @@ const recentlyPlayedPage: Page = {
 /** A quiz game on one theme. */
 const quizPage = (filter: QuizFilter): Page => ({ kind: 'quiz', id: `quiz-${filterKey(filter)}`, title: filterTitle(filter), filter });
 
+/** Offline, the quiz themes are picked from what is downloaded. */
+const offlineQuizPage = (kind: 'artist' | 'genre' | 'playlist', title: string): Page => ({
+  kind: 'menu', id: `quiz-offline-${kind}`, title, empty: 'Nothing downloaded', letters: true,
+  load: loadOffline,
+  items: (o: Offline) => {
+    const choices: { id: string; name: string }[] = kind === 'playlist'
+      ? o.playlists.filter((p) => playlistTracks(o, p).length)
+      : [...new Set(kind === 'artist'
+        ? albumsWithSongs(o).map((a) => a.artist).filter(Boolean)
+        : albumsWithSongs(o).flatMap((a) => genresOfAlbum(o, a)))].map((name) => ({ id: name, name }));
+    return choices.sort((a, b) => a.name.localeCompare(b.name)).map((c) => ({
+      key: c.id, label: c.name, open: () => quizPage({ kind, id: c.id, name: c.name }),
+    }));
+  },
+});
+
 /**
  * Music Quiz main menu: what the questions are about. Everything, favourites, one artist, one genre, one playlist
- * or one decade. Offline only the downloaded songs are available.
+ * or one decade. Offline the same themes, from the downloaded songs.
  */
 const quizMenu: Page = {
   kind: 'menu', id: 'quiz-menu', title: 'Music Quiz',
   items: (_d, ctx) => {
-    const all: MenuItem = { key: 'all', label: ctx.online ? 'All Songs' : 'Downloaded Songs', open: () => quizPage({ kind: 'all' }) };
-    if (!ctx.online) return [all];
+    const all: MenuItem = { key: 'all', label: 'All Songs', open: () => quizPage({ kind: 'all' }) };
     return [
       all,
       { key: 'favorites', label: 'Favorites', open: () => quizPage({ kind: 'favorites' }) },
-      { key: 'artist', label: 'By Artist', open: () => quizArtistsPage },
-      { key: 'genre', label: 'By Genre', open: () => quizGenresPage },
-      { key: 'playlist', label: 'By Playlist', open: () => quizPlaylistsPage },
+      { key: 'artist', label: 'By Artist', open: () => (ctx.online ? quizArtistsPage : offlineQuizPage('artist', 'Artist')) },
+      { key: 'genre', label: 'By Genre', open: () => (ctx.online ? quizGenresPage : offlineQuizPage('genre', 'Genre')) },
+      { key: 'playlist', label: 'By Playlist', open: () => (ctx.online ? quizPlaylistsPage : offlineQuizPage('playlist', 'Playlist')) },
       { key: 'decade', label: 'By Decade', open: () => quizDecadesPage },
     ];
   },
@@ -691,6 +706,15 @@ const downloadAllPage: Page = {
 
 const offlineAlbumPage = (albumId: string, title: string): Page => ({
   kind: 'menu', id: `offline-${albumId}`, title, empty: 'No songs',
+  // Hold the centre button: Download, which removes the album's download (after a confirmation).
+  quick: () => [{
+    key: 'download', label: 'Download', value: () => 'On',
+    next: () => {
+      const ids = Object.values(rowsOf(downloadStore.get().rows)).filter((r) => r.album_id === albumId).map((r) => r.item_id);
+      closeQuickMenu();
+      push(confirmPage(albumId, 'Remove?', 'Remove Download', () => Promise.all(ids.map(removeDownload)).then(() => {}), 2));
+    },
+  }],
   load: loadCached,
   items: (c: Cached, ctx) => {
     const rows = rowsOf(ctx.rows);
@@ -706,10 +730,6 @@ const offlineAlbumPage = (albumId: string, title: string): Page => ({
         key: t.id, label: t.name, detail: formatTime(t.duration), track: t,
         playing: ctx.currentTrackId === t.id, action: () => playAndShow(tracks, i),
       })),
-      {
-        key: 'delete', label: 'Delete Album',
-        open: () => confirmPage(albumId, 'Delete?', 'Delete Album', () => Promise.all(tracks.map((t) => removeDownload(t.id))).then(() => {}), 2),
-      },
     ];
   },
 });

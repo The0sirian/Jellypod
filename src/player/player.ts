@@ -12,7 +12,7 @@ import { rememberCover, settingsStore, updateSettings } from '../ipod/settings';
 import { loadLyricsFor } from '../lyrics/lyrics';
 import { networkStore } from '../sync/sync';
 import { enterExclusiveSession } from './audioSession';
-import { NativePlaylist, nativeGaplessAvailable, onNativeRemote } from './nativeGapless';
+import { getSystemVolume, NativePlaylist, nativeGaplessAvailable, onNativeRemote, setSystemVolume } from './nativeGapless';
 
 const REPORT_INTERVAL_MS = 10_000;
 /** How many songs are kept loaded after the current one. With the next song ready, the change is gapless. */
@@ -123,7 +123,7 @@ function selectBackend(native: boolean): AudioPlaylist {
     } catch { /* the old engine had nothing to let go of */ }
   }
   playlist = wanted;
-  wanted.volume = playerStore.get().volume;
+  wanted.volume = getSystemVolume() !== null ? 1 : playerStore.get().volume;
   return wanted;
 }
 
@@ -544,6 +544,14 @@ export async function seek(seconds: number) {
 /** App volume, 0..1 (on top of the phone's own volume). */
 export function setVolume(v: number) {
   const volume = Math.max(0, Math.min(1, v));
-  if (playlist) playlist.volume = volume;
+  // In the standalone build this is the iPhone's volume (the player itself stays at full); in Expo Go, the player's.
+  if (getSystemVolume() !== null) setSystemVolume(volume);
+  else if (playlist) playlist.volume = volume;
   playerStore.set({ volume });
+}
+
+/** Picks up what the side buttons did to the iPhone's volume. */
+export function refreshVolume() {
+  const volume = getSystemVolume();
+  if (volume !== null) playerStore.set({ volume });
 }

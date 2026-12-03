@@ -37,19 +37,22 @@ Things core needs from a skin (for example the click on a menu change) are passe
 Cover Flow and the colour picker are iPod screens: core lists "Cover Flow" only when the skin offers it.
 
 ## Settings
-Each skin's Settings screen shows its own settings, with **App Settings** as the last row. Going back from App
-Settings (MENU, or the skin's own back) returns to the skin.
+Each skin's Settings screen is drawn by the skin and ends with **App Settings**. That row opens a separate
+**iOS-style screen** that belongs to the app, not to any skin: touch controls, grouped rows and switches, following
+the phone's light or dark mode. "Done" or swiping it away returns to the skin where you left it.
+
 ```
-Settings (iPod Classic)
-  Theme          iPod Colour, Menus, Now Playing, Cover Flow
-  Clicker
-  App Settings   (always last)
-    Offline Mode, Shuffle, Repeat, Gapless Engine, Sync Offline Data, App Icon
-    Downloads (includes Wi-Fi Only), About, Sign Out
+Skin (iPod Classic)            App Settings (iOS style)           Done
+  Downloads                      PLAYBACK   Shuffle, Repeat, Gapless Engine
+  Theme                          LIBRARY    Offline Mode, Wi-Fi Only Downloads, Sync Offline Data
+  Clicker                        APPEARANCE App Icon
+  App Settings  ->               ACCOUNT    About, Sign Out
 ```
-App Settings' contents come from core, so every skin offers the same ones; core adds the row at the bottom, so no
-skin can leave it out. A "Skin" chooser goes in App Settings once there is a second skin (builder's call: it is
-then reachable from every skin).
+- It is an Expo Router screen outside `src/skins/`, built with React Native's own components (no new library).
+- The wheel and skin are not involved while it is open.
+- Downloads stays a skin menu, since it is a place to browse music (builder's call). Wi-Fi Only moves to App
+  Settings and also stays in Downloads.
+- A "Skin" chooser goes under APPEARANCE once there is a second skin.
 
 ## Stored settings
 - App: offline mode, Wi-Fi only, gapless, app icon, repeat, sorts, lyrics on/off and timing, quiz bests, last cover.

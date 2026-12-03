@@ -1,38 +1,117 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { next, playerStore, previous, togglePlay } from '../../player/player';
+import { Image } from 'expo-image';
+import { router } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { effectiveFavorite, favoriteStore, toggleFavorite } from '../../core/favorites';
+import { formatTime } from '../../lib/store';
+import { next, playerStore, previous, refreshVolume, seek, setVolume, togglePlay } from '../../player/player';
 import { Cover } from './Cover';
-import { useMusicColors } from './theme';
+import { Slider } from './Slider';
 import { useTrackArt } from './useTrackArt';
 
-/** A first, plain version: the full screen comes in the next stage. */
+/** Full screen player: the cover over a blurred copy of itself, progress, controls and the phone's volume. */
 export function NowPlaying() {
-  const c = useMusicColors();
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
   const track = playerStore.use((s) => s.queue[s.index]);
   const playing = playerStore.use((s) => s.playing);
+  const position = playerStore.use((s) => s.position);
+  const duration = playerStore.use((s) => s.duration);
+  const volume = playerStore.use((s) => s.volume);
+  const error = playerStore.use((s) => s.error);
+  const favorite = favoriteStore.use(() => (track ? effectiveFavorite(track.id, track.favorite) : false));
   const art = useTrackArt(track, 800);
-  const button = (name: 'play-back' | 'play' | 'pause' | 'play-forward', label: string, press: () => unknown) => (
-    <Pressable onPress={() => void press()} hitSlop={12} accessibilityLabel={label}>
-      <Ionicons name={name} size={44} color={c.text} />
+  const [scrub, setScrub] = useState<number | null>(null);
+
+  // The side buttons change the phone's volume too, so it is read again while this is open.
+  useEffect(() => {
+    refreshVolume();
+    const timer = setInterval(refreshVolume, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // The queue was emptied (signing out): there is nothing to show.
+  useEffect(() => { if (!track && router.canGoBack()) router.back(); }, [track]);
+
+  if (!track) return <View style={styles.page} />;
+
+  const at = scrub !== null ? scrub * duration : position;
+  const coverSize = Math.min(width - 52, height * 0.45);
+  const control = (icon: 'play-back' | 'play' | 'pause' | 'play-forward', label: string, size: number, press: () => unknown) => (
+    <Pressable onPress={() => void press()} hitSlop={16} accessibilityLabel={label} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
+      <Ionicons name={icon} size={size} color="#ffffff" />
     </Pressable>
   );
+
   return (
-    <View style={[styles.page, { backgroundColor: c.bg }]}>
-      <Cover uri={art} size="85%" radius={12} />
-      <Text numberOfLines={1} style={[styles.title, { color: c.text }]}>{track?.name ?? 'Nothing playing'}</Text>
-      <Text numberOfLines={1} style={[styles.artist, { color: c.muted }]}>{track?.artist ?? ''}</Text>
-      <View style={styles.buttons}>
-        {button('play-back', 'Previous', previous)}
-        {button(playing ? 'pause' : 'play', playing ? 'Pause' : 'Play', togglePlay)}
-        {button('play-forward', 'Next', next)}
+    <View style={styles.page}>
+      <StatusBar style="light" />
+      {art ? <Image source={{ uri: art }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={80} /> : null}
+      <View style={[StyleSheet.absoluteFill, styles.shade]} />
+      <View style={[styles.content, { paddingBottom: insets.bottom + 16 }]}>
+        <View style={styles.grabber} />
+        <View style={styles.coverArea}>
+          <Cover uri={art} size={coverSize} radius={12} />
+        </View>
+
+        <View style={styles.titleRow}>
+          <View style={styles.words}>
+            <Text numberOfLines={1} style={styles.title}>{track.name}</Text>
+            <Text numberOfLines={1} style={styles.artist}>{track.artist}</Text>
+          </View>
+          <Pressable onPress={() => void toggleFavorite(track.id, track.favorite)} hitSlop={12} accessibilityLabel="Favourite">
+            <Ionicons name={favorite ? 'star' : 'star-outline'} size={28} color="#ffffff" />
+          </Pressable>
+        </View>
+        {error ? <Text numberOfLines={2} style={styles.time}>{error}</Text> : null}
+
+        <View>
+          <Slider
+            label="Position" value={duration ? position / duration : 0}
+            onChange={setScrub}
+            onDone={(v) => { void seek(v * duration); setScrub(null); }}
+          />
+          <View style={styles.times}>
+            <Text style={styles.time}>{formatTime(at)}</Text>
+            <Text style={styles.time}>−{formatTime(Math.max(0, duration - at))}</Text>
+          </View>
+        </View>
+
+        <View style={styles.controls}>
+          {control('play-back', 'Previous', 44, previous)}
+          {control(playing ? 'pause' : 'play', playing ? 'Pause' : 'Play', 60, togglePlay)}
+          {control('play-forward', 'Next', 44, next)}
+        </View>
+
+        <View style={styles.volume}>
+          <Ionicons name="volume-low" size={18} color={DIM} />
+          <View style={styles.words}>
+            <Slider label="Volume" value={volume} onChange={setVolume} />
+          </View>
+          <Ionicons name="volume-high" size={18} color={DIM} />
+        </View>
       </View>
     </View>
   );
 }
 
+const DIM = 'rgba(255,255,255,0.65)';
+
 const styles = StyleSheet.create({
-  page: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 8 },
-  title: { fontSize: 22, fontWeight: '700', marginTop: 24 },
-  artist: { fontSize: 18 },
-  buttons: { flexDirection: 'row', gap: 56, marginTop: 40 },
+  page: { flex: 1, backgroundColor: '#1c1c1e' },
+  shade: { backgroundColor: 'rgba(0,0,0,0.4)' },
+  content: { flex: 1, paddingHorizontal: 26, gap: 18 },
+  grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.45)', marginTop: 10 },
+  coverArea: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  words: { flex: 1 },
+  title: { color: '#ffffff', fontSize: 21, fontWeight: '700' },
+  artist: { color: DIM, fontSize: 20 },
+  times: { flexDirection: 'row', justifyContent: 'space-between' },
+  time: { color: DIM, fontSize: 13, fontVariant: ['tabular-nums'] },
+  controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', paddingHorizontal: 20, paddingVertical: 14 },
+  volume: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 20 },
 });

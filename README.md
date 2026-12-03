@@ -78,8 +78,7 @@ src/
 
 **The Music skin** (App Settings → Skin) is a touch player with native iOS tabs. Its screens are the routes in
 `app/(music)/`, its views are in `src/skins/music/`, and its data comes from `src/core/library.ts`. So far it has
-browsing, album and playlist pages and search; Now Playing is still a plain placeholder. Whether the native tabs and
-mini player work in Expo Go has not been confirmed.
+browsing, album and playlist pages, search and Now Playing; the song menu, lyrics, queue and AirPlay are still to come.
 
 ## 1. Run in Expo Go (for development)
 

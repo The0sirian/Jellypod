@@ -27,6 +27,8 @@ export function Search() {
   return (
     <>
       <Stack.Screen options={{
+        title: 'Search',
+        headerLargeTitleEnabled: true,
         headerSearchBarOptions: {
           placeholder: 'Artists, albums, songs', hideWhenScrolling: false,
           onChangeText: (e) => setTyped(e.nativeEvent.text),

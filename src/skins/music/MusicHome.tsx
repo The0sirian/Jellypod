@@ -25,6 +25,8 @@ export function MusicHome() {
   return (
     <>
       <Stack.Screen options={{
+        title: 'Music',
+        headerLargeTitleEnabled: true,
         headerRight: () => (
           <Pressable onPress={() => router.push('/settings')} hitSlop={12} accessibilityLabel="Settings">
             <Ionicons name="settings-outline" size={22} color={ACCENT} />

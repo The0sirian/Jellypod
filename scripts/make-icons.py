@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DESIGNS = ROOT / 'assets/icon-designs'
 ICONS = ROOT / 'assets/icons'
 PREVIEWS = ROOT / 'assets/icon-previews'
-DEFAULT = 'WheelLightSilver'  # the app's own icon (assets/jellypod.icon), not an alternate one
+DEFAULT = 'WheelLightSilver'  # written to assets/jellypod.icon, the app's own icon
 EDGE = r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
 CELL, COLS = 256, 8
 
@@ -71,9 +71,9 @@ def main():
             name = design.stem + colour
             names.append(name)
             cells.append(cell(design, fill))
-            if name == DEFAULT:
-                continue
-            target = ICONS / (name + '.icon')
+            # The default is the app's own icon; every other combination is an alternate one.
+            target = ROOT / 'assets/jellypod.icon' if name == DEFAULT else ICONS / (name + '.icon')
+            shutil.rmtree(target, ignore_errors=True)
             shutil.copytree(design, target)
             spec = json.loads((target / 'icon.json').read_text(encoding='utf-8'))
             spec['fill'] = fill

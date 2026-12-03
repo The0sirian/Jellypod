@@ -1,8 +1,8 @@
 {
   "fill" : {
     "linear-gradient" : [
-      "srgb:0.07520,0.07520,0.08480,1.00000",
-      "srgb:0.07600,0.07600,0.08400,1.00000"
+      "srgb:0.07451,0.07451,0.08627,1.00000",
+      "srgb:0.07451,0.07451,0.08235,1.00000"
     ],
     "orientation" : {
       "start" : {
@@ -62,54 +62,6 @@
       "translucency" : {
         "enabled" : true,
         "value" : 0.5
-      }
-    },
-    {
-      "blend-mode" : "normal",
-      "blur-material" : null,
-      "hidden" : true,
-      "layers" : [
-        {
-          "blend-mode" : "normal",
-          "fill" : {
-            "solid" : "srgb:0.53333,0.53333,0.53333,1.00000"
-          },
-          "glass" : false,
-          "hidden" : false,
-          "image-name" : "text 2.svg",
-          "name" : "text",
-          "opacity" : 1,
-          "position" : {
-            "scale" : 0.2625,
-            "translation-in-points" : [
-              0,
-              0
-            ]
-          }
-        }
-      ],
-      "lighting" : "individual",
-      "opacity" : 1,
-      "position" : {
-        "scale" : 1,
-        "translation-in-points" : [
-          0,
-          0
-        ]
-      },
-      "refractivity" : {
-        "depth" : 0,
-        "enabled" : false,
-        "strength" : 0.5
-      },
-      "shadow" : {
-        "kind" : "neutral",
-        "opacity" : 0
-      },
-      "specular" : true,
-      "translucency" : {
-        "enabled" : true,
-        "value" : 1
       }
     },
     {

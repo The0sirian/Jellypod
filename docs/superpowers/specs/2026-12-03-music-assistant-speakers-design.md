@@ -6,12 +6,11 @@ what a speaker is playing, from the same iPod screens. Music Assistant uses the 
 
 ## Behaviour
 - **Playing normally, and "Play Now", always plays on the iPhone.** A speaker only gets music through **Play On**.
-- **Play On** (quick menu) opens a device list:
-  - on an album in an album list (next to **Play Now**): the album starts on the chosen speaker;
-  - on Now Playing: the queue continues on the chosen speaker from the current song, and the iPhone pauses.
+- **Play On** (quick menu on an album, next to **Play Now**) opens a device list; the album starts on the chosen
+  speaker. Now Playing has no Play On: the iPhone's playback is never moved to a speaker (changed after trying it).
 - **Device list order:** speakers that are playing, then most recently used, then the rest by name.
 - **Now Playing's title** (top left) is the device being shown: **iPhone**, or the speaker's name.
-  - Tapping it goes to the next device.
+  - Tapping it opens the device list, a popup (changed after trying it).
   - Holding **MENU** on Now Playing opens the device list (it no longer goes back; a MENU press does).
     Elsewhere holding MENU still opens Now Playing.
 - **Switching device only changes what you look at and control.** Nothing starts, stops or moves.

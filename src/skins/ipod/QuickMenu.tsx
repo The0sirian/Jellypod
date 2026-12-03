@@ -14,7 +14,7 @@ import {
   closeQuickMenu, getPageData, highlightStore, navStore, push, quickMenuStore, registerOverlayInput, setScroll, setSelection,
   type FavTarget, type Page, type QuickSetting,
 } from '../../core/nav';
-import { albumOnSpeakerPage, playAlbumNow, queueOnSpeakerPage, UP_NEXT_ID, upNextPage } from '../../core/pages';
+import { albumOnSpeakerPage, playAlbumNow, UP_NEXT_ID, upNextPage } from '../../core/pages';
 import { deviceStore, refreshSpeakers, selectDevice, speakerControls } from '../../core/devices';
 import { maStore, speakersConfigured } from '../../core/musicAssistant';
 import { lyricsStore } from '../../lyrics/lyrics';
@@ -227,10 +227,10 @@ function contextFor(page: Page | undefined): QuickContext | null {
     const lyrics = lyricsStore.get();
     const haveLyrics = !!track && lyrics.trackId === track.id && !!lyrics.lines && lyrics.lines.length > 0;
     return {
-      id: `playback${speakersConfigured() ? '-ma' : ''}${target ? '-fav' : ''}${haveLyrics ? '-lyrics' : ''}`,
+      id: `playback${target ? '-fav' : ''}${haveLyrics ? '-lyrics' : ''}`,
       title: 'Quick Settings',
       settings: [
-        ...(track ? playOnSettings(queueOnSpeakerPage) : []), ...playbackSettings, ...favoriteSettings(target), ...(haveLyrics ? lyricsSettings : []),
+        ...playbackSettings, ...favoriteSettings(target), ...(haveLyrics ? lyricsSettings : []),
         { key: 'up-next', label: 'Up Next', value: () => `${Math.max(0, queue.length - 1 - index)}`, next: openUpNext },
       ],
     };

@@ -7,7 +7,7 @@ import { downloadBlock, downloadStore, downloadTracks, imageFileUri, localTrackU
 import { imageUrl } from '../api/urls';
 import { networkStore } from '../sync/sync';
 import { formatTime } from '../lib/store';
-import { pauseMain, playerStore, playQueue, playQueueIndex } from '../player/player';
+import { playerStore, playQueue, playQueueIndex } from '../player/player';
 import { busyStore, closeQuickMenu, navStore, pop, push, withBusy, type MenuContext, type MenuItem, type Page } from './nav';
 import { selectDevice } from './devices';
 import { listSpeakers, playOnSpeaker, type Speaker } from './musicAssistant';
@@ -105,8 +105,8 @@ async function songsOfAlbum(albumId: string): Promise<Track[]> {
 export const playAlbumNow = (albumId: string) =>
   withBusy(`play-album:${albumId}`, async () => playAndShow(await songsOfAlbum(albumId), 0));
 
-/** The device list of Play On. `what` gives the songs once a speaker is chosen. */
-function speakersPage(what: () => Promise<{ tracks: Track[]; from: number }>, started?: () => void): Page {
+/** The device list of Play On, for an album. */
+export function albumOnSpeakerPage(albumId: string): Page {
   return {
     kind: 'menu', id: 'speakers', title: 'Play On', empty: 'No speakers',
     load: listSpeakers,
@@ -116,9 +116,7 @@ function speakersPage(what: () => Promise<{ tracks: Track[]; from: number }>, st
       detail: s.playback_state === 'playing' ? 'Playing' : undefined,
       chevron: false,
       action: () => withBusy(`speaker:${s.player_id}`, async () => {
-        const { tracks, from } = await what();
-        await playOnSpeaker(s.player_id, tracks, from);
-        started?.();
+        await playOnSpeaker(s.player_id, await songsOfAlbum(albumId));
         selectDevice(s);
         // Unless MENU already left the list while the speaker was starting.
         const { stack } = navStore.get();
@@ -130,15 +128,6 @@ function speakersPage(what: () => Promise<{ tracks: Track[]; from: number }>, st
     })),
   };
 }
-
-export const albumOnSpeakerPage = (albumId: string) =>
-  speakersPage(async () => ({ tracks: await songsOfAlbum(albumId), from: 0 }));
-
-/** The queue goes on from the current song on the speaker, and the iPhone stops. */
-export const queueOnSpeakerPage = () => speakersPage(async () => {
-  const { queue, index } = playerStore.get();
-  return { tracks: queue, from: Math.max(0, index) };
-}, pauseMain);
 
 // ---------- main menu ----------
 

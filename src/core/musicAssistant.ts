@@ -11,7 +11,7 @@ import { sortSpeakers } from './speakerOrder';
 
 const KEY = 'music-assistant';
 const TIMEOUT_MS = 8000;
-/** Songs sent in one go, from the starting one. */
+/** Songs sent in one go. */
 const MAX_QUEUE = 200;
 
 export interface Speaker {
@@ -83,9 +83,9 @@ export const setSpeakerShown = (id: string, shown: boolean) => saveMusicAssistan
   hidden: [...maStore.get().hidden.filter((h) => h !== id), ...(shown ? [] : [id])],
 });
 
-/** Replaces the speaker's queue with these songs, from startIndex on. */
-export async function playOnSpeaker(speakerId: string, tracks: Track[], startIndex = 0) {
-  const media = tracks.slice(startIndex, startIndex + MAX_QUEUE).map((t) => `jellyfin://track/${t.id}`);
+/** Replaces the speaker's queue with these songs. */
+export async function playOnSpeaker(speakerId: string, tracks: Track[]) {
+  const media = tracks.slice(0, MAX_QUEUE).map((t) => `jellyfin://track/${t.id}`);
   if (!media.length) throw new Error('No songs');
   await callMusicAssistant('player_queues/play_media', { queue_id: speakerId, media, option: 'replace' });
   await saveMusicAssistant({ recent: [speakerId, ...maStore.get().recent.filter((id) => id !== speakerId)].slice(0, 10) });

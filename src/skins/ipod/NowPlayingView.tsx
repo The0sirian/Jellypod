@@ -156,7 +156,7 @@ export function NowPlayingView({ active }: { active: boolean }) {
         {mode === 'volume' ? (
           <Ionicons name="volume-high" size={14} color={palette.muted} style={styles.timeRight} />
         ) : (
-          <Text style={[styles.time, styles.timeRight]}>-{formatTime(Math.max(0, duration - shown))}</Text>
+          <Text style={[styles.time, styles.timeRight]}>-{formatTime(Math.floor(duration) - Math.floor(shown))}</Text>
         )}
       </View>
     </View>

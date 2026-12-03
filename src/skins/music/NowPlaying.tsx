@@ -101,7 +101,7 @@ export function NowPlaying() {
           />
           <View style={styles.times}>
             <Text style={styles.time}>{formatTime(at)}</Text>
-            <Text style={styles.time}>−{formatTime(Math.max(0, duration - at))}</Text>
+            <Text style={styles.time}>−{formatTime(Math.floor(duration) - Math.floor(at))}</Text>
           </View>
         </View>
 

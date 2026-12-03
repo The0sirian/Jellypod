@@ -9,12 +9,13 @@ console.log('speakers ok');
 const { readSpeaker, speakerPosition } = await import('../src/core/speakerState.ts');
 const state = readSpeaker(
   { playback_state: 'playing', volume_level: 40, current_media: { title: 'Song', artist: 'A', duration: 100, image_url: '/relative' } },
-  { state: 'playing', elapsed_time: 10, elapsed_time_last_updated: 995 },
+  { state: 'playing', shuffle_enabled: true, repeat_mode: 'all', elapsed_time: 10, elapsed_time_last_updated: 995 },
   1_000_000,
 );
 assert.equal(state.title, 'Song');
 assert.equal(state.volume, 0.4);
 assert.equal(state.image, null);
+assert.deepEqual([state.shuffle, state.repeat], [true, 'all']);
 assert.equal(speakerPosition(state, 1_000_000), 15);
 assert.equal(speakerPosition(state, 1_002_000), 17);
 assert.equal(speakerPosition(state, 2_000_000), 100);

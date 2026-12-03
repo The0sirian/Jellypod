@@ -94,7 +94,22 @@ function sendLatest(command: string, args: object) {
   }, 250);
 }
 
+/** Shuffle and repeat belong to the speaker's queue. */
+function sendQueue(command: string, args: object) {
+  const id = deviceStore.get().speaker?.player_id;
+  if (!id) return;
+  callMusicAssistant(command, { queue_id: id, ...args }).catch((e) => console.warn('[speaker]', e instanceof Error ? e.message : e));
+}
+
 export const speakerControls = {
+  setShuffle: (shuffle: boolean) => {
+    expect({ shuffle });
+    sendQueue('player_queues/shuffle', { shuffle_enabled: shuffle });
+  },
+  setRepeat: (repeat: SpeakerState['repeat']) => {
+    expect({ repeat });
+    sendQueue('player_queues/repeat', { repeat_mode: repeat });
+  },
   playPause: () => {
     const playing = deviceStore.get().state?.playing;
     expect({ playing: !playing });

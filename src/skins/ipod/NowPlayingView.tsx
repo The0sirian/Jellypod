@@ -197,8 +197,7 @@ function useShownDevice(active: boolean) {
   return {
     speaker, track: state?.title ? { id: '', name: state.title, artist: state.artist, albumName: state.album } : undefined,
     position: state ? speakerPosition(state, now) : 0, duration: state?.duration ?? 0, volume: state?.volume ?? 0,
-    // A speaker's own shuffle and repeat aren't read.
-    shuffle: false, repeat: 'off' as const, counter: '', error: state && !state.title ? 'Nothing playing' : null,
+    shuffle: !!state?.shuffle, repeat: state?.repeat ?? 'off', counter: '', error: state && !state.title ? 'Nothing playing' : null,
     art: state?.image ?? undefined, doSeek: speakerControls.seek, doVolume: speakerControls.setVolume,
   };
 }

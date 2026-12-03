@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useBatteryLevel } from 'expo-battery';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
@@ -83,6 +84,8 @@ function TitleBar({ title, device }: { title: string; device: boolean }) {
       <TitleBarBackground />
       {switcher ? (
         <Pressable style={styles.switcher} onPress={() => void nextDevice()} hitSlop={8} accessibilityRole="button" accessibilityLabel="Next device">
+          {/* The icon says this isn't the iPhone playing. */}
+          {speaker ? <Ionicons name="volume-medium" size={14} color={palette.titleText} style={styles.speakerIcon} /> : null}
           <Text numberOfLines={1} style={[styles.title, { color: palette.titleText }]}>{speaker?.name ?? 'iPhone'}</Text>
         </Pressable>
       ) : (
@@ -165,7 +168,8 @@ const styles = StyleSheet.create({
   titleBar: { height: 22, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 7, borderBottomWidth: StyleSheet.hairlineWidth },
   // Left-aligned grey title, like the original.
   title: { flex: 1, fontWeight: '600', fontSize: 14 },
-  switcher: { flex: 1, flexDirection: 'row' },
+  switcher: { flex: 1, flexDirection: 'row', alignItems: 'center' },
+  speakerIcon: { marginRight: 4 },
   counter: { fontSize: 12, fontWeight: '700', marginRight: 8 },
   titleIcons: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   wheelArea: { flex: 1, alignItems: 'center', justifyContent: 'center' },

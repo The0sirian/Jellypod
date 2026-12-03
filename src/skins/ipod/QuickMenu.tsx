@@ -13,7 +13,7 @@ import {
   type FavTarget, type Page, type QuickSetting,
 } from '../../core/nav';
 import { albumOnSpeakerPage, devicesPage, playAlbumNow, queueOnSpeakerPage, UP_NEXT_ID, upNextPage } from '../../core/pages';
-import { deviceStore } from '../../core/devices';
+import { deviceStore, speakerControls } from '../../core/devices';
 import { maStore, speakersConfigured } from '../../core/musicAssistant';
 import { lyricsStore } from '../../lyrics/lyrics';
 import { settingsStore, updateSettings, updateSort } from '../../core/settings';
@@ -149,6 +149,20 @@ function songQueueSettings(track: Track): QuickSetting[] {
   ];
 }
 
+/** Shuffle and Repeat of the speaker that is shown. */
+const speakerSettings: QuickSetting[] = (() => {
+  const state = () => deviceStore.get().state;
+  const flip = () => speakerControls.setShuffle(!state()?.shuffle);
+  const cycle = (dir: 1 | -1) => {
+    const index = REPEAT_ORDER.indexOf(state()?.repeat ?? 'off');
+    speakerControls.setRepeat(REPEAT_ORDER[(index + dir + REPEAT_ORDER.length) % REPEAT_ORDER.length]);
+  };
+  return [
+    { key: 'shuffle', label: 'Shuffle', value: () => (state()?.shuffle ? 'Songs' : 'Off'), next: flip, change: flip },
+    { key: 'repeat', label: 'Repeat', value: () => REPEAT_LABEL[state()?.repeat ?? 'off'], next: () => cycle(1), change: cycle },
+  ];
+})();
+
 /** Opens the device list of Play On (only offered once Music Assistant is set up). */
 function playOnSettings(page: () => Page): QuickSetting[] {
   if (!speakersConfigured()) return [];
@@ -197,9 +211,9 @@ function contextFor(page: Page | undefined): QuickContext | null {
   const { target: highlighted, track: highlightedTrack, queueIndex, albumId } = highlightStore.get();
 
   if (page.kind === 'nowPlaying') {
-    // The other entries act on the iPhone's queue, so while a speaker is shown only the device list is offered.
+    // A speaker has its own shuffle and repeat; the other entries act on the iPhone's queue.
     if (deviceStore.get().speaker) {
-      return { id: 'speaker', title: 'Quick Settings', settings: [{ key: 'device', label: 'Device', value: () => '', next: () => { closeQuickMenu(); push(devicesPage); } }] };
+      return { id: 'speaker', title: 'Quick Settings', settings: [...speakerSettings, { key: 'device', label: 'Device', value: () => '', next: () => { closeQuickMenu(); push(devicesPage); } }] };
     }
     // Favorite applies to the song that is playing.
     const { queue, index } = playerStore.get();
@@ -219,7 +233,7 @@ function contextFor(page: Page | undefined): QuickContext | null {
   }
   if (page.kind === 'coverFlow') {
     // Cover Flow sorts the albums, the same choice as the Albums lists; Favorite applies to the album in the middle.
-    return { id: `coverflow${highlighted ? '-fav' : ''}`, title: 'Cover Flow', settings: [...sortSettings(ALBUM_SORT), ...favoriteSettings(highlighted)] };
+    return { id: `coverflow${albumId ? '-album' : ''}${highlighted ? '-fav' : ''}`, title: 'Cover Flow', settings: [...(albumId ? albumPlaySettings(albumId) : []), ...sortSettings(ALBUM_SORT), ...favoriteSettings(highlighted)] };
   }
   if (page.kind !== 'menu') return null;
   // Page-specific entries (like Download on an album) are built from what the page loaded and come last,
@@ -250,7 +264,7 @@ export function QuickMenu() {
   // Rebuild the entries when the highlighted row (or the queue under the Now Playing / Up Next rows) changes.
   highlightStore.use((s) => `${s.queueIndex}-${s.track?.id}-${s.target?.id}-${s.albumId}`);
   maStore.use((s) => s.token);
-  deviceStore.use((s) => s.speaker?.player_id);
+  deviceStore.use((s) => `${s.speaker?.player_id}-${s.state?.shuffle}-${s.state?.repeat}`);
   playerStore.use((s) => `${s.queue.length}-${s.index}`);
   const context = contextFor(page);
   // If the screen changed while the popup was open and the new one has nothing to offer, close it.
@@ -269,6 +283,7 @@ function QuickMenuPanel({ context }: { context: QuickContext }) {
   settingsStore.use((s) => `${s.showLyrics}-${s.lyricsOffset}`);
   downloadStore.use((s) => s.rows); // download progress, for page entries like Download
   favoriteStore.use((s) => s.overrides);
+  deviceStore.use((s) => `${s.state?.shuffle}-${s.state?.repeat}`);
 
   // Latest values for the wheel handler, updated after each render (not during it).
   const latest = useRef({ selected, settings: context.settings });

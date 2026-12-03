@@ -11,6 +11,8 @@ export interface SpeakerState {
   at: number;
   /** 0..1 */
   volume: number;
+  shuffle: boolean;
+  repeat: 'off' | 'one' | 'all';
 }
 
 interface Timed { elapsed_time?: number | null; elapsed_time_last_updated?: number | null }
@@ -21,6 +23,8 @@ export interface MaPlayer extends Timed {
 }
 export interface MaQueue extends Timed {
   state?: string;
+  shuffle_enabled?: boolean;
+  repeat_mode?: string;
   current_item?: { name?: string; duration?: number | null } | null;
 }
 
@@ -40,6 +44,8 @@ export function readSpeaker(player: MaPlayer, queue: MaQueue | null, now: number
     elapsed: (clock?.elapsed_time ?? 0) + age,
     at: now,
     volume: Math.max(0, Math.min(1, (player.volume_level ?? 0) / 100)),
+    shuffle: !!queue?.shuffle_enabled,
+    repeat: queue?.repeat_mode === 'one' || queue?.repeat_mode === 'all' ? queue.repeat_mode : 'off',
   };
 }
 

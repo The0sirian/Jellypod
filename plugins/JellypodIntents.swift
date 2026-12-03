@@ -170,6 +170,10 @@ struct JellypodShortcuts: AppShortcutsProvider {
       phrases: ["Play a random album in \(.applicationName)", "Surprise me in \(.applicationName)"],
       shortTitle: "Random Album", systemImageName: "dice")
     AppShortcut(
+      intent: PlayOnSpeakerIntent(),
+      phrases: ["Play on a speaker with \(.applicationName)", "Play on speaker in \(.applicationName)"],
+      shortTitle: "Play on Speaker", systemImageName: "hifispeaker")
+    AppShortcut(
       intent: ShuffleLibraryIntent(),
       phrases: ["Shuffle my music in \(.applicationName)", "Shuffle all in \(.applicationName)"],
       shortTitle: "Shuffle Music", systemImageName: "shuffle")

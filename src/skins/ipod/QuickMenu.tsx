@@ -12,7 +12,7 @@ import {
   closeQuickMenu, getPageData, highlightStore, navStore, push, quickMenuStore, registerOverlayInput, setScroll, setSelection,
   type FavTarget, type Page, type QuickSetting,
 } from '../../core/nav';
-import { albumOnSpeakerPage, devicesPage, playAlbumNow, queueOnSpeakerPage, UP_NEXT_ID, upNextPage } from '../../core/pages';
+import { albumOnSpeakerPage, playAlbumNow, queueOnSpeakerPage, UP_NEXT_ID, upNextPage } from '../../core/pages';
 import { deviceStore, speakerControls } from '../../core/devices';
 import { maStore, speakersConfigured } from '../../core/musicAssistant';
 import { lyricsStore } from '../../lyrics/lyrics';
@@ -213,7 +213,7 @@ function contextFor(page: Page | undefined): QuickContext | null {
   if (page.kind === 'nowPlaying') {
     // A speaker has its own shuffle and repeat; the other entries act on the iPhone's queue.
     if (deviceStore.get().speaker) {
-      return { id: 'speaker', title: 'Quick Settings', settings: [...speakerSettings, { key: 'device', label: 'Device', value: () => '', next: () => { closeQuickMenu(); push(devicesPage); } }] };
+      return { id: 'speaker', title: 'Quick Settings', settings: speakerSettings };
     }
     // Favorite applies to the song that is playing.
     const { queue, index } = playerStore.get();

@@ -7,7 +7,7 @@ import { SessionProvider, useSession } from '../src/auth/SessionContext';
 import { getDb } from '../src/db/database';
 import { initDownloads } from '../src/downloads/manager';
 import { loadLastSync } from '../src/sync/offlineData';
-import { startNetworkWatcher, syncPendingProgress } from '../src/sync/sync';
+import { checkServer, startNetworkWatcher, syncPendingProgress } from '../src/sync/sync';
 
 function RootStack() {
   const { loading, session } = useSession();
@@ -20,6 +20,7 @@ function RootStack() {
   useEffect(() => {
     if (session) {
       void initDownloads();
+      void checkServer();
       void syncPendingProgress();
       void loadLastSync();
     }

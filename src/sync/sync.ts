@@ -1,4 +1,5 @@
 import * as Network from 'expo-network';
+import { AppState } from 'react-native';
 import { markPlayed, reportStopped } from '../api/playback';
 import { getCurrent } from '../auth/SessionContext';
 import { clearPendingProgress, getPendingProgress } from '../db/database';
@@ -6,17 +7,41 @@ import { createStore } from '../lib/store';
 import { settingsStore } from '../ipod/settings';
 
 /**
- * online is what the app acts on: the phone has a connection AND Offline Mode is off. When it is false the app makes
+ * online is what the app acts on: the phone has a connection, the server answers AND Offline Mode is off. When it is false the app makes
  * no requests at all and only uses downloaded music. deviceOnline is the phone's own connection, wifi whether it is
  * on Wi-Fi (or ethernet) rather than mobile data.
  */
 export const networkStore = createStore({ online: true, deviceOnline: true, wifi: true });
 
+/** False when the phone has a connection but the server doesn't answer (away from the home network). */
+let serverReachable = true;
+let checking = false;
+
+/** One small request to the server, only when the connection changes or the app comes to the front. */
+export async function checkServer() {
+  const { session } = getCurrent();
+  if (!session || checking || settingsStore.get().offlineMode || !networkStore.get().deviceOnline) return;
+  checking = true;
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), 5000);
+  try {
+    // Any answer at all means the server is there.
+    await fetch(`${session.serverUrl}/System/Info/Public`, { signal: abort.signal });
+    serverReachable = true;
+  } catch {
+    serverReachable = false;
+  } finally {
+    clearTimeout(timer);
+    checking = false;
+    update({});
+  }
+}
+
 function update(patch: { deviceOnline?: boolean; wifi?: boolean }) {
   const before = networkStore.get();
   const deviceOnline = patch.deviceOnline ?? before.deviceOnline;
   const wifi = patch.wifi ?? before.wifi;
-  const online = deviceOnline && !settingsStore.get().offlineMode;
+  const online = deviceOnline && serverReachable && !settingsStore.get().offlineMode;
   networkStore.set({ online, deviceOnline, wifi });
   if (online && !before.online) void syncPendingProgress();
 }
@@ -49,10 +74,12 @@ export function startNetworkWatcher() {
       deviceOnline: !!s.isConnected && s.isInternetReachable !== false,
       wifi: s.type === Network.NetworkStateType.WIFI || s.type === Network.NetworkStateType.ETHERNET,
     });
+    void checkServer();
   };
   Network.getNetworkStateAsync().then(apply).catch(() => {});
   const sub = Network.addNetworkStateListener(apply);
   // Turning Offline Mode on or off changes online straight away.
   const unsubscribe = settingsStore.subscribe(() => update({}));
-  return () => { sub.remove(); unsubscribe(); };
+  const app = AppState.addEventListener('change', (state) => { if (state === 'active') void checkServer(); });
+  return () => { sub.remove(); app.remove(); unsubscribe(); };
 }

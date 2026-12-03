@@ -104,12 +104,11 @@ function nativeBackend(): AudioPlaylist {
   return nativeInstance as unknown as AudioPlaylist;
 }
 
-/** The gapless engine needs files: only when the engine exists, is switched on, and every song in the queue is downloaded. */
-function shouldUseNative(): boolean {
-  if (!nativeGaplessAvailable || nativeBroken || !settingsStore.get().gaplessEngine) return false;
-  const { queue } = playerStore.get();
-  return queue.length > 0 && queue.every((t) => !!localTrackUri(t.id));
-}
+const nativeAllowed = () => nativeGaplessAvailable && !nativeBroken && settingsStore.get().gaplessEngine;
+const isDownloaded = (q: number | undefined) => q !== undefined && !!localTrackUri(playerStore.get().queue[q]?.id ?? '');
+
+/** The gapless engine needs files: it plays from any downloaded song (when the engine exists and is switched on). */
+const shouldUseNative = (q: number) => nativeAllowed() && isDownloaded(q);
 
 /** Makes one of the two engines the active one; the other is stopped and lets go of the lock screen. */
 function selectBackend(native: boolean): AudioPlaylist {
@@ -174,9 +173,11 @@ function refill() {
     const following = followingIndex(loaded[loaded.length - 1]);
     if (following === undefined) break;
     const source = sourceFor(queue[following]);
-    // The gapless engine only plays files: a song that isn't downloaded stops the preparing, and playback moves on
-    // to it with expo-audio once the one before it has ended (see onStatus).
-    if (!source || (usingNative() && !localTrackUri(queue[following].id))) break;
+    // The gapless engine only plays files: a song that isn't downloaded stops the preparing. The other way round,
+    // expo-audio stops before a run of two or more downloaded songs, so that run plays gapless. In both cases the
+    // other engine takes over once the song before has ended (see onStatus).
+    if (!source) break;
+    if (usingNative() ? !isDownloaded(following) : nativeAllowed() && isDownloaded(following) && isDownloaded(followingIndex(following))) break;
     p.add(source);
     loaded.push(following);
   }
@@ -239,8 +240,8 @@ function onStatus(s: AudioPlaylistStatus) {
     duration: s.duration || t?.duration || 0,
   });
   if (!t) return;
-  // The gapless engine ran out of prepared songs but the queue goes on (the next song isn't downloaded): play it with expo-audio.
-  if (s.didJustFinish && usingNative()) {
+  // The prepared songs ran out but the queue goes on (the next song is for the other engine): start it.
+  if (s.didJustFinish && nativeIndex === loaded.length - 1) {
     const following = followingIndex(loaded[nativeIndex]);
     if (following !== undefined) {
       void startAt(following, true);
@@ -299,8 +300,8 @@ async function startAt(q: number, autoplay: boolean) {
     playerStore.set({ index: q, error: 'This track is not downloaded and you are offline.', playing: false });
     return;
   }
-  // The engine for this queue: the gapless one when every song is downloaded, otherwise expo-audio.
-  const p = selectBackend(shouldUseNative());
+  // The engine from this song on: the gapless one for downloaded songs, expo-audio for streamed ones.
+  const p = selectBackend(shouldUseNative(q));
   // Music needs the exclusive session (the clicker sound may have switched it to mixing).
   enterExclusiveSession();
   starting = true;
@@ -348,7 +349,7 @@ async function startAt(q: number, autoplay: boolean) {
  */
 export async function playQueue(tracks: Track[], startIndex = 0, shuffle = false) {
   const prev = currentTrack();
-  if (prev && playlist) await reportStop(prev, playlist.currentTime, false);
+  if (prev && playlist) void reportStop(prev, playlist.currentTime, false);
   originalQueue = tracks;
   playerStore.set({ shuffle });
   if (shuffle) {
@@ -427,7 +428,7 @@ export async function next() {
   if (!t || !playlist) return;
   const target = index + 1 < queue.length ? index + 1 : repeat !== 'off' ? 0 : undefined;
   if (target === undefined) return;
-  await reportStop(t, playlist.currentTime, false);
+  void reportStop(t, playlist.currentTime, false);
   if (loaded[nativeIndex + 1] === target) {
     userChange = true;
     // next() moves on to the item that is already prepared. (skipTo rebuilds the whole queue on iOS, which is never gapless.)
@@ -443,7 +444,7 @@ export async function previous() {
   const t = currentTrack();
   const { queue } = playerStore.get();
   if (!t || !playlist || !queue.length) return;
-  await reportStop(t, playlist.currentTime, false);
+  void reportStop(t, playlist.currentTime, false);
   // On the first song, previous goes round to the last song of the list.
   const target = index <= 0 ? queue.length - 1 : index - 1;
   if (index > 0 && loaded[nativeIndex - 1] === target) {
@@ -469,7 +470,7 @@ export async function playQueueIndex(i: number) {
   const { queue } = playerStore.get();
   if (i < 0 || i >= queue.length) return;
   const t = currentTrack();
-  if (t && playlist) await reportStop(t, playlist.currentTime, false);
+  if (t && playlist) void reportStop(t, playlist.currentTime, false);
   await startAt(i, true);
 }
 

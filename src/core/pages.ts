@@ -20,7 +20,7 @@ import { appIconNames, nativeGaplessAvailable, setAppIcon } from '../player/nati
 import { playerStore, playQueue, playQueueIndex, setRepeat, setShuffle } from '../player/player';
 import { busyStore, clearPageData, click, closeQuickMenu, pop, push, withBusy, type MenuContext, type MenuItem, type Page } from './nav';
 import { settingsStore, updateSettings } from './settings';
-import { presets } from './colors';
+import { presets } from '../skins/ipod/colors';
 import { filterKey, filterTitle, type QuizFilter } from './quizFilter';
 import {
   ALBUM_SORT, ALBUM_TRACK_SORT, ARTIST_SORT, GENRE_SORT, PLAYLIST_SORT, PLAYLIST_TRACK_SORT, RECENT_SORT, SONG_SORT,

@@ -5,20 +5,20 @@ import { Image, PanResponder, StyleSheet, Text, useWindowDimensions, View } from
 import { Battery, PauseIcon, PlayIcon, TitleBarBackground } from './drawn';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { next, playerStore, previous, togglePlay } from '../player/player';
+import { next, playerStore, previous, togglePlay } from '../../player/player';
 import { ClickWheel, type WheelActions } from './ClickWheel';
-import { counterStore, input, navStore, openQuickMenu, pop, push, resetNav } from './nav';
+import { counterStore, input, navStore, openQuickMenu, pop, push, resetNav } from '../../core/nav';
 import { QuickMenu, canOpenQuickMenu } from './QuickMenu';
 import { ScreenStack } from './ScreenStack';
-import { mainMenu, nowPlayingPage } from './pages';
-import { loadSettings, settingsStore } from './settings';
-import { paramsOfLink, runShortcut, shortcutStore } from '../shortcuts/shortcuts';
-import { onSiriLink } from '../player/nativeGapless';
+import { mainMenu, nowPlayingPage } from '../../core/pages';
+import { loadSettings, settingsStore } from '../../core/settings';
+import { paramsOfLink, runShortcut, shortcutStore } from '../../shortcuts/shortcuts';
+import { onSiriLink } from '../../player/nativeGapless';
 import { makeBodyTheme } from './colors';
 import { usePalette } from './theme';
 
 /** Neutral grain tile (scripts/make-texture.ps1); @2x only, so a grain is 1.5 device pixels on 3x phones. */
-const TEXTURE = require('../../assets/ipod/body-texture.png');
+const TEXTURE = require('../../../assets/ipod/body-texture.png');
 
 const wheelActions: WheelActions = {
   scroll: input.scroll,

@@ -4,7 +4,7 @@ import { markPlayed, reportStopped } from '../api/playback';
 import { getCurrent } from '../auth/SessionContext';
 import { clearPendingProgress, getPendingProgress } from '../db/database';
 import { createStore } from '../lib/store';
-import { settingsStore } from '../ipod/settings';
+import { settingsStore } from '../core/settings';
 
 /**
  * online is what the app acts on: the phone has a connection, the server answers AND Offline Mode is off. When it is false the app makes

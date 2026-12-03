@@ -7,7 +7,7 @@ import {
   pruneOrphans, updateDownload, type DownloadRow,
 } from '../db/database';
 import { createStore } from '../lib/store';
-import { settingsStore } from '../ipod/settings';
+import { settingsStore } from '../core/settings';
 import { ensureLyrics } from '../lyrics/lyrics';
 import { syncNewDownloads } from '../sync/offlineData';
 import { networkStore } from '../sync/sync';

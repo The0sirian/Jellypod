@@ -3,8 +3,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRef, useState } from 'react';
 import { PanResponder, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { makeBodyTheme } from './colors';
-import { settingsStore } from './settings';
-import { click, tick } from './nav';
+import { settingsStore } from '../../core/settings';
+import { click, tick } from '../../core/nav';
 
 /** Degrees of rotation per scroll step (24 notches per full turn). */
 const STEP_DEG = 15;

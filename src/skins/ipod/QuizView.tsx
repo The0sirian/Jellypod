@@ -2,17 +2,17 @@ import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-aud
 import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { getPlaylistTracks, getSongs } from '../api/library';
-import type { Track } from '../api/types';
-import { authHeaders, streamUrl } from '../api/urls';
-import { getCurrent } from '../auth/SessionContext';
-import { getCachedAlbums, getCachedPlaylists, getCachedTracks } from '../db/database';
-import { downloadStore, localTrackUri } from '../downloads/manager';
-import { pauseMain } from '../player/player';
-import { networkStore } from '../sync/sync';
-import { pop, registerInput } from './nav';
-import { decadeYears, filterKey, type QuizFilter } from './quizFilter';
-import { settingsStore, updateSettings } from './settings';
+import { getPlaylistTracks, getSongs } from '../../api/library';
+import type { Track } from '../../api/types';
+import { authHeaders, streamUrl } from '../../api/urls';
+import { getCurrent } from '../../auth/SessionContext';
+import { getCachedAlbums, getCachedPlaylists, getCachedTracks } from '../../db/database';
+import { downloadStore, localTrackUri } from '../../downloads/manager';
+import { pauseMain } from '../../player/player';
+import { networkStore } from '../../sync/sync';
+import { pop, registerInput } from '../../core/nav';
+import { decadeYears, filterKey, type QuizFilter } from '../../core/quizFilter';
+import { settingsStore, updateSettings } from '../../core/settings';
 import { useThemedStyles, type Palette } from './theme';
 
 /** Questions per game, answers per question, and the time to answer (a faster answer scores more). */

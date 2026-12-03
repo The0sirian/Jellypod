@@ -6,12 +6,12 @@ import { StyleSheet, Text, View, type GestureResponderEvent } from 'react-native
 import { ProgressBar, RepeatIcon, ShuffleIcon } from './drawn';
 import { MarqueeText } from './MarqueeText';
 import { LyricsView } from './LyricsView';
-import { lyricsStore } from '../lyrics/lyrics';
-import { settingsStore, updateSettings } from './settings';
-import { useArtwork } from '../components/useArtwork';
-import { formatTime } from '../lib/store';
-import { playerStore, refreshVolume, seek, setVolume } from '../player/player';
-import { registerInput } from './nav';
+import { lyricsStore } from '../../lyrics/lyrics';
+import { settingsStore, updateSettings } from '../../core/settings';
+import { useArtwork } from '../../components/useArtwork';
+import { formatTime } from '../../lib/store';
+import { playerStore, refreshVolume, seek, setVolume } from '../../player/player';
+import { registerInput } from '../../core/nav';
 import { usePalette, useThemedStyles, type Palette } from './theme';
 
 type Mode = 'progress' | 'volume' | 'scrub';

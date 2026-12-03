@@ -1,9 +1,9 @@
 import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
-import { enterMixingSession } from '../player/audioSession';
-import { playerStore } from '../player/player';
+import { enterMixingSession } from '../../player/audioSession';
+import { playerStore } from '../../player/player';
 
 /** The clicker tick (assets/ipod/click.wav, made by scripts/make-click.ps1). */
-const SOURCE = require('../../assets/ipod/click.wav');
+const SOURCE = require('../../../assets/ipod/click.wav');
 /** A few players taking turns, so fast clicks (a quick spin of the wheel) don't cut each other off. */
 const POOL_SIZE = 4;
 const VOLUME = 0.7;

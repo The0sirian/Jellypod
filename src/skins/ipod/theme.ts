@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useColorScheme } from 'react-native';
-import { settingsStore, type ThemeChoice } from './settings';
+import { settingsStore, type ThemeChoice } from '../../core/settings';
 
 /** Height of one plain menu row. */
 export const screen = { rowHeight: 27 };

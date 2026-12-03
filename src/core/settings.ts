@@ -1,6 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 import { createStore } from '../lib/store';
-import { DEFAULT_BODY, presets } from './colors';
+import { DEFAULT_BODY, presets } from '../skins/ipod/colors';
 import type { RepeatMode } from '../player/player';
 import type { SortChoice } from './sorting';
 

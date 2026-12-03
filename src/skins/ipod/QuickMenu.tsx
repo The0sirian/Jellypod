@@ -1,21 +1,21 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import type { Track } from '../api/types';
+import type { Track } from '../../api/types';
 import {
   addToQueue, clearUpNext, moveInQueue, playNext, playerStore, removeFromQueue, setRepeat, setShuffle,
-} from '../player/player';
+} from '../../player/player';
 import { TitleBarBackground } from './drawn';
-import { downloadStore } from '../downloads/manager';
-import { effectiveFavorite, favoriteStore, toggleFavorite } from './favorites';
+import { downloadStore } from '../../downloads/manager';
+import { effectiveFavorite, favoriteStore, toggleFavorite } from '../../core/favorites';
 import {
   closeQuickMenu, getPageData, highlightStore, navStore, push, quickMenuStore, registerOverlayInput, setScroll, setSelection,
   type FavTarget, type Page, type QuickSetting,
-} from './nav';
-import { UP_NEXT_ID, upNextPage } from './pages';
-import { lyricsStore } from '../lyrics/lyrics';
-import { settingsStore, updateSettings, updateSort } from './settings';
-import { ALBUM_SORT, currentSort, sortOption, type SortConfig } from './sorting';
+} from '../../core/nav';
+import { UP_NEXT_ID, upNextPage } from '../../core/pages';
+import { lyricsStore } from '../../lyrics/lyrics';
+import { settingsStore, updateSettings, updateSort } from '../../core/settings';
+import { ALBUM_SORT, currentSort, sortOption, type SortConfig } from '../../core/sorting';
 import { screen, useThemedStyles, type Palette } from './theme';
 
 /** The popup's contents depend on the screen it was opened on. */

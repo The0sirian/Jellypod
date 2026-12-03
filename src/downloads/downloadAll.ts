@@ -1,7 +1,7 @@
 import { getAlbumTracks, getAllAlbums } from '../api/library';
 import type { Album } from '../api/types';
 import { getCurrent } from '../auth/SessionContext';
-import { indexChar, sortBy } from '../ipod/sorting';
+import { indexChar, sortBy } from '../core/sorting';
 import { createStore } from '../lib/store';
 import { networkStore } from '../sync/sync';
 import { downloadStore, downloadTracks } from './manager';

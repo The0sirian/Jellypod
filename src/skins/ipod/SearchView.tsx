@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useMemo, useState } from 'react';
 import { Keyboard, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MenuView } from './MenuView';
-import type { Page } from './nav';
+import type { Page } from '../../core/nav';
 import { useThemedStyles, type Palette } from './theme';
 
 type SearchPage = Extract<Page, { kind: 'search' }>;

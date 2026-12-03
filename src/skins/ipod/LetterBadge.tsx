@@ -30,7 +30,7 @@ export function useFastScroll() {
 }
 
 // The letter a name is filed under lives in sorting.ts (Download All uses it too); re-exported for the views.
-export { indexChar } from './sorting';
+export { indexChar } from '../../core/sorting';
 
 /** A big letter in a dark rounded square in the middle of the screen, over the list or the covers. */
 export function LetterBadge({ letter }: { letter: string }) {

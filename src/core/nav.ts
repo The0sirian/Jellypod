@@ -5,7 +5,7 @@ import type { Track } from '../api/types';
 import { readPageCache, writePageCache } from '../db/database';
 import { createStore } from '../lib/store';
 import { networkStore } from '../sync/sync';
-import { playClickSound } from './clickSound';
+import { playClickSound } from '../skins/ipod/clickSound';
 import { settingsStore } from './settings';
 import type { QuizFilter } from './quizFilter';
 import type { SortChoice, SortConfig } from './sorting';

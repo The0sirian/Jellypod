@@ -8,7 +8,7 @@ import { getCurrent } from '../auth/SessionContext';
 import { addHistory,savePendingProgress, setLocalPosition } from '../db/database';
 import { localTrackUri } from '../downloads/manager';
 import { createStore } from '../lib/store';
-import { rememberCover, settingsStore, updateSettings } from '../ipod/settings';
+import { rememberCover, settingsStore, updateSettings } from '../core/settings';
 import { loadLyricsFor } from '../lyrics/lyrics';
 import { networkStore } from '../sync/sync';
 import { enterExclusiveSession } from './audioSession';

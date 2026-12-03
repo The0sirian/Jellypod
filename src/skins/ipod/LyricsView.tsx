@@ -1,7 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
-import type { LyricLine } from '../api/lyrics';
+import type { LyricLine } from '../../api/lyrics';
 import { useThemedStyles, type Palette } from './theme';
 
 /** Height of one lyric line. */

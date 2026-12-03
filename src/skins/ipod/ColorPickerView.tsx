@@ -2,8 +2,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { hexToHsl, hslToHex, type Hsl } from './colors';
-import { registerInput } from './nav';
-import { settingsStore, updateSettings } from './settings';
+import { registerInput } from '../../core/nav';
+import { settingsStore, updateSettings } from '../../core/settings';
 import { useThemedStyles, type Palette } from './theme';
 
 type Channel = 'h' | 's' | 'l';

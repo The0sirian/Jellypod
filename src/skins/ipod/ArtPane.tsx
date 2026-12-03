@@ -2,8 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import { Animated, AppState, Easing, StyleSheet, View } from 'react-native';
-import { useArtwork } from '../components/useArtwork';
-import { settingsStore } from './settings';
+import { useArtwork } from '../../components/useArtwork';
+import { settingsStore } from '../../core/settings';
 import { usePalette } from './theme';
 
 /** The cover is drawn this much larger than the pane, which leaves room for it to drift without showing edges. */

@@ -4,7 +4,7 @@ import { ArtPane } from './ArtPane';
 import { ColorPickerView } from './ColorPickerView';
 import { CoverFlowView } from './CoverFlowView';
 import { MenuView } from './MenuView';
-import { navStore, type Page } from './nav';
+import { navStore, type Page } from '../../core/nav';
 import { NowPlayingView } from './NowPlayingView';
 import { QuizView } from './QuizView';
 import { SearchView } from './SearchView';

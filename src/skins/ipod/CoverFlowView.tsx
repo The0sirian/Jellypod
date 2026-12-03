@@ -4,9 +4,9 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LetterBadge, indexChar, useFastScroll } from './LetterBadge';
-import { counterStore, getPageData, highlightStore, navStore, push, registerInput, setCenter, setPageData, type CoverItem, type Page } from './nav';
-import { settingsStore } from './settings';
-import { ALBUM_SORT, currentSort, sortBy, sortKeyText } from './sorting';
+import { counterStore, getPageData, highlightStore, navStore, push, registerInput, setCenter, setPageData, type CoverItem, type Page } from '../../core/nav';
+import { settingsStore } from '../../core/settings';
+import { ALBUM_SORT, currentSort, sortBy, sortKeyText } from '../../core/sorting';
 import { useCoverPalette, type CoverPalette } from './theme';
 
 type CoverFlowPage = Extract<Page, { kind: 'coverFlow' }>;

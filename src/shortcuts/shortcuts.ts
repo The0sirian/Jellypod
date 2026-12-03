@@ -6,7 +6,7 @@ import { getCurrent } from '../auth/SessionContext';
 import { getCachedAlbums, getCachedPlaylists, getCachedTracks } from '../db/database';
 import { downloadStore } from '../downloads/manager';
 import { createStore } from '../lib/store';
-import { playAndShow } from '../ipod/pages';
+import { playAndShow } from '../core/pages';
 import { networkStore } from '../sync/sync';
 
 /**

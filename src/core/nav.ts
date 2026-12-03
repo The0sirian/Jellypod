@@ -34,6 +34,8 @@ export interface MenuItem {
   favId?: string;
   /** Whether it is a favourite on the server (an app-side change is layered on top, see favorites.ts). */
   favorite?: boolean;
+  /** The album this row stands for: Quick Settings can then offer Play Now and Play On. */
+  albumId?: string;
   /** The song this row stands for: Quick Settings can then offer Play Next and Add to Queue. */
   track?: Track;
   /** Set on the rows of the Up Next screen: the song's position in the queue (Quick Settings: move, remove). */
@@ -96,8 +98,8 @@ export interface FavTarget {
   /** What the server said when the list was loaded. */
   base?: boolean;
 }
-export const highlightStore = createStore<{ target: FavTarget | null; track: Track | null; queueIndex: number | null }>({
-  target: null, track: null, queueIndex: null,
+export const highlightStore = createStore<{ target: FavTarget | null; track: Track | null; queueIndex: number | null; albumId: string | null }>({
+  target: null, track: null, queueIndex: null, albumId: null,
 });
 
 /** Which slow action (loading a random album, ...) is running, so its menu row can show "Loading…". */

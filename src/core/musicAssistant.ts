@@ -1,0 +1,81 @@
+import * as SecureStore from 'expo-secure-store';
+import type { Track } from '../api/types';
+import { createStore } from '../lib/store';
+import { settingsStore } from './settings';
+import { sortSpeakers } from './speakerOrder';
+
+/**
+ * Music Assistant speakers: they play from the same Jellyfin library, so a song is named by its Jellyfin id.
+ * The address and token are kept in the phone's secure storage.
+ */
+
+const KEY = 'music-assistant';
+const TIMEOUT_MS = 8000;
+/** Songs sent in one go, from the starting one. */
+const MAX_QUEUE = 200;
+
+export interface Speaker {
+  player_id: string;
+  name: string;
+  available: boolean;
+  enabled?: boolean;
+  hide_in_ui?: boolean;
+  playback_state?: string;
+}
+
+export const maStore = createStore<{ server: string; token: string; recent: string[] }>({ server: '', token: '', recent: [] });
+export const speakersConfigured = () => !!(maStore.get().server && maStore.get().token);
+
+let loaded: Promise<void> | null = null;
+export const loadMusicAssistant = () => (loaded ??= SecureStore.getItemAsync(KEY)
+  .then((raw) => { if (raw) maStore.set(JSON.parse(raw)); })
+  .catch((e) => console.warn('[music assistant]', e instanceof Error ? e.message : e)));
+
+export async function saveMusicAssistant(patch: Partial<ReturnType<typeof maStore.get>>) {
+  maStore.set(patch);
+  await SecureStore.setItemAsync(KEY, JSON.stringify(maStore.get()));
+}
+
+export async function forgetMusicAssistant() {
+  maStore.set({ server: '', token: '', recent: [] });
+  await SecureStore.deleteItemAsync(KEY);
+}
+
+async function call<T>(command: string, args: object = {}): Promise<T> {
+  await loadMusicAssistant();
+  const { server, token } = maStore.get();
+  if (settingsStore.get().offlineMode) throw new Error('Offline Mode is on');
+  if (!server || !token) throw new Error('Music Assistant is not set up');
+  const base = /^https?:\/\//.test(server) ? server : `http://${server}`;
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
+  try {
+    const res = await fetch(`${base.replace(/\/+$/, '')}/api`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ message_id: '1', command, args }),
+      signal: abort.signal,
+    }).catch(() => { throw new Error('Can’t reach Music Assistant'); });
+    if (res.status === 401 || res.status === 403) throw new Error('Token not accepted');
+    if (!res.ok) throw new Error(`Music Assistant: HTTP ${res.status}`);
+    const text = await res.text();
+    return (text ? JSON.parse(text) : null) as T;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The speakers to choose from: playing ones first, then the recently used, then by name. */
+export async function listSpeakers(): Promise<Speaker[]> {
+  const all = await call<Speaker[]>('players/all');
+  const usable = all.filter((s) => s.available && s.enabled !== false && !s.hide_in_ui);
+  return sortSpeakers(usable, maStore.get().recent);
+}
+
+/** Replaces the speaker's queue with these songs, from startIndex on. */
+export async function playOnSpeaker(speakerId: string, tracks: Track[], startIndex = 0) {
+  const media = tracks.slice(startIndex, startIndex + MAX_QUEUE).map((t) => `jellyfin://track/${t.id}`);
+  if (!media.length) throw new Error('No songs');
+  await call('player_queues/play_media', { queue_id: speakerId, media, option: 'replace' });
+  await saveMusicAssistant({ recent: [speakerId, ...maStore.get().recent.filter((id) => id !== speakerId)].slice(0, 10) });
+}

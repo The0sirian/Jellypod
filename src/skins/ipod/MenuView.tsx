@@ -104,11 +104,12 @@ export function MenuView({ page, active }: { page: MenuPage; active: boolean }) 
   // The same row's song and queue position, for Quick Settings > Play Next, Add to Queue, Move, Remove.
   const rowTrack = items[selected]?.track ?? null;
   const rowQueueIndex = items[selected]?.queueIndex ?? null;
+  const rowAlbum = items[selected]?.albumId ?? null;
   useEffect(() => {
     if (!active) return;
-    highlightStore.set({ target: favId ? { id: favId, base: favBase } : null, track: rowTrack, queueIndex: rowQueueIndex });
-    return () => highlightStore.set({ target: null, track: null, queueIndex: null });
-  }, [active, favId, favBase, rowTrack, rowQueueIndex]);
+    highlightStore.set({ target: favId ? { id: favId, base: favBase } : null, track: rowTrack, queueIndex: rowQueueIndex, albumId: rowAlbum });
+    return () => highlightStore.set({ target: null, track: null, queueIndex: null, albumId: null });
+  }, [active, favId, favBase, rowTrack, rowQueueIndex, rowAlbum]);
 
   /** Scrolls the list so 	arget is the first visible row (touch scrolling). The highlight stays inside the visible rows. */
   const scrollTo = (target: number) => {

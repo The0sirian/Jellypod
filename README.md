@@ -68,6 +68,12 @@ src/
 .github/workflows/ios-build.yml   Unsigned .ipa build
 ```
 
+## Music Assistant speakers
+
+Set the server address and a long-lived access token under App Settings → Music Assistant. In the iPod skin, hold the
+centre button on an album in an album list for **Play Now** (on the iPhone) or **Play On** (a speaker); on Now Playing,
+**Play On** moves the queue to a speaker. Controlling a speaker from Now Playing is not built yet.
+
 ## Skins and settings
 
 - `src/core/`: app settings, what the menus contain, navigation and sorting. It never imports a skin (lint enforces this).

@@ -7,11 +7,13 @@ import { downloadBlock, downloadStore, downloadTracks, imageFileUri, localTrackU
 import { imageUrl } from '../api/urls';
 import { networkStore } from '../sync/sync';
 import { formatTime } from '../lib/store';
-import { playerStore, playQueue, playQueueIndex } from '../player/player';
-import { busyStore, closeQuickMenu, pop, push, withBusy, type MenuContext, type MenuItem, type Page } from './nav';
+import { pauseMain, playerStore, playQueue, playQueueIndex } from '../player/player';
+import { busyStore, closeQuickMenu, navStore, pop, push, withBusy, type MenuContext, type MenuItem, type Page } from './nav';
+import { listSpeakers, playOnSpeaker, type Speaker } from './musicAssistant';
+import { settingsStore } from './settings';
 import { skinHooks } from './skinHooks';
 import { filterKey, filterTitle, type QuizFilter } from './quizFilter';
-import { ALBUM_SORT, ALBUM_TRACK_SORT, ARTIST_SORT, GENRE_SORT, PLAYLIST_SORT, PLAYLIST_TRACK_SORT, RECENT_SORT, SONG_SORT, sortBy, sortKeyText, sortableName, type SortChoice, type SortConfig } from './sorting';
+import { currentSort, ALBUM_SORT, ALBUM_TRACK_SORT, ARTIST_SORT, GENRE_SORT, PLAYLIST_SORT, PLAYLIST_TRACK_SORT, RECENT_SORT, SONG_SORT, sortBy, sortKeyText, sortableName, type SortChoice, type SortConfig } from './sorting';
 
 const authed = () => {
   const { api, session } = getCurrent();
@@ -80,6 +82,56 @@ function downloadDetail(r: DownloadRow | undefined): string | undefined {
     case 'error': return 'Failed';
   }
 }
+
+// ---------- speakers (Music Assistant) ----------
+
+/** An album's songs in the order its page shows them; offline, the downloaded ones. */
+async function songsOfAlbum(albumId: string): Promise<Track[]> {
+  let tracks: Track[];
+  if (networkStore.get().online) {
+    const { api, session } = authed();
+    tracks = await getAlbumTracks(api, session.userId, albumId);
+  } else {
+    tracks = (await downloadedTracks()).filter((t) => t.albumId === albumId).sort(sortTracks);
+  }
+  if (!tracks.length) throw new Error('Empty album');
+  return sortBy(tracks, currentSort(ALBUM_TRACK_SORT, settingsStore.get().sorts), TRACK_KEYS, (t) => t.name);
+}
+
+/** Play Now: on the iPhone, as always. */
+export const playAlbumNow = (albumId: string) =>
+  withBusy(`play-album:${albumId}`, async () => playAndShow(await songsOfAlbum(albumId), 0));
+
+/** The device list of Play On. `what` gives the songs once a speaker is chosen. */
+function speakersPage(what: () => Promise<{ tracks: Track[]; from: number }>, started?: () => void): Page {
+  return {
+    kind: 'menu', id: 'speakers', title: 'Play On', empty: 'No speakers',
+    load: listSpeakers,
+    items: (speakers: Speaker[]) => speakers.map((s) => ({
+      key: s.player_id,
+      label: busyLabel(`speaker:${s.player_id}`) ?? s.name,
+      detail: s.playback_state === 'playing' ? 'Playing' : undefined,
+      chevron: false,
+      action: () => withBusy(`speaker:${s.player_id}`, async () => {
+        const { tracks, from } = await what();
+        await playOnSpeaker(s.player_id, tracks, from);
+        started?.();
+        // Unless MENU already left the list while the speaker was starting.
+        const { stack } = navStore.get();
+        if (stack[stack.length - 1]?.id === 'speakers') pop();
+      }),
+    })),
+  };
+}
+
+export const albumOnSpeakerPage = (albumId: string) =>
+  speakersPage(async () => ({ tracks: await songsOfAlbum(albumId), from: 0 }));
+
+/** The queue goes on from the current song on the speaker, and the iPhone stops. */
+export const queueOnSpeakerPage = () => speakersPage(async () => {
+  const { queue, index } = playerStore.get();
+  return { tracks: queue, from: Math.max(0, index) };
+}, pauseMain);
 
 // ---------- main menu ----------
 
@@ -413,6 +465,7 @@ const albumsPage = (q: AlbumQuery, title: string): Page => ({
       key: a.id,
       label: a.name,
       sortText: sortKeyText(ALBUM_SORT, choice, ALBUM_KEYS, a),
+      albumId: a.id,
       favId: a.id,
       favorite: a.favorite,
       // On an artist's own page the artist is the same on every row, so show the year instead.
@@ -669,6 +722,7 @@ const offlineAlbumsPage = (filter: OfflineAlbumFilter = {}, title = 'Albums'): P
       key: a.id,
       label: a.name,
       sortText: sortKeyText(ALBUM_SORT, choice, ALBUM_KEYS, a),
+      albumId: a.id,
       subtitle: filter.artist && a.year ? String(a.year) : a.artist,
       thumb: a.imageFile ? imageFileUri(a.imageFile) : null,
       open: () => offlineAlbumPage(a.id, a.name),

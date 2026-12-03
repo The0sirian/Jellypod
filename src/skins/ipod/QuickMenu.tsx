@@ -12,7 +12,8 @@ import {
   closeQuickMenu, getPageData, highlightStore, navStore, push, quickMenuStore, registerOverlayInput, setScroll, setSelection,
   type FavTarget, type Page, type QuickSetting,
 } from '../../core/nav';
-import { UP_NEXT_ID, upNextPage } from '../../core/pages';
+import { albumOnSpeakerPage, playAlbumNow, queueOnSpeakerPage, UP_NEXT_ID, upNextPage } from '../../core/pages';
+import { maStore, speakersConfigured } from '../../core/musicAssistant';
 import { lyricsStore } from '../../lyrics/lyrics';
 import { settingsStore, updateSettings, updateSort } from '../../core/settings';
 import { ALBUM_SORT, currentSort, sortOption, type SortConfig } from '../../core/sorting';
@@ -147,6 +148,20 @@ function songQueueSettings(track: Track): QuickSetting[] {
   ];
 }
 
+/** Opens the device list of Play On (only offered once Music Assistant is set up). */
+function playOnSettings(page: () => Page): QuickSetting[] {
+  if (!speakersConfigured()) return [];
+  return [{ key: 'play-on', label: 'Play On', value: () => '', next: () => { closeQuickMenu(); push(page()); } }];
+}
+
+/** Play Now (on the iPhone) and Play On for the highlighted album. */
+function albumPlaySettings(albumId: string): QuickSetting[] {
+  return [
+    { key: 'play-now', label: 'Play Now', value: () => '', next: () => { closeQuickMenu(); void playAlbumNow(albumId); } },
+    ...playOnSettings(() => albumOnSpeakerPage(albumId)),
+  ];
+}
+
 /** The Up Next screen: move or remove the highlighted song, or clear everything after the playing one. */
 function upNextSettings(queueIndex: number | null): QuickSetting[] {
   const settings: QuickSetting[] = [];
@@ -178,7 +193,7 @@ function openUpNext() {
  */
 function contextFor(page: Page | undefined): QuickContext | null {
   if (!page) return null;
-  const { target: highlighted, track: highlightedTrack, queueIndex } = highlightStore.get();
+  const { target: highlighted, track: highlightedTrack, queueIndex, albumId } = highlightStore.get();
 
   if (page.kind === 'nowPlaying') {
     // Favorite applies to the song that is playing.
@@ -189,10 +204,10 @@ function contextFor(page: Page | undefined): QuickContext | null {
     const lyrics = lyricsStore.get();
     const haveLyrics = !!track && lyrics.trackId === track.id && !!lyrics.lines && lyrics.lines.length > 0;
     return {
-      id: `playback${target ? '-fav' : ''}${haveLyrics ? '-lyrics' : ''}`,
+      id: `playback${speakersConfigured() ? '-ma' : ''}${target ? '-fav' : ''}${haveLyrics ? '-lyrics' : ''}`,
       title: 'Quick Settings',
       settings: [
-        ...playbackSettings, ...favoriteSettings(target), ...(haveLyrics ? lyricsSettings : []),
+        ...(track ? playOnSettings(queueOnSpeakerPage) : []), ...playbackSettings, ...favoriteSettings(target), ...(haveLyrics ? lyricsSettings : []),
         { key: 'up-next', label: 'Up Next', value: () => `${Math.max(0, queue.length - 1 - index)}`, next: openUpNext },
       ],
     };
@@ -208,9 +223,9 @@ function contextFor(page: Page | undefined): QuickContext | null {
   const extra = page.quick && data !== undefined ? page.quick(data) : [];
   const onUpNext = page.id === UP_NEXT_ID;
   const queueRows = onUpNext ? upNextSettings(queueIndex) : highlightedTrack ? songQueueSettings(highlightedTrack) : [];
-  const settings = [...listSortSettings(page), ...favoriteSettings(highlighted), ...queueRows, ...extra];
+  const settings = [...(albumId ? albumPlaySettings(albumId) : []), ...listSortSettings(page), ...favoriteSettings(highlighted), ...queueRows, ...extra];
   if (!settings.length) return null;
-  const kind = `${highlighted ? '-fav' : ''}${onUpNext ? `-up${queueIndex !== null && queueIndex !== playerStore.get().index ? '-row' : ''}` : highlightedTrack ? '-song' : ''}`;
+  const kind = `${albumId ? '-album' : ''}${highlighted ? '-fav' : ''}${onUpNext ? `-up${queueIndex !== null && queueIndex !== playerStore.get().index ? '-row' : ''}` : highlightedTrack ? '-song' : ''}`;
   return { id: `list-${page.id}${kind}`, title: 'Quick Settings', settings };
 }
 
@@ -228,7 +243,8 @@ export function QuickMenu() {
   const open = quickMenuStore.use((s) => s.open);
   const page = navStore.use((s) => s.stack[s.stack.length - 1]);
   // Rebuild the entries when the highlighted row (or the queue under the Now Playing / Up Next rows) changes.
-  highlightStore.use((s) => `${s.queueIndex}-${s.track?.id}-${s.target?.id}`);
+  highlightStore.use((s) => `${s.queueIndex}-${s.track?.id}-${s.target?.id}-${s.albumId}`);
+  maStore.use((s) => s.token);
   playerStore.use((s) => `${s.queue.length}-${s.index}`);
   const context = contextFor(page);
   // If the screen changed while the popup was open and the new one has nothing to offer, close it.

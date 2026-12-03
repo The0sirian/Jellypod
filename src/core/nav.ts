@@ -56,6 +56,8 @@ export interface QuickSetting {
   key: string;
   label: string;
   value: () => string;
+  /** A speaker symbol in front of the label. */
+  speaker?: boolean;
   next: () => void;
   /** The left and right wheel buttons call this (-1 and +1) while the popup is open. Left out when it isn't adjustable. */
   change?: (dir: 1 | -1) => void;

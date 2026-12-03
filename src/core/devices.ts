@@ -23,7 +23,11 @@ export function selectDevice(speaker: Speaker | null) {
 export async function refreshSpeakers() {
   if (!speakersConfigured()) return;
   try {
-    deviceStore.set({ speakers: await listSpeakers() });
+    const speakers = await listSpeakers();
+    deviceStore.set({ speakers });
+    // A speaker that was switched off or went away is no longer shown.
+    const selected = deviceStore.get().speaker?.player_id;
+    if (selected && !speakers.some((s) => s.player_id === selected)) selectDevice(null);
   } catch {
     deviceStore.set({ speakers: [] });
     selectDevice(null);

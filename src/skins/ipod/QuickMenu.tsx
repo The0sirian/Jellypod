@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -258,6 +259,7 @@ function devicesContext(page: Page | undefined): QuickContext | null {
   const row = (s: Speaker | null): QuickSetting => ({
     key: s?.player_id ?? 'iphone',
     label: s?.name ?? 'iPhone',
+    speaker: !!s,
     value: () => (s?.player_id === deviceStore.get().speaker?.player_id ? '✓' : s?.playback_state === 'playing' ? 'Playing' : ''),
     next: () => { selectDevice(s); closeQuickMenu(); },
   });
@@ -341,6 +343,7 @@ function QuickMenuPanel({ context }: { context: QuickContext }) {
           return (
             <Pressable key={item.key} style={styles.row} onPress={() => { setSelected(i); item.next(); }}>
               {hi ? <LinearGradient colors={palette.highlight} style={StyleSheet.absoluteFill} /> : null}
+              {item.speaker ? <Ionicons name="volume-medium" size={14} color={hi ? palette.highlightText : palette.text} style={styles.speakerIcon} /> : null}
               <Text numberOfLines={1} style={[styles.label, hi && styles.hiText]}>{item.label}</Text>
               <Text style={[styles.value, hi && styles.hiText]}>{item.value()}</Text>
             </Pressable>
@@ -362,5 +365,6 @@ const makeStyles = (p: Palette) => StyleSheet.create({
   row: { height: screen.rowHeight, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 },
   label: { flex: 1, fontSize: 16, fontWeight: '700', color: p.text },
   value: { fontSize: 14, fontWeight: '600', color: p.muted },
+  speakerIcon: { marginRight: 5 },
   hiText: { color: p.highlightText },
 });

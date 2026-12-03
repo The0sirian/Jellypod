@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput } from 'react-native';
-import { List, Row, Section, useColors } from '../../src/appSettings/List';
-import { forgetMusicAssistant, listSpeakers, loadMusicAssistant, maStore, saveMusicAssistant } from '../../src/core/musicAssistant';
+import { List, Row, Section, SwitchRow, useColors } from '../../src/appSettings/List';
+import { forgetMusicAssistant, listAllSpeakers, loadMusicAssistant, maStore, saveMusicAssistant, setSpeakerShown, speakersConfigured, type Speaker } from '../../src/core/musicAssistant';
 
 export default function MusicAssistantSettings() {
   const c = useColors();
@@ -11,8 +11,16 @@ export default function MusicAssistantSettings() {
   const [busy, setBusy] = useState(false);
   const saved = maStore.use((s) => !!s.token);
 
+  const [speakers, setSpeakers] = useState<Speaker[]>([]);
+  const hidden = maStore.use((s) => s.hidden);
+  const byName = (list: Speaker[]) => [...list].sort((a, b) => a.name.localeCompare(b.name));
+
   useEffect(() => {
-    void loadMusicAssistant().then(() => { setServer(maStore.get().server); setToken(maStore.get().token); });
+    void loadMusicAssistant().then(async () => {
+      setServer(maStore.get().server);
+      setToken(maStore.get().token);
+      if (speakersConfigured()) setSpeakers(byName(await listAllSpeakers()));
+    }).catch((e) => setStatus(e instanceof Error ? e.message : String(e)));
   }, []);
 
   const connect = async () => {
@@ -20,8 +28,9 @@ export default function MusicAssistantSettings() {
     setStatus('Connecting…');
     try {
       await saveMusicAssistant({ server: server.trim(), token: token.trim() });
-      const speakers = await listSpeakers();
-      setStatus(`Connected. Speakers: ${speakers.map((s) => s.name).join(', ') || 'none'}`);
+      const found = byName(await listAllSpeakers());
+      setSpeakers(found);
+      setStatus(found.length ? 'Connected.' : 'Connected, but there are no speakers.');
     } catch (e) {
       setStatus(e instanceof Error ? e.message : String(e));
     }
@@ -32,6 +41,7 @@ export default function MusicAssistantSettings() {
     setServer('');
     setToken('');
     setStatus('');
+    setSpeakers([]);
   };
   const input = [styles.input, { color: c.text, backgroundColor: c.row }];
 
@@ -46,11 +56,18 @@ export default function MusicAssistantSettings() {
         {saved ? <Row label="Forget" tone="destructive" onPress={forget} /> : null}
       </Section>
       <Text style={[styles.status, { color: c.muted }]}>{status}</Text>
+      {speakers.length ? (
+        <Section title="SHOWN SPEAKERS">
+          {speakers.map((s) => (
+            <SwitchRow key={s.player_id} label={s.name} on={!hidden.includes(s.player_id)} onChange={(on) => void setSpeakerShown(s.player_id, on)} />
+          ))}
+        </Section>
+      ) : null}
     </List>
   );
 }
 
 const styles = StyleSheet.create({
   input: { fontSize: 17, padding: 12, borderRadius: 12, marginBottom: 12 },
-  status: { fontSize: 13, marginHorizontal: 16 },
+  status: { fontSize: 13, marginHorizontal: 16, marginBottom: 16 },
 });

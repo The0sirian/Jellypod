@@ -23,7 +23,8 @@ export interface Speaker {
   playback_state?: string;
 }
 
-export const maStore = createStore<{ server: string; token: string; recent: string[] }>({ server: '', token: '', recent: [] });
+/** hidden: speakers switched off in App Settings, left out of the device list and Play On. */
+export const maStore = createStore<{ server: string; token: string; recent: string[]; hidden: string[] }>({ server: '', token: '', recent: [], hidden: [] });
 export const speakersConfigured = () => !!(maStore.get().server && maStore.get().token);
 
 let loaded: Promise<void> | null = null;
@@ -37,7 +38,7 @@ export async function saveMusicAssistant(patch: Partial<ReturnType<typeof maStor
 }
 
 export async function forgetMusicAssistant() {
-  maStore.set({ server: '', token: '', recent: [] });
+  maStore.set({ server: '', token: '', recent: [], hidden: [] });
   await SecureStore.deleteItemAsync(KEY);
 }
 
@@ -65,12 +66,22 @@ export async function callMusicAssistant<T>(command: string, args: object = {}):
   }
 }
 
+/** Every speaker that can be used now, also the switched off ones (for App Settings). */
+export async function listAllSpeakers(): Promise<Speaker[]> {
+  const all = await callMusicAssistant<Speaker[]>('players/all');
+  return all.filter((s) => s.available && s.enabled !== false && !s.hide_in_ui);
+}
+
 /** The speakers to choose from: playing ones first, then the recently used, then by name. */
 export async function listSpeakers(): Promise<Speaker[]> {
-  const all = await callMusicAssistant<Speaker[]>('players/all');
-  const usable = all.filter((s) => s.available && s.enabled !== false && !s.hide_in_ui);
-  return sortSpeakers(usable, maStore.get().recent);
+  const usable = await listAllSpeakers();
+  const { recent, hidden } = maStore.get();
+  return sortSpeakers(usable.filter((s) => !hidden.includes(s.player_id)), recent);
 }
+
+export const setSpeakerShown = (id: string, shown: boolean) => saveMusicAssistant({
+  hidden: [...maStore.get().hidden.filter((h) => h !== id), ...(shown ? [] : [id])],
+});
 
 /** Replaces the speaker's queue with these songs, from startIndex on. */
 export async function playOnSpeaker(speakerId: string, tracks: Track[], startIndex = 0) {

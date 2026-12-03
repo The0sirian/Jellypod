@@ -20,6 +20,8 @@ type Mode = 'progress' | 'volume' | 'scrub';
 
 const SCRUB_STEP_S = 5;
 const VOLUME_STEP = 0.05;
+/** Speakers take whole percents, and a room is easily too loud: one per notch. */
+const SPEAKER_VOLUME_STEP = 0.01;
 const OVERLAY_MS = 2500;
 
 /**
@@ -81,7 +83,7 @@ export function NowPlayingView({ active }: { active: boolean }) {
           if (s.mode !== 'volume' && !s.speaker) { refreshVolume(); s.volume = playerStore.get().volume; }
           setMode('volume');
           // Spinning fast changes the volume faster too, but never by more than a fifth per notch.
-          s.doVolume(s.volume + Math.sign(d) * Math.min(Math.abs(d), 4) * VOLUME_STEP);
+          s.doVolume(s.volume + Math.sign(d) * Math.min(Math.abs(d), 4) * (s.speaker ? SPEAKER_VOLUME_STEP : VOLUME_STEP));
         }
         backToProgressLater();
       },

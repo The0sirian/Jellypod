@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import { View } from 'react-native';
+import { activeSkin } from '../src/skins';
 import { shortcutStore, type ShortcutParams } from '../src/shortcuts/shortcuts';
 
 /**
@@ -14,7 +15,8 @@ export default function PlayLink() {
     const request: ShortcutParams = {};
     for (const [key, value] of Object.entries(params)) request[key] = Array.isArray(value) ? value[0] : value;
     shortcutStore.set({ request });
-    router.dismissTo('/');
+    // Back to the skin that is in use; it plays the request.
+    router.dismissTo(activeSkin().id === 'music' ? '/music' : '/');
   }, [params, router]);
   return <View style={{ flex: 1, backgroundColor: '#000' }} />;
 }

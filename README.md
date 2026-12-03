@@ -76,6 +76,11 @@ src/
 - A skin's Settings menu shows its own rows, then **App Settings**.
 - To add a skin: make `src/skins/<name>/` that calls `setSkinHooks` (see `src/core/skinHooks.ts`), exports a `Skin`, and add it to `src/skins/index.ts`. A chooser still has to be built with the second skin.
 
+**The Music skin** (App Settings → Skin) is a touch player with native iOS tabs. Its screens are the routes in
+`app/(music)/`, its views are in `src/skins/music/`, and its data comes from `src/core/library.ts`. So far it has
+browsing, album and playlist pages and search; Now Playing is still a plain placeholder. Whether the native tabs and
+mini player work in Expo Go has not been confirmed.
+
 ## 1. Run in Expo Go (for development)
 
 1. Install Node.js 20 or newer.

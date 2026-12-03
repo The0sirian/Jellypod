@@ -1,12 +1,14 @@
-import { router, Stack } from 'expo-router';
+import { Stack, useNavigation } from 'expo-router';
 import { Pressable, Text } from 'react-native';
 import { useColors } from '../../src/appSettings/List';
 
 /** App Settings: its own iOS-style screens, shown over whichever skin is in use. */
 export default function SettingsLayout() {
   const c = useColors();
+  // The navigation around the whole modal: closing it returns to the skin exactly where it was.
+  const modal = useNavigation();
   const done = () => (
-    <Pressable onPress={() => router.dismissTo('/')} hitSlop={10}>
+    <Pressable onPress={() => modal.goBack()} hitSlop={10}>
       <Text style={{ color: c.tint, fontSize: 17, fontWeight: '600' }}>Done</Text>
     </Pressable>
   );
@@ -16,6 +18,7 @@ export default function SettingsLayout() {
       <Stack.Screen name="download-all" options={{ title: 'Download All' }} />
       <Stack.Screen name="download-queue" options={{ title: 'Download Queue' }} />
       <Stack.Screen name="app-icon" options={{ title: 'App Icon' }} />
+      <Stack.Screen name="skin" options={{ title: 'Skin' }} />
       <Stack.Screen name="about" options={{ title: 'About' }} />
     </Stack>
   );

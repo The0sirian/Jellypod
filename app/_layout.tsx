@@ -1,13 +1,14 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SessionProvider, useSession } from '../src/auth/SessionContext';
 import { keepIconChoice } from '../src/core/keepIconChoice';
-import { loadSettings } from '../src/core/settings';
+import { loadSettings, settingsStore } from '../src/core/settings';
 import { getDb } from '../src/db/database';
 import { initDownloads } from '../src/downloads/manager';
+import { playerStore } from '../src/player/player';
 import { loadLastSync } from '../src/sync/offlineData';
 import { checkServer, startNetworkWatcher, syncPendingProgress } from '../src/sync/sync';
 
@@ -16,11 +17,19 @@ export const unstable_settings = { anchor: 'index' };
 
 function RootStack() {
   const { loading, session } = useSession();
+  // The saved settings decide the skin, so nothing is drawn before they are read.
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     getDb();
     // Here and not in a skin: App Settings must never save over settings that haven't been read.
-    void loadSettings().then(keepIconChoice);
+    loadSettings()
+      .then(() => {
+        playerStore.set({ repeat: settingsStore.get().repeat });
+        keepIconChoice();
+      })
+      .catch((e) => console.warn('[settings]', e instanceof Error ? e.message : e))
+      .finally(() => setReady(true));
     return startNetworkWatcher();
   }, []);
 
@@ -33,7 +42,7 @@ function RootStack() {
     }
   }, [session]);
 
-  if (loading) {
+  if (loading || !ready) {
     return (
       <View style={{ flex: 1, backgroundColor: '#000', justifyContent: 'center' }}>
         <ActivityIndicator color="#fff" />
@@ -48,6 +57,8 @@ function RootStack() {
       </Stack.Protected>
       <Stack.Protected guard={!!session}>
         <Stack.Screen name="index" />
+        <Stack.Screen name="(music)" />
+        <Stack.Screen name="now-playing" options={{ presentation: 'modal', animation: 'default' }} />
         <Stack.Screen name="play" />
         <Stack.Screen name="settings" options={{ presentation: 'modal', animation: 'default' }} />
       </Stack.Protected>

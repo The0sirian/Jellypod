@@ -1,7 +1,7 @@
-import { activeSkin } from '../src/skins';
+import { useActiveSkin } from '../src/skins';
 
-/** The whole signed-in app is drawn by the skin in use. */
+/** The chosen skin. */
 export default function Home() {
-  const { Root } = activeSkin();
+  const { Root } = useActiveSkin();
   return <Root />;
 }

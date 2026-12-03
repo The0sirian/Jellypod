@@ -47,7 +47,7 @@ export const nowPlayingPage: Page = { kind: 'nowPlaying', id: 'now-playing', tit
 /** Plays from index and opens Now Playing. shuffled: started shuffled (Play Shuffled, Random Shuffled), so shuffle turns on. */
 export async function playAndShow(tracks: Track[], index: number, shuffled = false) {
   await playQueue(tracks, index, shuffled);
-  push(nowPlayingPage);
+  skinHooks().showNowPlaying();
 }
 
 function confirmPage(id: string, title: string, confirmLabel: string, onConfirm: () => Promise<void> | void, popCount = 1): Page {

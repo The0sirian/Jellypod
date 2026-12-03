@@ -11,9 +11,7 @@ import { counterStore, input, navStore, openQuickMenu, pop, push, resetNav } fro
 import { QuickMenu, canOpenQuickMenu } from './QuickMenu';
 import { ScreenStack } from './ScreenStack';
 import { mainMenu, nowPlayingPage } from '../../core/pages';
-import { loadSettings, settingsStore } from '../../core/settings';
-import { paramsOfLink, runShortcut, shortcutStore } from '../../shortcuts/shortcuts';
-import { onSiriLink } from '../../player/nativeGapless';
+import { useShortcuts } from '../../shortcuts/useShortcuts';
 import { makeBodyTheme } from './colors';
 import { ipodSettingsStore, loadIpodSettings } from './settings';
 import { usePalette } from './theme';
@@ -82,22 +80,12 @@ export function IPod() {
   const [size, setSize] = useState({ w: 0, h: 0 });
 
   useEffect(() => {
-    // Saved settings first; the player then starts with the saved repeat mode.
     void loadIpodSettings();
-    void loadSettings().then(() => playerStore.set({ repeat: settingsStore.get().repeat }));
     resetNav(mainMenu);
   }, []);
 
-  // Siri actions of the standalone build arrive through the native module.
-  useEffect(() => onSiriLink((url) => shortcutStore.set({ request: paramsOfLink(url) })), []);
-
-  // A Siri Shortcut link (jellypod://play?...) is played once this screen is up (after the reset above).
-  const shortcut = shortcutStore.use((s) => s.request);
-  useEffect(() => {
-    if (!shortcut) return;
-    shortcutStore.set({ request: null });
-    runShortcut(shortcut).catch((e) => console.warn('[shortcut] failed:', e instanceof Error ? e.message : e));
-  }, [shortcut]);
+  // After the reset above, so what Siri starts stays on screen.
+  useShortcuts();
 
   const page = stack[stack.length - 1];
   // The display is 4:3 landscape (like a 320×240 screen) inside a thin bezel.

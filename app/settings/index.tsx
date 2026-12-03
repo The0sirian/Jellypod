@@ -10,6 +10,7 @@ import { downloadBlock, downloadStore, removeAllDownloads } from '../../src/down
 import { formatBytes } from '../../src/lib/store';
 import { appIconNames, nativeGaplessAvailable } from '../../src/player/nativeGapless';
 import { playerStore, setRepeat, setShuffle, type RepeatMode } from '../../src/player/player';
+import { useActiveSkin } from '../../src/skins';
 import { lastSyncStore, syncOfflineData } from '../../src/sync/offlineData';
 import { networkStore } from '../../src/sync/sync';
 
@@ -29,6 +30,7 @@ function ago(at: number): string {
 
 export default function AppSettings() {
   const s = settingsStore.use((x) => x);
+  const skin = useActiveSkin();
   const shuffle = playerStore.use((x) => x.shuffle);
   const repeat = playerStore.use((x) => x.repeat);
   const rows = Object.values(downloadStore.use((x) => x.rows));
@@ -82,11 +84,10 @@ export default function AppSettings() {
         <SwitchRow label="Wi-Fi Only" on={s.wifiOnlyDownloads} onChange={(wifiOnlyDownloads) => updateSettings({ wifiOnlyDownloads })} />
         <Row label="Delete All" tone="destructive" value={formatBytes(bytes)} disabled={!rows.length} onPress={confirmDeleteAll} />
       </Section>
-      {appIconNames().length ? (
-        <Section title="APPEARANCE">
-          <Row label="App Icon" link value={iconLabel(s.appIcon)} onPress={() => router.push('/settings/app-icon')} />
-        </Section>
-      ) : null}
+      <Section title="APPEARANCE">
+        <Row label="Skin" link value={skin.name} onPress={() => router.push('/settings/skin')} />
+        {appIconNames().length ? <Row label="App Icon" link value={iconLabel(s.appIcon)} onPress={() => router.push('/settings/app-icon')} /> : null}
+      </Section>
       <Section title="ACCOUNT">
         <Row label="About" link onPress={() => router.push('/settings/about')} />
         <Row label="Sign Out" tone="destructive" value={getCurrent().session?.userName} onPress={confirmSignOut} />

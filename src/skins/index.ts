@@ -1,6 +1,15 @@
+import { settingsStore } from '../core/settings';
+import { setSkinHooks } from '../core/skinHooks';
 import { ipodSkin } from './ipod';
+import { musicSkin } from './music';
 import type { Skin } from './types';
 
-/** Every skin the app has. With a second one, App Settings gets a chooser and activeSkin() reads the choice. */
-export const skins: Skin[] = [ipodSkin];
-export const activeSkin = (): Skin => skins[0];
+/** Every skin the app has; the first is the default. */
+export const skins: Skin[] = [ipodSkin, musicSkin];
+const byId = (id: string) => skins.find((s) => s.id === id) ?? skins[0];
+export const activeSkin = (): Skin => byId(settingsStore.get().skin);
+export const useActiveSkin = (): Skin => byId(settingsStore.use((s) => s.skin));
+
+// Core is given the hooks of whichever skin is chosen.
+setSkinHooks(activeSkin().hooks);
+settingsStore.subscribe(() => setSkinHooks(activeSkin().hooks));

@@ -4,6 +4,8 @@ import type { RepeatMode } from '../player/player';
 import type { SortChoice } from './sorting';
 
 export interface Settings {
+  /** The chosen skin (see src/skins). */
+  skin: string;
   /** Saved sort choice per kind of list (see sorting.ts), e.g. sorts.albums = { key: 'artist', desc: false }. */
   sorts: Record<string, SortChoice>;
   /** Offline Mode: the app uses no data at all and only plays and shows downloaded music. */
@@ -29,7 +31,7 @@ export interface Settings {
 const KEY = 'jellypod.settings';
 
 export const settingsStore = createStore<Settings>({
-  sorts: {}, repeat: 'all',
+  skin: 'ipod', sorts: {}, repeat: 'all',
   offlineMode: false, wifiOnlyDownloads: true, gaplessEngine: true, appIcon: null, showLyrics: false, lyricsOffset: 0.3, quizBests: {},
 });
 

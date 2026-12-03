@@ -155,11 +155,11 @@ final class GaplessEngine: NSObject {
   private func startPlayback() {
     wantsPlaying = true
     activateSession()
-    startEngineIfNeeded()
     if scheduled.isEmpty {
       // Nothing is queued on the node (the queue ended, or the engine was reset): start the current song again.
       startItem(current, frame: 0, play: false)
     }
+    startEngineIfNeeded()
     // (Playing a node whose engine isn't running raises an exception, which would end the app.)
     if engine.isRunning && !node.isPlaying { node.play() }
     startTimer()
@@ -172,6 +172,8 @@ final class GaplessEngine: NSObject {
     lastTime = heldTime
     wantsPlaying = false
     if attached { node.pause() }
+    // The engine too: while it runs (even silently) Control Centre believes music is playing and flips back to "pause".
+    engine.pause()
     stopTimer()
     emitStatus()
     refreshNowPlaying()
@@ -303,6 +305,8 @@ final class GaplessEngine: NSObject {
       wantsPlaying = true
       if engine.isRunning && !node.isPlaying { node.play() }
       startTimer()
+    } else if !wantsPlaying {
+      engine.pause()
     }
   }
 

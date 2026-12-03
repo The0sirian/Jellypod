@@ -26,6 +26,8 @@ export interface Settings {
   wifiOnlyDownloads: boolean;
   /** Play downloaded music with the native gapless engine (standalone build only). */
   gaplessEngine: boolean;
+  /** The chosen alternate app icon; not set means the default one. (iOS itself remembers the icon.) */
+  appIcon?: string | null;
   /** Lyrics timing in seconds: positive lights each line up earlier (the default makes up for the delay in the player). */
   lyricsOffset: number;
   /** Now Playing shows the synced lyrics instead of the cover, for songs that have them. */
@@ -42,7 +44,7 @@ const KEY = 'jellypod.settings';
 
 export const settingsStore = createStore<Settings>({
   bodyColor: DEFAULT_BODY, clicker: 'vibration', sorts: {}, repeat: 'all', uiTheme: 'light', coverFlowTheme: 'dark',
-  offlineMode: false, wifiOnlyDownloads: true, gaplessEngine: true, showLyrics: false, lyricsOffset: 0.3, quizBests: {},
+  offlineMode: false, wifiOnlyDownloads: true, gaplessEngine: true, appIcon: null, showLyrics: false, lyricsOffset: 0.3, quizBests: {},
 });
 
 export async function loadSettings() {

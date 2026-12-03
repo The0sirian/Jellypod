@@ -1,15 +1,23 @@
 import ExpoModulesCore
+import UIKit
 
 /// JavaScript side of the gapless engine (see GaplessEngine.swift and src/player/nativeGapless.ts).
 public class JellypodAudioModule: Module {
   private let engine = GaplessEngine()
+  private var linkObserver: NSObjectProtocol?
 
   public func definition() -> ModuleDefinition {
     Name("JellypodAudio")
 
-    Events("status", "trackChanged", "remote")
+    Events("status", "trackChanged", "remote", "link")
 
     OnCreate {
+      // A Siri action ran (plugins/JellypodIntents.swift): the link waits in UserDefaults until JavaScript takes it.
+      self.linkObserver = NotificationCenter.default.addObserver(
+        forName: Notification.Name("JellypodPendingLink"), object: nil, queue: .main
+      ) { [weak self] _ in
+        self?.sendEvent("link", [:])
+      }
       self.engine.onStatus = { [weak self] body in
         self?.sendEvent("status", body)
       }
@@ -20,6 +28,31 @@ public class JellypodAudioModule: Module {
         self?.sendEvent("remote", ["command": command, "position": position])
       }
     }
+
+    Function("takePendingLink") { () -> String? in
+      let link = UserDefaults.standard.string(forKey: "jellypodPendingLink")
+      UserDefaults.standard.removeObject(forKey: "jellypodPendingLink")
+      return link
+    }
+
+    // Alternate app icons (added by plugins/withAlternateIcons.js).
+    Function("iconNames") { () -> [String] in
+      return Bundle.main.object(forInfoDictionaryKey: "JellypodAlternateIcons") as? [String] ?? []
+    }
+
+    AsyncFunction("getIcon") { () -> String? in
+      return UIApplication.shared.alternateIconName
+    }.runOnQueue(.main)
+
+    AsyncFunction("setIcon") { (name: String?, promise: Promise) in
+      UIApplication.shared.setAlternateIconName(name) { error in
+        if let error = error {
+          promise.reject("ERR_APP_ICON", error.localizedDescription)
+        } else {
+          promise.resolve(nil)
+        }
+      }
+    }.runOnQueue(.main)
 
     Function("add") { (path: String) in
       self.engine.add(path)

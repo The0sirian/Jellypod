@@ -12,7 +12,8 @@ import { QuickMenu, canOpenQuickMenu } from './QuickMenu';
 import { ScreenStack } from './ScreenStack';
 import { mainMenu, nowPlayingPage } from './pages';
 import { loadSettings, settingsStore } from './settings';
-import { runShortcut, shortcutStore } from '../shortcuts/shortcuts';
+import { paramsOfLink, runShortcut, shortcutStore } from '../shortcuts/shortcuts';
+import { onSiriLink } from '../player/nativeGapless';
 import { makeBodyTheme } from './colors';
 import { usePalette } from './theme';
 
@@ -76,6 +77,9 @@ export function IPod() {
     void loadSettings().then(() => playerStore.set({ repeat: settingsStore.get().repeat }));
     resetNav(mainMenu);
   }, []);
+
+  // Siri actions of the standalone build arrive through the native module.
+  useEffect(() => onSiriLink((url) => shortcutStore.set({ request: paramsOfLink(url) })), []);
 
   // A Siri Shortcut link (jellypod://play?...) is played once this screen is up (after the reset above).
   const shortcut = shortcutStore.use((s) => s.request);

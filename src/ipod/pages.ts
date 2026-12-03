@@ -16,7 +16,7 @@ import { downloadAllStore, loadAlbumGroups, startDownloadAll, stopDownloadAll, t
 import { lastSyncStore, syncOfflineData } from '../sync/offlineData';
 import { networkStore } from '../sync/sync';
 import { formatBytes, formatTime } from '../lib/store';
-import { nativeGaplessAvailable } from '../player/nativeGapless';
+import { appIconNames, nativeGaplessAvailable, setAppIcon } from '../player/nativeGapless';
 import { playerStore, playQueue, playQueueIndex, setRepeat, setShuffle } from '../player/player';
 import { busyStore, clearPageData, click, closeQuickMenu, pop, push, withBusy, type MenuContext, type MenuItem, type Page } from './nav';
 import { settingsStore, updateSettings } from './settings';
@@ -920,6 +920,21 @@ const queuePage: Page = {
 
 // ---------- settings ----------
 
+const appIconMenu: Page = {
+  kind: 'menu', id: 'app-icon', title: 'App Icon',
+  items: () => {
+    const chosen = settingsStore.get().appIcon ?? null;
+    return [null, ...appIconNames()].map((name) => ({
+      key: name ?? 'default', label: name ?? 'Default', detail: chosen === name ? '\u2713' : undefined, chevron: false,
+      // iOS shows its own short message when the icon changes.
+      action: () => {
+        setAppIcon(name).then(() => updateSettings({ appIcon: name }))
+          .catch((e) => console.warn('[icon]', e instanceof Error ? e.message : e));
+      },
+    }));
+  },
+};
+
 const settingsMenu: Page = {
   kind: 'menu', id: 'settings', title: 'Settings',
   items: () => {
@@ -935,6 +950,8 @@ const settingsMenu: Page = {
         action: () => updateSettings({ offlineMode: !s.offlineMode }), adjust: () => updateSettings({ offlineMode: !s.offlineMode }) },
       { key: 'shuffle', label: 'Shuffle', detail: shuffle ? 'Songs' : 'Off', chevron: false,
         action: () => setShuffle(!shuffle), adjust: () => setShuffle(!shuffle) },
+      // Only shown when the build has alternate icons (assets/icons/).
+      ...(appIconNames().length ? [{ key: 'app-icon', label: 'App Icon', detail: s.appIcon ?? 'Default', open: () => appIconMenu }] : []),
       // Downloaded music plays with the native engine when this is on (applies from the next song you start).
       { key: 'gapless', label: 'Gapless Engine', detail: !nativeGaplessAvailable ? 'Unavailable' : s.gaplessEngine ? 'On' : 'Off',
         chevron: false, dim: !nativeGaplessAvailable,

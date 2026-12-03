@@ -26,7 +26,11 @@ interface NativeModule {
   isPlaying(): boolean;
   setActive(active: boolean): void;
   setNowPlaying(title: string, artist: string, album: string, artworkUrl: string | null): void;
-  addListener(event: 'status' | 'trackChanged' | 'remote', listener: (payload: any) => void): Subscription;
+  addListener(event: 'status' | 'trackChanged' | 'remote' | 'link', listener: (payload: any) => void): Subscription;
+  takePendingLink(): string | null;
+  iconNames(): string[];
+  getIcon(): Promise<string | null>;
+  setIcon(name: string | null): Promise<void>;
 }
 
 const native = requireOptionalNativeModule<NativeModule>('JellypodAudio');
@@ -88,6 +92,23 @@ export class NativePlaylist {
     return this.module.addListener(event === 'playlistStatusUpdate' ? 'status' : 'trackChanged', listener);
   }
 }
+
+/** Calls the handler with each link a Siri action left behind: one from before the app was up, and later ones. */
+export function onSiriLink(handler: (url: string) => void): () => void {
+  if (!native?.takePendingLink) return () => {};
+  const take = () => {
+    const url = native.takePendingLink();
+    if (url) handler(url);
+  };
+  const subscription = native.addListener('link', take);
+  take();
+  return () => subscription.remove();
+}
+
+/** Alternate app icons (standalone build only). null is the default icon. */
+export const appIconNames = (): string[] => native?.iconNames?.() ?? [];
+export const getAppIcon = async (): Promise<string | null> => (await native?.getIcon?.()) ?? null;
+export const setAppIcon = async (name: string | null): Promise<void> => { await native?.setIcon(name); };
 
 /** Next, previous and scrubbing from the lock screen / Control Centre (play and pause are handled natively). */
 export function onNativeRemote(handler: (command: 'next' | 'previous' | 'seek', position: number) => void): Subscription | null {

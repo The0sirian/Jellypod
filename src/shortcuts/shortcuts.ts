@@ -23,6 +23,16 @@ export type ShortcutParams = Record<string, string | undefined>;
 /** A shortcut waiting for the iPod screen to be ready (the link may open the app from scratch). */
 export const shortcutStore = createStore<{ request: ShortcutParams | null }>({ request: null });
 
+/** The parameters of a jellypod://play?... link. */
+export function paramsOfLink(url: string): ShortcutParams {
+  const params: ShortcutParams = {};
+  for (const part of (url.split('?')[1] ?? '').split('&')) {
+    const [key, value = ''] = part.split('=');
+    if (key) params[decodeURIComponent(key)] = decodeURIComponent(value);
+  }
+  return params;
+}
+
 const isOn = (v: string | undefined) => v === '1' || v?.toLowerCase() === 'true' || v?.toLowerCase() === 'yes';
 
 /** Ignores accents and capitals, so "beyonce" finds "Beyoncé". */

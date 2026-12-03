@@ -1,4 +1,4 @@
-﻿{
+{
   "expo": {
     "name": "Jellypod",
     "slug": "jellypod",
@@ -36,7 +36,8 @@
         }
       ],
       "expo-image",
-      "./plugins/withSiriIntents"
+      "./plugins/withSiriIntents",
+      "./plugins/withAlternateIcons"
     ],
     "experiments": {
       "typedRoutes": true

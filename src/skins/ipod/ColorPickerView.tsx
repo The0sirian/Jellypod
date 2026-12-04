@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { autoColor, hexToHsl, hslToHex, type ColorKey, type Hsl } from './colors';
 import { registerInput } from '../../core/nav';
 import { ipodSettingsStore, updateIpodSettings } from './settings';
@@ -35,6 +35,13 @@ export function ColorPickerView({ active, colorKey: key = 'bodyColor' }: { activ
   const [selected, setSelected] = useState(0);
   const [editing, setEditing] = useState(false);
   const color = hslToHex(hsl);
+  const [typing, setTyping] = useState(false);
+  /** A typed code takes over when it is a whole one (# optional); anything else leaves the colour alone. */
+  const applyHex = (text: string) => {
+    const hex = /^#?([0-9a-f]{6})$/i.exec(text.trim())?.[1];
+    if (hex) setHsl(hexToHsl(`#${hex}`));
+    setTyping(false);
+  };
 
   // Live preview without writing to storage on every wheel notch.
   useEffect(() => { ipodSettingsStore.set({ [key]: color }); }, [key, color]);
@@ -77,13 +84,31 @@ export function ColorPickerView({ active, colorKey: key = 'bodyColor' }: { activ
     <View style={styles.container}>
       <View style={styles.previewRow}>
         <View style={[styles.swatch, { backgroundColor: color }]} />
-        <Text style={styles.hex}>{color.toUpperCase()}</Text>
+        {typing ? (
+          <TextInput
+            style={[styles.hex, styles.hexInput]}
+            defaultValue={color.toUpperCase()}
+            autoFocus
+            selectTextOnFocus
+            autoCapitalize="characters"
+            autoCorrect={false}
+            maxLength={7}
+            returnKeyType="done"
+            onEndEditing={(e) => applyHex(e.nativeEvent.text)}
+            accessibilityLabel="Hex colour code"
+          />
+        ) : (
+          <Pressable onPress={() => setTyping(true)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Type a hex colour code">
+            <Text style={styles.hex}>{color.toUpperCase()}</Text>
+          </Pressable>
+        )}
         <Text style={styles.hint}>{editing ? 'Turn to adjust' : 'Press to adjust'}</Text>
       </View>
       {CHANNELS.map((ch, i) => {
         const hi = i === selected;
         const value = hsl[ch.key];
-        const pos = (value - ch.min) / (ch.max - ch.min);
+        // A typed colour can be darker or lighter than the slider reaches.
+        const pos = Math.max(0, Math.min(1, (value - ch.min) / (ch.max - ch.min)));
         return (
           <Pressable
             key={ch.key}
@@ -111,6 +136,7 @@ const makeStyles = (p: Palette) => StyleSheet.create({
   previewRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, paddingVertical: 6 },
   swatch: { width: 26, height: 26, borderWidth: 1, borderColor: p.dim },
   hex: { fontSize: 14, fontWeight: '700', color: p.strong },
+  hexInput: { minWidth: 80, padding: 0, borderBottomWidth: 1, borderBottomColor: p.dim },
   hint: { flex: 1, textAlign: 'right', fontSize: 12, fontWeight: '600', color: p.muted },
   channel: { flex: 1, justifyContent: 'center' },
   labelRow: { height: 24, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 },

@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useBatteryLevel } from 'expo-battery';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
-import { Image, PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Image, Keyboard, PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Battery, PauseIcon, PlayIcon, TitleBarBackground } from './drawn';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -146,6 +146,12 @@ export function IPod() {
 
   useTiltSensor();
 
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    const subs = [Keyboard.addListener('keyboardDidShow', () => setTyping(true)), Keyboard.addListener('keyboardDidHide', () => setTyping(false))];
+    return () => subs.forEach((s) => s.remove());
+  }, []);
+
   useEffect(() => {
     void loadIpodSettings();
     resetNav(mainMenu);
@@ -189,6 +195,11 @@ export function IPod() {
               <ClickWheel size={wheelSize} actions={wheelActions} />
               {blocker}
               <HoldSwitch on={held} onChange={setHeld} color={theme.label} />
+              {/* Typing in Search: a tap anywhere below the screen puts the keyboard away and leaves Search. */}
+              {typing && page.kind === 'search' ? (
+                <Pressable style={{ position: 'absolute', top: 0, left: -18, right: -18, bottom: -(insets.bottom + 8) }}
+                  onPress={() => { Keyboard.dismiss(); pop(); }} accessibilityRole="button" accessibilityLabel="Close search" />
+              ) : null}
             </View>
           </>
         ) : null}

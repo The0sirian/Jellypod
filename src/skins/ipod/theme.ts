@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo } from 'react';
 import { useColorScheme } from 'react-native';
+import { luminance, mix } from './colors';
 import { ipodSettingsStore, type ThemeChoice } from './settings';
 
 /** Height of one plain menu row. */
@@ -61,7 +62,11 @@ export interface Palette {
   bad: string;
   error: string;
   spinner: string;
+  /** Progress bar fill, from top to bottom. */
+  fill: [string, string, string];
 }
+
+const CLASSIC_FILL: [string, string, string] = ['#2784e6', '#2786e6', '#3dcffc'];
 
 export const lightPalette: Palette = {
   dark: false,
@@ -101,6 +106,7 @@ export const lightPalette: Palette = {
   bad: '#d9534f',
   error: '#cc0000',
   spinner: '#333333',
+  fill: CLASSIC_FILL,
 };
 
 export const darkPalette: Palette = {
@@ -141,6 +147,7 @@ export const darkPalette: Palette = {
   bad: '#d9534f',
   error: '#ff6b6b',
   spinner: '#ffffff',
+  fill: CLASSIC_FILL,
 };
 
 /** Cover Flow has its own colours and its own light/dark setting, independent of the rest of the screen. */
@@ -189,7 +196,24 @@ export function usePalette(): Palette {
   const key = useContext(ThemeKey);
   const choice = ipodSettingsStore.use((s) => s[key]);
   const system = useColorScheme();
-  return resolve(choice, system) === 'dark' ? darkPalette : lightPalette;
+  const accent = ipodSettingsStore.use((s) => s.accentColor);
+  const base = resolve(choice, system) === 'dark' ? darkPalette : lightPalette;
+  // Memoised: styles are rebuilt only when the palette is a new object.
+  return useMemo(() => (accent ? withAccent(base, accent) : base), [base, accent]);
+}
+
+/** The palette with the chosen colour wherever the original is blue. */
+function withAccent(p: Palette, color: string): Palette {
+  const text = p.dark ? mix(color, '#ffffff', 0.3) : mix(color, '#000000', 0.12);
+  return {
+    ...p,
+    highlight: [mix(color, '#ffffff', 0.25), mix(color, '#000000', 0.12)],
+    highlightText: luminance(color) > 0.65 ? '#000000' : '#ffffff',
+    accent: text,
+    iconOn: text,
+    scrollThumb: color,
+    fill: [color, color, mix(color, '#ffffff', 0.4)],
+  };
 }
 
 export function useCoverPalette(): CoverPalette {

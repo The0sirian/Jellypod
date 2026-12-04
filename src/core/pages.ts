@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { getAlbum, getAlbums, getAlbumTracks, getArtists, getGenres, getLibraries, getPlaylists, getPlaylistTracks, getRandomAlbum, getSongs, searchLibrary, type SearchResults } from '../api/library';
+import { getAlbum, getAlbums, getAlbumTracks, getArtists, getGenres, getLibraries, getPlaylists, getPlaylistTracks, getRandomAlbum, getSongs, searchLibrary, getTrackArtist, addToPlaylist, type SearchResults } from '../api/library';
 import type { Album, Artist, Genre, Library, Playlist, Track } from '../api/types';
 import { getCurrent } from '../auth/SessionContext';
 import { getCachedAlbums, getCachedPlaylists, getCachedTracks, getHistory, getKv, type CachedPlaylist, type DownloadRow } from '../db/database';
@@ -7,7 +7,7 @@ import { downloadBlock, downloadStore, downloadTracks, imageFileUri, localTrackU
 import { imageUrl } from '../api/urls';
 import { networkStore } from '../sync/sync';
 import { formatTime } from '../lib/store';
-import { playerStore, playQueue, playQueueIndex } from '../player/player';
+import { playerStore, playQueue, playQueueIndex, queueGeneration, extendQueue } from '../player/player';
 import { busyStore, closeQuickMenu, navStore, pop, push, withBusy, type MenuContext, type MenuItem, type Page } from './nav';
 import { selectDevice } from './devices';
 import { listSpeakers, playOnSpeaker, type Speaker } from './musicAssistant';
@@ -129,6 +129,42 @@ export function albumOnSpeakerPage(albumId: string): Page {
   };
 }
 
+// ---------- from Now Playing ----------
+
+export function goToAlbum(track: Track) {
+  if (!track.albumId) return;
+  const title = track.albumName ?? 'Album';
+  push(networkStore.get().online ? albumPage(track.albumId, title) : offlineAlbumPage(track.albumId, title));
+}
+
+export async function goToArtist(track: Track) {
+  if (!networkStore.get().online) return push(offlineAlbumsPage({ artist: track.artist }, track.artist));
+  try {
+    const { api, session } = authed();
+    const artist = await getTrackArtist(api, session.userId, track.id);
+    if (artist) push(albumsPage({ artistId: artist.id }, artist.name));
+  } catch (e) {
+    console.warn('[go to artist]', e instanceof Error ? e.message : e);
+  }
+}
+
+export function addToPlaylistPage(track: Track): Page {
+  const id = 'add-to-playlist';
+  return {
+    kind: 'menu', id, title: 'Add to Playlist', empty: 'No playlists',
+    load: async () => { const { api, session } = authed(); return getPlaylists(api, session.userId); },
+    items: (playlists: Playlist[]) => playlists.map((p) => ({
+      key: p.id, label: busyLabel(`add:${p.id}`) ?? p.name, chevron: false,
+      action: () => withBusy(`add:${p.id}`, async () => {
+        const { api, session } = authed();
+        await addToPlaylist(api, session.userId, p.id, track.id);
+        const { stack } = navStore.get();
+        if (stack[stack.length - 1]?.id === id) pop();
+      }),
+    })),
+  };
+}
+
 // ---------- main menu ----------
 
 // ---------- random ----------
@@ -145,15 +181,30 @@ async function downloadedTracks(): Promise<Track[]> {
   return (await getCachedTracks()).filter((t) => rows[t.id]?.status === 'done');
 }
 
+async function randomAlbumTracks(): Promise<Track[]> {
+  const { api, session } = authed();
+  const album = await getRandomAlbum(api, session.userId);
+  if (!album) throw new Error('No albums');
+  const tracks = await getAlbumTracks(api, session.userId, album.id);
+  if (!tracks.length) throw new Error('Empty album');
+  return tracks;
+}
+
+/** The next random album, fetched ahead so a click on Random Album starts at once. */
+let readyAlbum: { token: string; tracks: Promise<Track[] | null> } | null = null;
+function prepareRandomAlbum() {
+  const token = getCurrent().session?.token;
+  if (!token || readyAlbum?.token === token) return;
+  readyAlbum = { token, tracks: randomAlbumTracks().catch(() => null) };
+}
+
 /** Starts a random album from the first track. Offline it picks from the downloaded albums. */
 async function playRandomAlbum() {
   if (networkStore.get().online) {
-    const { api, session } = authed();
-    const album = await getRandomAlbum(api, session.userId);
-    if (!album) throw new Error('No albums');
-    const tracks = await getAlbumTracks(api, session.userId, album.id);
-    if (!tracks.length) throw new Error('Empty album');
-    await playAndShow(tracks, 0);
+    const ready = readyAlbum?.token === getCurrent().session?.token ? await readyAlbum?.tracks : null;
+    readyAlbum = null;
+    await playAndShow(ready ?? (await randomAlbumTracks()), 0);
+    prepareRandomAlbum();
     return;
   }
   const tracks = await downloadedTracks();
@@ -167,10 +218,14 @@ async function playRandomAlbum() {
 async function playRandomShuffled() {
   if (networkStore.get().online) {
     const { api, session } = authed();
-    // The server picks a random selection in random order, so the first song is random and the rest follow.
-    const songs = await getSongs(api, session.userId, { random: true });
-    if (!songs.length) throw new Error('No songs');
-    await playAndShow(songs, 0, true);
+    // The server picks in random order. A few songs start at once; the rest join the queue while they play.
+    const first = await getSongs(api, session.userId, { random: true, limit: 20 });
+    if (!first.length) throw new Error('No songs');
+    await playAndShow(first, 0, true);
+    const started = queueGeneration();
+    void getSongs(api, session.userId, { random: true })
+      .then((all) => extendQueue(started, all))
+      .catch((e) => console.warn('[shuffle all]', e instanceof Error ? e.message : e));
     return;
   }
   const tracks = await downloadedTracks();
@@ -183,6 +238,7 @@ export const mainMenu: Page = {
   // The last played album's cover floats across the right half of the screen.
   art: true,
   items: (_d, ctx) => {
+    if (ctx.online) prepareRandomAlbum();
     // Offline there is only something to play when songs are downloaded.
     const nothingToPlay = !ctx.online && !Object.values(rowsOf(ctx.rows)).some((r) => r.status === 'done');
     return [
@@ -195,7 +251,7 @@ export const mainMenu: Page = {
         action: () => withBusy('random-album', playRandomAlbum),
       },
       {
-        key: 'random-shuffled', label: busyLabel('random-shuffled') ?? 'Random Shuffled', chevron: false, dim: nothingToPlay,
+        key: 'random-shuffled', label: busyLabel('random-shuffled') ?? 'Shuffle All Songs', chevron: false, dim: nothingToPlay,
         action: () => withBusy('random-shuffled', playRandomShuffled),
       },
       // Works offline too, with downloaded songs.
@@ -320,12 +376,13 @@ const recentlyPlayedPage: Page = {
 const quizPage = (filter: QuizFilter): Page => ({ kind: 'quiz', id: `quiz-${filterKey(filter)}`, title: filterTitle(filter), filter });
 
 /** Offline, the quiz themes are picked from what is downloaded. */
-const offlineQuizPage = (kind: 'artist' | 'genre' | 'playlist', title: string): Page => ({
+const offlineQuizPage = (kind: 'artist' | 'album' | 'genre' | 'playlist', title: string): Page => ({
   kind: 'menu', id: `quiz-offline-${kind}`, title, empty: 'Nothing downloaded', letters: true,
   load: loadOffline,
   items: (o: Offline) => {
     const choices: { id: string; name: string }[] = kind === 'playlist'
       ? o.playlists.filter((p) => playlistTracks(o, p).length)
+      : kind === 'album' ? albumsWithSongs(o)
       : [...new Set(kind === 'artist'
         ? albumsWithSongs(o).map((a) => a.artist).filter(Boolean)
         : albumsWithSongs(o).flatMap((a) => genresOfAlbum(o, a)))].map((name) => ({ id: name, name }));
@@ -347,6 +404,7 @@ const quizMenu: Page = {
       all,
       { key: 'favorites', label: 'Favorites', open: () => quizPage({ kind: 'favorites' }) },
       { key: 'artist', label: 'By Artist', open: () => (ctx.online ? quizArtistsPage : offlineQuizPage('artist', 'Artist')) },
+      { key: 'album', label: 'By Album', open: () => (ctx.online ? quizAlbumsPage : offlineQuizPage('album', 'Album')) },
       { key: 'genre', label: 'By Genre', open: () => (ctx.online ? quizGenresPage : offlineQuizPage('genre', 'Genre')) },
       { key: 'playlist', label: 'By Playlist', open: () => (ctx.online ? quizPlaylistsPage : offlineQuizPage('playlist', 'Playlist')) },
       { key: 'decade', label: 'By Decade', open: () => quizDecadesPage },
@@ -360,6 +418,15 @@ const quizArtistsPage: Page = {
   items: (artists: Artist[]) =>
     sortBy(artists, { key: 'name', desc: false }, ARTIST_KEYS, (a) => a.name).map((a) => ({
       key: a.id, label: a.name, open: () => quizPage({ kind: 'artist', id: a.id, name: a.name }),
+    })),
+};
+
+const quizAlbumsPage: Page = {
+  kind: 'menu', id: 'quiz-albums', title: 'Album', empty: 'No albums', letters: true, counter: true,
+  load: async () => { const { api, session } = authed(); return getAlbums(api, session.userId, {}); },
+  items: (albums: Album[]) =>
+    sortBy(albums, { key: 'name', desc: false }, ALBUM_KEYS, (a) => a.name).map((a) => ({
+      key: a.id, label: a.name, detail: undefined, open: () => quizPage({ kind: 'album', id: a.id, name: a.name }),
     })),
 };
 
@@ -394,7 +461,9 @@ const ARTIST_KIND = { icon: 'person', label: 'Artist' } as const;
 const ALBUM_KIND = { icon: 'disc', label: 'Album' } as const;
 const SONG_KIND = { icon: 'musical-note', label: 'Song' } as const;
 
-const searchPage: Page = {
+const PLAYLIST_KIND = { icon: 'list', label: 'Playlist' } as const;
+
+export const searchPage: Page = {
   kind: 'search', id: 'search', title: 'Search',
   results: (term) => !networkStore.get().online ? offlineSearchResults(term) : ({
     kind: 'menu', id: `search-${term}`, title: 'Search', empty: 'No results', rich: true,
@@ -415,8 +484,12 @@ const searchPage: Page = {
         key: `song-${t.id}`, label: t.name, subtitle: t.artist || 'Song', kind: SONG_KIND, thumb: art(t.imageItemId), favId: t.id, favorite: t.favorite, track: t,
         action: () => playAndShow(r.tracks, i),
       }));
-      // Albums, then songs, then artists; unless an artist's name is what was typed.
-      return artistTyped(term, r.artists) ? [...artists, ...albums, ...songs] : [...albums, ...songs, ...artists];
+      const playlists: MenuItem[] = r.playlists.map((p) => ({
+        key: `playlist-${p.id}`, label: p.name, subtitle: 'Playlist', kind: PLAYLIST_KIND, thumb: art(p.imageItemId),
+        favId: p.id, open: () => playlistPage(p),
+      }));
+      // Albums, playlists, songs, then artists; unless an artist's name is what was typed.
+      return artistTyped(term, r.artists) ? [...artists, ...albums, ...playlists, ...songs] : [...albums, ...playlists, ...songs, ...artists];
     },
   }),
 };
@@ -858,7 +931,14 @@ const offlineSearchResults = (term: string): Extract<Page, { kind: 'menu' }> => 
     const songRows: MenuItem[] = tracks.map((t, i) => ({
       key: `song-${t.id}`, label: t.name, subtitle: t.artist || 'Song', kind: SONG_KIND, thumb: art(t.albumId ? covers.get(t.albumId) : null), track: t, action: () => playAndShow(tracks, i),
     }));
-    return artistTyped(term, artists) ? [...artistRows, ...albumRows, ...songRows] : [...albumRows, ...songRows, ...artistRows];
+    const playlistRows: MenuItem[] = o.playlists.filter((p) => matches(p.name) && playlistTracks(o, p).length).map((p) => ({
+      key: `playlist-${p.id}`, label: p.name, subtitle: 'Playlist', kind: PLAYLIST_KIND,
+      thumb: art(playlistTracks(o, p).map((t) => (t.albumId ? covers.get(t.albumId) : null)).find((f) => !!f)),
+      open: () => offlinePlaylistPage(p.id, p.name),
+    }));
+    return artistTyped(term, artists)
+      ? [...artistRows, ...albumRows, ...playlistRows, ...songRows]
+      : [...albumRows, ...playlistRows, ...songRows, ...artistRows];
   },
 });
 

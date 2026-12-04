@@ -15,6 +15,8 @@ export type TextScroll = 'loop' | 'bounce';
 export interface IpodSettings {
   /** Body colour as #rrggbb: a preset or a custom colour. */
   bodyColor: string;
+  /** Colour of the highlight, progress bar and play symbols as #rrggbb; empty is the original blue. */
+  accentColor: string;
   clicker: ClickerMode;
   /** Colours of the menus. */
   uiTheme: ThemeChoice;
@@ -31,7 +33,7 @@ const APP_KEY = 'jellypod.settings';
 
 export const ipodSettingsStore = createStore<IpodSettings>({
   bodyColor: DEFAULT_BODY, clicker: 'vibration', uiTheme: 'light', nowPlayingTheme: 'light', coverFlowTheme: 'dark',
-  textScroll: 'loop', textureStrength: 1,
+  textScroll: 'loop', textureStrength: 1, accentColor: '',
 });
 
 let loading: Promise<void> | null = null;

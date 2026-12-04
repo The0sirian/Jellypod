@@ -11,7 +11,7 @@ import { ClickWheel, type WheelActions } from './ClickWheel';
 import { counterStore, input, navStore, closeQuickMenu, openDevices, openQuickMenu, pop, push, quickMenuStore, resetNav } from '../../core/nav';
 import { QuickMenu, canOpenQuickMenu } from './QuickMenu';
 import { ScreenStack } from './ScreenStack';
-import { mainMenu, nowPlayingPage } from '../../core/pages';
+import { mainMenu, nowPlayingPage, searchPage } from '../../core/pages';
 import { deviceStore, speakerControls } from '../../core/devices';
 import { maStore, speakersConfigured } from '../../core/musicAssistant';
 import { speakerPosition } from '../../core/speakerState';
@@ -50,6 +50,13 @@ function scrub(dir: 1 | -1, repeat: number) {
 
 const wheelActions: WheelActions = {
   scrub,
+  search: () => {
+    const { stack } = navStore.get();
+    // Not in the middle of a quiz.
+    if (stack[stack.length - 1]?.kind === 'quiz') return;
+    closeQuickMenu();
+    push(searchPage);
+  },
   scroll: input.scroll,
   select: input.select,
   menu: input.menu,

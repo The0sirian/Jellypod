@@ -1,5 +1,5 @@
 import { click, type MenuItem, type Page } from '../../core/nav';
-import { presets } from './colors';
+import { accentPresets, presets } from './colors';
 import { ipodSettingsStore, updateIpodSettings, type ThemeChoice } from './settings';
 
 /** The iPod's own rows of the Settings menu. */
@@ -9,6 +9,7 @@ export function ipodSettingsRows(): MenuItem[] {
   const common = themes.every((t) => t === themes[0]) ? themes[0] : null;
   return [
     { key: 'ipod-skin', label: 'iPod Skin', detail: presetName(s.bodyColor), open: () => skinPage, adjust: cycleColour },
+    { key: 'accent', label: 'Accent Colour', detail: accentPresets.find((p) => p.color === s.accentColor)?.name ?? 'Custom', open: () => accentPage },
     { key: 'clicker', label: 'Clicker', detail: CLICKER_LABEL[s.clicker], chevron: false,
       action: () => cycleClicker(1), adjust: cycleClicker },
     { key: 'text-scroll', label: 'Text Scrolling', detail: s.textScroll === 'loop' ? 'Repeat' : 'Back and Forth', chevron: false,
@@ -72,3 +73,5 @@ const presetName = (color: string) => presets.find((p) => p.color === color)?.na
 const skinPage: Page = { kind: 'skinGrid', id: 'ipod-skin', title: 'iPod Skin' };
 
 export const colourPickerPage: Page = { kind: 'colorPicker', id: 'colour-picker', title: 'Custom Colour' };
+const accentPage: Page = { kind: 'skinGrid', id: 'ipod-accent', title: 'Accent Colour', accent: true };
+export const accentPickerPage: Page = { kind: 'colorPicker', id: 'accent-picker', title: 'Custom Accent', accent: true };

@@ -14,10 +14,11 @@ import {
   closeQuickMenu, getPageData, highlightStore, navStore, push, quickMenuStore, registerOverlayInput, setScroll, setSelection,
   type FavTarget, type Page, type QuickSetting,
 } from '../../core/nav';
-import { albumOnSpeakerPage, playAlbumNow, UP_NEXT_ID, upNextPage } from '../../core/pages';
+import { addToPlaylistPage, albumOnSpeakerPage, goToAlbum, goToArtist, playAlbumNow, UP_NEXT_ID, upNextPage } from '../../core/pages';
 import { deviceStore, refreshSpeakers, selectDevice, speakerControls } from '../../core/devices';
 import { maStore, speakersConfigured } from '../../core/musicAssistant';
 import { lyricsStore } from '../../lyrics/lyrics';
+import { networkStore } from '../../sync/sync';
 import { settingsStore, updateSettings, updateSort } from '../../core/settings';
 import { ALBUM_SORT, currentSort, sortOption, type SortConfig } from '../../core/sorting';
 import { screen, useThemedStyles, type Palette } from './theme';
@@ -40,7 +41,7 @@ const playbackSettings: QuickSetting[] = [
   {
     key: 'shuffle',
     label: 'Shuffle',
-    value: () => (playerStore.get().shuffle ? 'Songs' : 'Off'),
+    value: () => (playerStore.get().shuffle ? 'On' : 'Off'),
     next: () => setShuffle(!playerStore.get().shuffle),
     change: () => setShuffle(!playerStore.get().shuffle),
   },
@@ -162,7 +163,7 @@ const speakerSettings: QuickSetting[] = (() => {
     speakerControls.setRepeat(REPEAT_ORDER[(index + dir + REPEAT_ORDER.length) % REPEAT_ORDER.length]);
   };
   return [
-    { key: 'shuffle', label: 'Shuffle', value: () => (state()?.shuffle ? 'Songs' : 'Off'), next: flip, change: flip },
+    { key: 'shuffle', label: 'Shuffle', value: () => (state()?.shuffle ? 'On' : 'Off'), next: flip, change: flip },
     { key: 'repeat', label: 'Repeat', value: () => REPEAT_LABEL[state()?.repeat ?? 'off'], next: () => cycle(1), change: cycle },
   ];
 })();
@@ -196,6 +197,17 @@ function upNextSettings(queueIndex: number | null): QuickSetting[] {
   return settings;
 }
 
+/** Go to Album / Artist and Add to Playlist, for the song playing on the iPhone. */
+function trackSettings(track: Track | undefined): QuickSetting[] {
+  if (!track) return [];
+  const run = (task: () => unknown) => () => { closeQuickMenu(); void task(); };
+  return [
+    ...(track.albumId ? [{ key: 'go-album', label: 'Go to Album', value: () => '', next: run(() => goToAlbum(track)) }] : []),
+    { key: 'go-artist', label: 'Go to Artist', value: () => '', next: run(() => goToArtist(track)) },
+    ...(networkStore.get().online ? [{ key: 'add-playlist', label: 'Add to Playlist', value: () => '', next: run(() => push(addToPlaylistPage(track))) }] : []),
+  ];
+}
+
 /** Opens the Up Next screen with the playing song highlighted. */
 function openUpNext() {
   const at = Math.max(0, playerStore.get().index);
@@ -227,11 +239,12 @@ function contextFor(page: Page | undefined): QuickContext | null {
     const lyrics = lyricsStore.get();
     const haveLyrics = !!track && lyrics.trackId === track.id && !!lyrics.lines && lyrics.lines.length > 0;
     return {
-      id: `playback${target ? '-fav' : ''}${haveLyrics ? '-lyrics' : ''}`,
+      id: `playback-${track?.id}${target ? '-fav' : ''}${haveLyrics ? '-lyrics' : ''}`,
       title: 'Quick Settings',
       settings: [
         ...playbackSettings, ...favoriteSettings(target), ...(haveLyrics ? lyricsSettings : []),
         { key: 'up-next', label: 'Up Next', value: () => `${Math.max(0, queue.length - 1 - index)}`, next: openUpNext },
+        ...trackSettings(track),
       ],
     };
   }

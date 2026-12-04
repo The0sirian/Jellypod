@@ -17,6 +17,19 @@ export const presets: { name: string; color: string }[] = [
 
 export const DEFAULT_BODY = presets[0].color;
 
+export const CLASSIC_ACCENT = '#2d7fe0';
+export const accentPresets: { name: string; color: string }[] = [
+  { name: 'Blue', color: '' },
+  { name: 'Pink', color: '#d6538f' },
+  { name: 'Red', color: '#c8323b' },
+  { name: 'Orange', color: '#e8791a' },
+  { name: 'Gold', color: '#b08d3f' },
+  { name: 'Green', color: '#4f9a34' },
+  { name: 'Teal', color: '#23898c' },
+  { name: 'Purple', color: '#7a55b8' },
+  { name: 'Graphite', color: '#6b6b72' },
+];
+
 // ---------- conversions ----------
 
 function toRgb(hex: string): [number, number, number] {

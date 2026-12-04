@@ -168,11 +168,24 @@ final class GaplessEngine: NSObject {
     refreshNowPlaying()
   }
 
+  /// Brings the sound down over about 20 ms before it is cut off: stopping mid-wave is heard as a click.
+  private func fadeOut() {
+    guard attached, engine.isRunning, node.isPlaying else { return }
+    for step in stride(from: 4, through: 0, by: -1) {
+      node.volume = Float(step) / 5
+      Thread.sleep(forTimeInterval: 0.004)
+    }
+  }
+
   private func pauseNow() {
     heldTime = computeTime()
     lastTime = heldTime
     wantsPlaying = false
-    if attached { node.pause() }
+    fadeOut()
+    if attached {
+      node.pause()
+      node.volume = 1
+    }
     // The engine too: while it runs (even silently) Control Centre believes music is playing and flips back to "pause".
     engine.pause()
     stopTimer()
@@ -290,7 +303,11 @@ final class GaplessEngine: NSObject {
   /// Starts a song from a frame: everything on the node is dropped first.
   private func startItem(_ index: Int, frame: AVAudioFramePosition, play: Bool) {
     generation += 1
-    if attached { node.stop() }
+    fadeOut()
+    if attached {
+      node.stop()
+      node.volume = 1
+    }
     scheduled.removeAll()
     scheduledFrames = 0
     current = index
@@ -451,9 +468,29 @@ final class GaplessEngine: NSObject {
       } else if self.interrupted {
         self.interrupted = false
         let options = AVAudioSession.InterruptionOptions(rawValue: optionValue ?? 0)
-        if options.contains(.shouldResume) { self.startPlayback() }
+        // iOS doesn't always ask for a resume after a declined or ended call: also resume when nothing else is playing.
+        if options.contains(.shouldResume) || !AVAudioSession.sharedInstance().isOtherAudioPlaying {
+          self.resumeAfterInterruption(triesLeft: 5)
+        }
       }
     }
+  }
+
+  /// Right after a call the session can't always be taken back yet, so this tries a few times.
+  private func resumeAfterInterruption(triesLeft: Int) {
+    // The user (or something else) already started or cleared it.
+    guard !wantsPlaying, !urls.isEmpty else { return }
+    do {
+      try AVAudioSession.sharedInstance().setActive(true)
+    } catch {
+      if triesLeft > 1 {
+        q.asyncAfter(deadline: .now() + 1) { self.resumeAfterInterruption(triesLeft: triesLeft - 1) }
+      }
+      return
+    }
+    // The call may have dropped what was on the node: queue it again from where it stopped.
+    rescheduleFromCurrent()
+    startPlayback()
   }
 
   @objc private func handleRouteChange(_ notification: Notification) {

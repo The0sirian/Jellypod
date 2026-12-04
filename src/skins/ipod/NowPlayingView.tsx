@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image as ExpoImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { ProgressBar, RepeatIcon, ShuffleIcon } from './drawn';
 import { MarqueeText } from './MarqueeText';
 import { LyricsView } from './LyricsView';
@@ -10,13 +10,15 @@ import { lyricsStore } from '../../lyrics/lyrics';
 import { settingsStore, updateSettings } from '../../core/settings';
 import { useArtwork } from '../../components/useArtwork';
 import { formatTime } from '../../lib/store';
-import { playerStore, refreshVolume, seek, setVolume } from '../../player/player';
+import { playerStore, refreshVolume, seek, setRepeat, setShuffle, setVolume } from '../../player/player';
 import { registerInput } from '../../core/nav';
 import { deviceStore, refreshSpeakers, speakerControls, watchSpeaker } from '../../core/devices';
 import { speakerPosition } from '../../core/speakerState';
 import { usePalette, useThemedStyles, type Palette } from './theme';
 
-type Mode = 'progress' | 'volume' | 'scrub';
+type Mode = 'progress' | 'volume' | 'scrub' | 'shuffle' | 'repeat';
+const SHUFFLE_CHOICES = [{ value: false, label: 'Off' }, { value: true, label: 'On' }];
+const REPEAT_CHOICES = [{ value: 'off', label: 'Off' }, { value: 'one', label: 'One' }, { value: 'all', label: 'All' }] as const;
 
 const SCRUB_STEP_S = 5;
 const VOLUME_STEP = 0.05;
@@ -31,7 +33,7 @@ const OVERLAY_MS = 2500;
  */
 export function NowPlayingView({ active }: { active: boolean }) {
   const { styles, palette } = useThemedStyles(makeStyles);
-  const { track, position, duration, volume, shuffle, repeat, counter, error, art, speaker, doSeek, doVolume } = useShownDevice(active);
+  const { track, position, duration, volume, shuffle, repeat, counter, error, art, speaker, doSeek, doVolume, doShuffle, doRepeat } = useShownDevice(active);
   // Synced lyrics replace the cover and song info while on (Quick Settings > Lyrics), for songs that have them.
   const showLyrics = settingsStore.use((s) => s.showLyrics);
   const lyricsTrack = lyricsStore.use((s) => s.trackId);
@@ -59,8 +61,8 @@ export function NowPlayingView({ active }: { active: boolean }) {
   const [box, setBox] = useState({ w: 0, h: 0 });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Latest values for the wheel handler, updated after each render (not during it).
-  const state = useRef({ mode, scrubPos, position, duration, volume, speaker, doSeek, doVolume });
-  useLayoutEffect(() => { state.current = { mode, scrubPos, position, duration, volume, speaker, doSeek, doVolume }; });
+  const state = useRef({ mode, scrubPos, position, duration, volume, speaker, doSeek, doVolume, shuffle, repeat, doShuffle, doRepeat });
+  useLayoutEffect(() => { state.current = { mode, scrubPos, position, duration, volume, speaker, doSeek, doVolume, shuffle, repeat, doShuffle, doRepeat }; });
 
   const backToProgressLater = () => {
     if (timer.current) clearTimeout(timer.current);
@@ -74,7 +76,12 @@ export function NowPlayingView({ active }: { active: boolean }) {
     registerInput({
       scroll: (d) => {
         const s = state.current;
-        if (s.mode === 'scrub') {
+        if (s.mode === 'shuffle') {
+          s.doShuffle(d > 0);
+        } else if (s.mode === 'repeat') {
+          const at = REPEAT_CHOICES.findIndex((c) => c.value === s.repeat);
+          s.doRepeat(REPEAT_CHOICES[Math.max(0, Math.min(2, at + Math.sign(d)))].value);
+        } else if (s.mode === 'scrub') {
           const next = Math.max(0, Math.min(s.duration, (s.scrubPos ?? s.position) + d * SCRUB_STEP_S));
           setScrubPos(next);
           s.doSeek(next);
@@ -88,8 +95,9 @@ export function NowPlayingView({ active }: { active: boolean }) {
         backToProgressLater();
       },
       select: () => {
-        if (state.current.mode === 'scrub') { setMode('progress'); setScrubPos(null); return; }
-        setMode('scrub');
+        const now = state.current.mode;
+        setScrubPos(null);
+        setMode(now === 'scrub' ? 'shuffle' : now === 'shuffle' ? 'repeat' : now === 'repeat' ? 'progress' : 'scrub');
         backToProgressLater();
       },
     });
@@ -147,6 +155,12 @@ export function NowPlayingView({ active }: { active: boolean }) {
       )}
 
       <View style={styles.barRow}>
+        {mode === 'shuffle' ? (
+          <Choices icon={<ShuffleIcon height={STATUS_ICON} />} choices={SHUFFLE_CHOICES} value={shuffle} onPick={doShuffle} />
+        ) : mode === 'repeat' ? (
+          <Choices icon={<RepeatIcon height={STATUS_ICON} />} choices={REPEAT_CHOICES} value={repeat} onPick={doRepeat} />
+        ) : (
+        <>
         {mode === 'volume' ? (
           <Ionicons name="volume-low" size={14} color={palette.muted} style={styles.timeLeft} />
         ) : (
@@ -157,6 +171,8 @@ export function NowPlayingView({ active }: { active: boolean }) {
           <Text style={[styles.time, styles.timeRight]}>{Math.round(volume * 100)}%</Text>
         ) : (
           <Text style={[styles.time, styles.timeRight]}>-{formatTime(Math.floor(duration) - Math.floor(shown))}</Text>
+        )}
+        </>
         )}
       </View>
     </View>
@@ -193,7 +209,7 @@ function useShownDevice(active: boolean) {
     return {
       speaker, track: local && { id: local.id, name: local.name, artist: local.artist, albumName: local.albumName },
       position: localPosition, duration: localDuration, volume: localVolume, shuffle, repeat, counter: localCounter,
-      error: localError, art: localArt, doSeek: (s: number) => void seek(s), doVolume: setVolume,
+      error: localError, art: localArt, doSeek: (s: number) => void seek(s), doVolume: setVolume, doShuffle: setShuffle, doRepeat: setRepeat,
     };
   }
   return {
@@ -201,7 +217,28 @@ function useShownDevice(active: boolean) {
     position: state ? speakerPosition(state, now) : 0, duration: state?.duration ?? 0, volume: state?.volume ?? 0,
     shuffle: !!state?.shuffle, repeat: state?.repeat ?? 'off', counter: '', error: state && !state.title ? 'Nothing playing' : null,
     art: state?.image ?? undefined, doSeek: speakerControls.seek, doVolume: speakerControls.setVolume,
+    doShuffle: speakerControls.setShuffle, doRepeat: speakerControls.setRepeat,
   };
+}
+
+/** The shuffle or repeat selector that takes the bar's place, like the original's. */
+function Choices<T>({ icon, choices, value, onPick }: {
+  icon: React.ReactNode; choices: readonly { value: T; label: string }[]; value: T; onPick: (v: T) => void;
+}) {
+  const { styles } = useThemedStyles(makeStyles);
+  return (
+    <View style={styles.choices}>
+      {icon}
+      <View style={styles.segments}>
+        {choices.map((c) => (
+          <Pressable key={c.label} style={[styles.segment, c.value === value && styles.segmentOn]} onPress={() => onPick(c.value)}
+            accessibilityRole="button" accessibilityState={{ selected: c.value === value }}>
+            <Text style={[styles.segmentText, c.value === value && styles.segmentTextOn]}>{c.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
 }
 
 function Art({ uri, size }: { uri?: string; size: number }) {
@@ -248,4 +285,10 @@ const makeStyles = (p: Palette) => StyleSheet.create({
   timeLeft: { width: 44 },
   timeRight: { width: 50, textAlign: 'right' },
   bar: { flex: 1, marginHorizontal: 6 },
+  choices: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  segments: { flexDirection: 'row', borderWidth: 1, borderColor: p.separator, borderRadius: 4, overflow: 'hidden' },
+  segment: { paddingHorizontal: 14, paddingVertical: 3 },
+  segmentOn: { backgroundColor: p.actionBg },
+  segmentText: { fontSize: 13, fontWeight: '700', color: p.muted },
+  segmentTextOn: { color: p.accent },
 });

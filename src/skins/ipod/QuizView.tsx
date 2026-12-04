@@ -2,7 +2,7 @@ import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-aud
 import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { getPlaylistTracks, getSongs } from '../../api/library';
+import { getAlbumTracks, getPlaylistTracks, getSongs } from '../../api/library';
 import type { Track } from '../../api/types';
 import { authHeaders, streamUrl } from '../../api/urls';
 import { getCurrent } from '../../auth/SessionContext';
@@ -53,6 +53,7 @@ async function offlinePool(filter: QuizFilter): Promise<Track[]> {
   switch (filter.kind) {
     case 'favorites': return done.filter((t) => t.favorite);
     case 'artist': return done.filter((t) => (albumOf(t)?.artist ?? t.artist) === filter.name);
+    case 'album': return done.filter((t) => t.albumId === filter.id);
     case 'genre': return done.filter((t) => (albumOf(t)?.genres?.length ? albumOf(t)?.genres : t.genres)?.includes(filter.name));
     case 'playlist': {
       const ids = new Set(playlists.find((p) => p.id === filter.id)?.trackIds ?? []);
@@ -78,6 +79,7 @@ async function loadPool(filter: QuizFilter): Promise<Track[]> {
     switch (filter.kind) {
       case 'favorites': songs = await getSongs(api, session.userId, { ...random, favorite: true }); break;
       case 'artist': songs = await getSongs(api, session.userId, { ...random, artistId: filter.id }); break;
+      case 'album': songs = await getAlbumTracks(api, session.userId, filter.id); break;
       case 'genre': songs = await getSongs(api, session.userId, { ...random, genreId: filter.id }); break;
       case 'decade': songs = await getSongs(api, session.userId, { ...random, years: decadeYears(filter.start) }); break;
       case 'playlist': songs = await getPlaylistTracks(api, session.userId, filter.id); break;
@@ -309,7 +311,7 @@ function QuizGame({ active, filter, onRestart, onQuit }: { active: boolean; filt
         </Text>
       </View>
       <View style={styles.timerTrack}>
-        <View style={[styles.timerFill, { width: `${fraction * 100}%`, backgroundColor: fraction < 0.3 ? palette.bad : '#2784e6' }]} />
+        <View style={[styles.timerFill, { width: `${fraction * 100}%`, backgroundColor: fraction < 0.3 ? palette.bad : palette.fill[0] }]} />
       </View>
       <Text style={styles.prompt}>{answering ? 'Which song is playing?' : picked === null ? 'Time is up!' : ' '}</Text>
       <View style={styles.options}>
@@ -363,7 +365,7 @@ const makeStyles = (p: Palette) => StyleSheet.create({
   optionArtist: { fontSize: 13, fontWeight: '500', color: p.subtitle },
   light: { color: '#fff' },
   bigTitle: { fontSize: 20, fontWeight: '800', color: p.text },
-  bigScore: { fontSize: 44, fontWeight: '800', color: '#2784e6' },
+  bigScore: { fontSize: 44, fontWeight: '800', color: p.fill[0] },
   line: { fontSize: 15, fontWeight: '600', color: p.titleText, textAlign: 'center' },
   confirmBackdrop: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' },
   confirmPanel: { width: '78%', backgroundColor: p.bg, borderWidth: 1, borderColor: p.panelBorder },

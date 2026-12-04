@@ -348,6 +348,7 @@ async function startAt(q: number, autoplay: boolean) {
  * With shuffle the song at startIndex plays first and the rest follow in random order.
  */
 export async function playQueue(tracks: Track[], startIndex = 0, shuffle = false) {
+  generation += 1;
   const prev = currentTrack();
   if (prev && playlist) void reportStop(prev, playlist.currentTime, false);
   originalQueue = tracks;
@@ -361,6 +362,22 @@ export async function playQueue(tracks: Track[], startIndex = 0, shuffle = false
     playerStore.set({ queue: tracks, index: -1 });
     await startAt(startIndex, true);
   }
+}
+
+/** Counts the lists started, so songs loaded afterwards only join the list they were loaded for. */
+let generation = 0;
+export const queueGeneration = () => generation;
+
+/** Adds the rest of a list that started with only its first songs. Does nothing when something else was started since. */
+export function extendQueue(of: number, more: Track[]) {
+  if (of !== generation) return;
+  const { queue } = playerStore.get();
+  const have = new Set(queue.map((t) => t.id));
+  const fresh = more.filter((t) => !have.has(t.id));
+  if (!fresh.length) return;
+  originalQueue = [...originalQueue, ...fresh];
+  playerStore.set({ queue: [...queue, ...fresh] });
+  refill();
 }
 
 function shuffled<T>(list: T[]): T[] {

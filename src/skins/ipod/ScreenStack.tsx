@@ -37,8 +37,8 @@ function PageView({ page, active }: { page: Page; active: boolean }) {
   switch (page.kind) {
     case 'nowPlaying': return <ThemeKey.Provider value="nowPlayingTheme"><NowPlayingView active={active} /></ThemeKey.Provider>;
     case 'coverFlow': return <CoverFlowView page={page} active={active} />;
-    case 'colorPicker': return <ColorPickerView active={active} />;
-    case 'skinGrid': return <SkinGridView active={active} />;
+    case 'colorPicker': return <ColorPickerView active={active} accent={page.accent} />;
+    case 'skinGrid': return <SkinGridView active={active} accent={page.accent} />;
     case 'search': return <SearchView page={page} active={active} />;
     case 'quiz': return <QuizView active={active} filter={page.filter} />;
     default: return <MenuView page={page} active={active} />;

@@ -1,3 +1,5 @@
+import { mix } from './colors';
+import { ipodSettingsStore } from './settings';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { usePalette } from './theme';
@@ -53,14 +55,18 @@ export function Battery({ level, height }: { level: number; height: number }) {
 
 /** Glossy blue, light in the middle and darker at the top and bottom edges. */
 function BlueGloss({ id }: { id: string }) {
+  const accent = ipodSettingsStore.use((s) => s.accentColor);
+  const edge = accent ? mix(accent, '#000000', 0.25) : '#0072ab';
+  const mid = accent || '#139ce0';
+  const light = accent ? mix(accent, '#ffffff', 0.45) : '#62cbff';
   return (
     <SvgGradient id={id} x1="0" y1="0" x2="0" y2="1">
-      <Stop offset="0" stopColor="#0072ab" />
-      <Stop offset="0.18" stopColor="#139ce0" />
-      <Stop offset="0.36" stopColor="#62cbff" />
-      <Stop offset="0.64" stopColor="#62cbff" />
-      <Stop offset="0.82" stopColor="#149de1" />
-      <Stop offset="1" stopColor="#0072ab" />
+      <Stop offset="0" stopColor={edge} />
+      <Stop offset="0.18" stopColor={mid} />
+      <Stop offset="0.36" stopColor={light} />
+      <Stop offset="0.64" stopColor={light} />
+      <Stop offset="0.82" stopColor={mid} />
+      <Stop offset="1" stopColor={edge} />
     </SvgGradient>
   );
 }
@@ -137,7 +143,7 @@ export function ProgressBar({ fraction, knob, style }: { fraction: number; knob?
     <View style={[styles.bar, { borderTopColor: p.barTop, borderBottomColor: p.barBottom }, style]}>
       <LinearGradient colors={p.barTrack} locations={[0, 0.4, 1]} style={StyleSheet.absoluteFill} />
       <LinearGradient
-        colors={['#2784e6', '#2786e6', '#3dcffc']}
+        colors={p.fill}
         locations={[0, 0.35, 1]}
         style={[styles.barFill, { width: pct }]}
       />

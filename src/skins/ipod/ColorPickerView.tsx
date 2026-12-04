@@ -1,7 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { hexToHsl, hslToHex, type Hsl } from './colors';
+import { CLASSIC_ACCENT, hexToHsl, hslToHex, type Hsl } from './colors';
 import { registerInput } from '../../core/nav';
 import { ipodSettingsStore, updateIpodSettings } from './settings';
 import { useThemedStyles, type Palette } from './theme';
@@ -28,18 +28,19 @@ function trackColors(c: Channel, hsl: Hsl): [string, string, ...string[]] {
  * Custom body colour. Wheel picks Hue / Saturation / Brightness; the centre button starts and
  * stops adjusting the picked one, and the body changes live. Saved when you leave the screen.
  */
-export function ColorPickerView({ active }: { active: boolean }) {
+export function ColorPickerView({ active, accent }: { active: boolean; accent?: boolean }) {
+  const key = accent ? 'accentColor' : 'bodyColor';
   const { styles, palette } = useThemedStyles(makeStyles);
   // Kept as HSL (not re-derived from hex) so hue isn't lost when saturation is 0.
-  const [hsl, setHsl] = useState<Hsl>(() => hexToHsl(ipodSettingsStore.get().bodyColor));
+  const [hsl, setHsl] = useState<Hsl>(() => hexToHsl(ipodSettingsStore.get()[key] || CLASSIC_ACCENT));
   const [selected, setSelected] = useState(0);
   const [editing, setEditing] = useState(false);
   const color = hslToHex(hsl);
 
   // Live preview without writing to storage on every wheel notch.
-  useEffect(() => { ipodSettingsStore.set({ bodyColor: color }); }, [color]);
+  useEffect(() => { ipodSettingsStore.set({ [key]: color }); }, [key, color]);
   // Save once, when leaving the picker.
-  useEffect(() => () => updateIpodSettings({ bodyColor: ipodSettingsStore.get().bodyColor }), []);
+  useEffect(() => () => updateIpodSettings({ [key]: ipodSettingsStore.get()[key] }), [key]);
 
   const latest = useRef({ selected, editing });
   useLayoutEffect(() => { latest.current = { selected, editing }; });

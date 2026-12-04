@@ -35,6 +35,8 @@ export interface WheelActions {
   next: () => void;
   /** Holding the left (-1) or right (1) button: called again and again, `repeat` counting up from 0. */
   scrub: (dir: 1 | -1, repeat: number) => void;
+  /** Holding the bottom button: search, from anywhere. */
+  search: () => void;
   /** Holding the centre button. */
   longSelect: () => void;
   /** Holding MENU: jump to Now Playing, and back again when held on Now Playing. */
@@ -89,8 +91,6 @@ function createWheelResponder(actions: WheelActions) {
       held = false;
       clearHold();
       const angle = lastAngle;
-      // The bottom button (play/pause) has no hold.
-      if (angle >= 45 && angle < 135) return;
       holdTimer = setTimeout(() => {
         // Only while still pressing without turning the wheel.
         if (travelled > TAP_SLOP_DEG) return;
@@ -98,6 +98,7 @@ function createWheelResponder(actions: WheelActions) {
         click();
         // MENU goes to Now Playing; the arrows scrub through the song.
         if (isMenuZone(angle)) return actions.nowPlaying();
+        if (angle >= 45 && angle < 135) return actions.search();
         const dir = angle >= -45 && angle < 45 ? 1 : -1;
         let repeat = 0;
         actions.scrub(dir, repeat);

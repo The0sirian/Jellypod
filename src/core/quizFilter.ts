@@ -3,6 +3,7 @@ export type QuizFilter =
   | { kind: 'all' }
   | { kind: 'favorites' }
   | { kind: 'artist'; id: string; name: string }
+  | { kind: 'album'; id: string; name: string }
   | { kind: 'genre'; id: string; name: string }
   | { kind: 'playlist'; id: string; name: string }
   /** A decade, from its first year: 1990 is the 1990s. */

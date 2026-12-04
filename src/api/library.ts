@@ -142,19 +142,24 @@ export interface SearchResults {
   artists: Artist[];
   albums: Album[];
   tracks: Track[];
+  playlists: Playlist[];
 }
 
-/** Artists, albums and songs matching a search term. */
+/** Artists, albums, songs and playlists matching a search term. */
 export async function searchLibrary(api: Api, userId: string, term: string): Promise<SearchResults> {
-  const [artists, albums, tracks] = await Promise.all([
+  const [artists, albums, tracks, playlists] = await Promise.all([
     getArtistApi(api).getAlbumArtists({ userId, searchTerm: term, limit: 20 }),
     getLibraryApi(api).getItems({ userId, searchTerm: term, includeItemTypes: [BaseItemKind.MusicAlbum], recursive: true, limit: 30 }),
     getLibraryApi(api).getItems({ userId, searchTerm: term, includeItemTypes: [BaseItemKind.Audio], recursive: true, limit: 50 }),
+    getLibraryApi(api).getItems({ userId, searchTerm: term, includeItemTypes: [BaseItemKind.Playlist], mediaTypes: [MediaType.Audio], recursive: true, limit: 20 }),
   ]);
   return {
     artists: (artists.data.Items ?? []).map(toArtist),
     albums: (albums.data.Items ?? []).map(toAlbum),
     tracks: (tracks.data.Items ?? []).map(toTrack),
+    playlists: (playlists.data.Items ?? []).map((p) => ({
+      id: p.Id!, name: p.Name ?? 'Playlist', count: p.ChildCount ?? undefined, imageItemId: p.ImageTags?.Primary ? p.Id! : undefined,
+    })),
   };
 }
 
@@ -182,6 +187,18 @@ export async function getPlaylists(api: Api, userId: string): Promise<Playlist[]
 export async function getPlaylistTracks(api: Api, userId: string, playlistId: string): Promise<Track[]> {
   const res = await getPlaylistApi(api).getPlaylistItems({ playlistId, userId, fields: [ItemFields.MediaSources, ItemFields.DateCreated] });
   return (res.data.Items ?? []).map(toTrack);
+}
+
+/** The artist to open for a song: its album artist, or else its first artist. */
+export async function getTrackArtist(api: Api, userId: string, trackId: string): Promise<{ id: string; name: string } | null> {
+  const res = await getLibraryApi(api).getItems({ userId, ids: [trackId] });
+  const item = res.data.Items?.[0];
+  const artist = item?.AlbumArtists?.[0] ?? item?.ArtistItems?.[0];
+  return artist?.Id ? { id: artist.Id, name: artist.Name ?? 'Artist' } : null;
+}
+
+export async function addToPlaylist(api: Api, userId: string, playlistId: string, trackId: string) {
+  await getPlaylistApi(api).addItemToPlaylist({ playlistId, userId, ids: [trackId] });
 }
 
 /** Genres that have albums in the library. */

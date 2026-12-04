@@ -5,9 +5,10 @@ import { reportProgress, reportStart, reportStopped } from '../api/playback';
 import type { Track } from '../api/types';
 import { authHeaders, imageUrl, streamUrl } from '../api/urls';
 import { getCurrent } from '../auth/SessionContext';
-import { addHistory, logPendingPlay, savePendingProgress, setLocalPosition } from '../db/database';
+import { addHistory, addYearPlay, logPendingPlay, savePendingProgress, setLocalPosition } from '../db/database';
 import { localTrackUri } from '../downloads/manager';
 import { createStore } from '../lib/store';
+import { albumInOrder, clearSpot, noteSpot } from '../core/resume';
 import { rememberCover, settingsStore, updateSettings } from '../core/settings';
 import { loadLyricsFor } from '../lyrics/lyrics';
 import { networkStore } from '../sync/sync';
@@ -196,6 +197,7 @@ function beginTrack(q: number, resumeAt = 0) {
   void loadLyricsFor(t.id);
   void addHistory(t).catch(() => {});
   lastReport = Date.now();
+  noteSpot(playerStore.get().queue, playerStore.get().shuffle, t.id, resumeAt);
   try {
     playlist?.updateLockScreenMetadata({
       title: t.name,
@@ -268,6 +270,7 @@ function onStatus(s: AudioPlaylistStatus) {
 /** Reports progress to the server, or stores it locally to sync later. */
 async function report(t: Track, position: number, paused: boolean) {
   void setLocalPosition(t.id, position);
+  noteSpot(playerStore.get().queue, playerStore.get().shuffle, t.id, position);
   const { api } = getCurrent();
   if (api && networkStore.get().online) {
     try {
@@ -279,6 +282,14 @@ async function report(t: Track, position: number, paused: boolean) {
 }
 
 async function reportStop(t: Track, position: number, played: boolean) {
+  const { queue, shuffle } = playerStore.get();
+  if (played) {
+    void addYearPlay(t).catch(() => {});
+    const album = albumInOrder(queue, shuffle);
+    if (album && queue[queue.length - 1].id === t.id) clearSpot(album);
+  } else {
+    noteSpot(queue, shuffle, t.id, position);
+  }
   await setLocalPosition(t.id, played ? 0 : position);
   const { api } = getCurrent();
   if (api && networkStore.get().online) {

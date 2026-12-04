@@ -81,6 +81,7 @@ export default function AppSettings() {
         <Row label="Download All" link disabled={!online} onPress={() => router.push('/settings/download-all')} />
         <Row label="Download Queue" link value={block === 'wifi' && pending ? 'Waiting for Wi-Fi' : String(pending)}
           onPress={() => router.push('/settings/download-queue')} />
+        <Row label="Storage" link value={formatBytes(bytes)} onPress={() => router.push('/settings/storage')} />
         <SwitchRow label="Wi-Fi Only" on={s.wifiOnlyDownloads} onChange={(wifiOnlyDownloads) => updateSettings({ wifiOnlyDownloads })} />
         <Row label="Delete All" tone="destructive" value={formatBytes(bytes)} disabled={!rows.length} onPress={confirmDeleteAll} />
       </Section>

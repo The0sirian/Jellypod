@@ -17,6 +17,7 @@ export default function SettingsLayout() {
       <Stack.Screen name="index" options={{ title: 'App Settings' }} />
       <Stack.Screen name="download-all" options={{ title: 'Download All' }} />
       <Stack.Screen name="download-queue" options={{ title: 'Download Queue' }} />
+      <Stack.Screen name="storage" options={{ title: 'Storage' }} />
       <Stack.Screen name="app-icon" options={{ title: 'App Icon' }} />
       <Stack.Screen name="skin" options={{ title: 'Skin' }} />
       <Stack.Screen name="music-assistant" options={{ title: 'Music Assistant' }} />

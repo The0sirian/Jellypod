@@ -16,7 +16,7 @@ import {
   busyStore, closeQuickMenu, getPageData, openAddToPlaylist, highlightStore, navStore, push, quickMenuStore, registerOverlayInput, setScroll, setSelection,
   type FavTarget, type Page, type QuickSetting,
 } from '../../core/nav';
-import { addTrackToPlaylist, albumOnSpeakerPage, goToAlbum, goToArtist, playAlbumNow, playlistChoices, UP_NEXT_ID, upNextPage } from '../../core/pages';
+import { addTrackToPlaylist, albumOnSpeakerPage, goToAlbum, goToArtist, instantMix, playAlbumNow, playlistChoices, UP_NEXT_ID, upNextPage } from '../../core/pages';
 import { deviceStore, refreshSpeakers, selectDevice, speakerControls } from '../../core/devices';
 import { maStore, speakersConfigured } from '../../core/musicAssistant';
 import { lyricsStore } from '../../lyrics/lyrics';
@@ -166,6 +166,15 @@ function ignoreSettings(id: string | null | undefined): QuickSetting[] {
   return [{ key: 'ignore', label: 'Ignore', value: () => (ignoredStore.get().ids[id] ? 'On' : 'Off'), next: toggle, change: toggle }];
 }
 
+function mixSettings(id: string | null | undefined): QuickSetting[] {
+  if (!id || !networkStore.get().online) return [];
+  return [{
+    key: 'mix', label: 'Instant Mix',
+    value: () => (busyStore.get().key === `mix:${id}` ? 'Loading…' : busyStore.get().key === `mix:${id}:failed` ? 'Failed' : ''),
+    next: () => void instantMix(id).then(() => { if (!busyStore.get().key) closeQuickMenu(); }),
+  }];
+}
+
 /** Play Next / Add to Queue for the highlighted song. */
 function songQueueSettings(track: Track): QuickSetting[] {
   const run = (task: (t: Track) => Promise<void>) => () => { void task(track); closeQuickMenu(); };
@@ -263,10 +272,11 @@ function contextFor(page: Page | undefined): QuickContext | null {
       id: `playback-${track?.id}${target ? '-fav' : ''}${haveLyrics ? '-lyrics' : ''}`,
       title: 'Quick Settings',
       settings: [
-        ...trackSettings(track), ...playbackSettings, ...favoriteSettings(target), ...ignoreSettings(track?.id),
+        ...trackSettings(track), ...mixSettings(track?.id), ...playbackSettings, ...favoriteSettings(target), ...ignoreSettings(track?.id),
         // Timing only matters while the lyrics are on screen.
         ...(haveLyrics ? lyricsSettings.slice(0, settingsStore.get().showLyrics ? 2 : 1) : []),
         ...parallaxSettings,
+        { key: 'visualiser', label: 'Visualiser (test)', value: () => '', next: () => { closeQuickMenu(); push({ kind: 'visualiser', id: 'visualiser', title: 'Visualiser' }); } },
         { key: 'up-next', label: 'Queue', value: () => `${Math.max(0, queue.length - 1 - index)}`, next: openUpNext },
       ],
     };
@@ -282,7 +292,7 @@ function contextFor(page: Page | undefined): QuickContext | null {
   const extra = page.quick && data !== undefined ? page.quick(data) : [];
   const onUpNext = page.id === UP_NEXT_ID;
   const queueRows = onUpNext ? upNextSettings(queueIndex) : highlightedTrack ? songQueueSettings(highlightedTrack) : [];
-  const settings = [...(albumId ? albumPlaySettings(albumId) : []), ...listSortSettings(page), ...favoriteSettings(highlighted), ...ignoreSettings(ignoreId), ...queueRows, ...extra];
+  const settings = [...(albumId ? albumPlaySettings(albumId) : []), ...listSortSettings(page), ...favoriteSettings(highlighted), ...ignoreSettings(ignoreId), ...mixSettings(highlighted && highlighted.id === ignoreId ? ignoreId : null), ...queueRows, ...extra];
   if (!settings.length) return null;
   const kind = `${ignoreId ?? ''}${albumId ? '-album' : ''}${highlighted ? '-fav' : ''}${onUpNext ? `-up${queueIndex !== null && queueIndex !== playerStore.get().index ? '-row' : ''}` : highlightedTrack ? '-song' : ''}`;
   return { id: `list-${page.id}${kind}`, title: 'Quick Settings', settings };

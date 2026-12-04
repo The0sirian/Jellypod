@@ -9,6 +9,7 @@ import { playerStore } from '../../player/player';
 import { networkStore } from '../../sync/sync';
 import { effectiveFavorite, favoriteStore } from '../../core/favorites';
 import { busyStore, counterStore, getPageData, highlightStore, navStore, push, registerInput, setPageData, setScroll, setSelection, type MenuItem, type Page } from '../../core/nav';
+import { resumeStore } from '../../core/resume';
 import { LetterBadge, indexChar, useFastScroll } from './LetterBadge';
 import { settingsStore } from '../../core/settings';
 import { ipodSettingsStore } from './settings';
@@ -35,6 +36,7 @@ export function MenuView({ page, active }: { page: MenuPage; active: boolean }) 
   const sel = navStore.use((s) => s.selection[page.id] ?? 0);
   settingsStore.use((s) => s); // re-render Settings rows when they change
   ipodSettingsStore.use((s) => s);
+  resumeStore.use((s) => s.spots);
   favoriteStore.use((s) => s.overrides); // hearts change at once when something is favourited
   busyStore.use((s) => s.key); // re-render rows that show "Loading…" while a slow action runs
   downloadAllStore.use((s) => `${s.running}-${s.letter}-${s.albumsDone}-${s.queue.join('')}`); // Download All progress and waiting letters

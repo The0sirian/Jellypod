@@ -12,6 +12,7 @@ import { QuizView } from './QuizView';
 import { SearchView } from './SearchView';
 import { SkinGridView } from './SkinGridView';
 import { ThemeKey } from './theme';
+import { VisualiserView } from './VisualiserView';
 
 /** How long a screen change takes. */
 const DURATION_MS = 280;
@@ -42,6 +43,7 @@ function PageView({ page, active }: { page: Page; active: boolean }) {
     case 'colorPicker': return <ColorPickerView active={active} colorKey={page.colorKey as ColorKey | undefined} />;
     case 'skinGrid': return <SkinGridView active={active} colorKey={page.colorKey as ColorKey | undefined} />;
     case 'brick': return <BrickView active={active} />;
+    case 'visualiser': return <VisualiserView active={active} />;
     case 'search': return <SearchView page={page} active={active} />;
     case 'quiz': return <QuizView active={active} filter={page.filter} />;
     default: return <MenuView page={page} active={active} />;

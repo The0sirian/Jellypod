@@ -1,6 +1,7 @@
 import type { Api } from '@jellyfin/sdk';
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models';
-import { BaseItemKind, ItemFields, ItemSortBy, MediaType, SortOrder } from '@jellyfin/sdk/lib/generated-client/models';
+import { BaseItemKind, ItemFields, ItemFilter, ItemSortBy, MediaType, SortOrder } from '@jellyfin/sdk/lib/generated-client/models';
+import { getInstantMixApi } from '@jellyfin/sdk/lib/utils/api/instant-mix-api';
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api';
 import { getGenreApi } from '@jellyfin/sdk/lib/utils/api/genre-api';
 import { getPlaylistApi } from '@jellyfin/sdk/lib/utils/api/playlist-api';
@@ -101,6 +102,21 @@ export async function getSongs(
     sortOrder: opts.random ? undefined : [SortOrder.Ascending],
     limit: opts.limit ?? SONG_LIMIT,
   });
+  return (res.data.Items ?? []).map(toTrack);
+}
+
+/** The songs you have played most, most first. */
+export async function getMostPlayed(api: Api, userId: string, limit = 50): Promise<Track[]> {
+  const res = await getLibraryApi(api).getItems({
+    userId, includeItemTypes: [BaseItemKind.Audio], recursive: true, fields: [ItemFields.DateCreated],
+    filters: [ItemFilter.IsPlayed], sortBy: [ItemSortBy.PlayCount], sortOrder: [SortOrder.Descending], limit,
+  });
+  return (res.data.Items ?? []).map(toTrack);
+}
+
+/** Jellyfin's Instant Mix: songs like this song, album or artist. */
+export async function getInstantMix(api: Api, userId: string, itemId: string): Promise<Track[]> {
+  const res = await getInstantMixApi(api).getInstantMixFromItem({ itemId, userId, limit: 100 });
   return (res.data.Items ?? []).map(toTrack);
 }
 

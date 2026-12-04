@@ -1,3 +1,4 @@
+import type { Play } from '../core/yearStats';
 import * as SQLite from 'expo-sqlite';
 import type { Album, Track } from '../api/types';
 
@@ -49,6 +50,7 @@ export function getDb(): SQLite.SQLiteDatabase {
       played INTEGER NOT NULL DEFAULT 0,
       updated_at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS year_plays (played_at INTEGER NOT NULL, json TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS pending_plays (item_id TEXT NOT NULL, played_at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS local_positions (item_id TEXT PRIMARY KEY NOT NULL, position REAL NOT NULL);
     CREATE TABLE IF NOT EXISTS lyrics (item_id TEXT PRIMARY KEY NOT NULL, json TEXT NOT NULL);
@@ -222,7 +224,7 @@ export async function getLocalPosition(itemId: string): Promise<number> {
 }
 
 export async function clearAllData() {
-  getDb().execSync('DELETE FROM downloads; DELETE FROM tracks; DELETE FROM albums; DELETE FROM pending_progress; DELETE FROM pending_plays; DELETE FROM local_positions; DELETE FROM playlists; DELETE FROM kv;');
+  getDb().execSync('DELETE FROM downloads; DELETE FROM tracks; DELETE FROM albums; DELETE FROM pending_progress; DELETE FROM pending_plays; DELETE FROM year_plays; DELETE FROM local_positions; DELETE FROM playlists; DELETE FROM kv;');
 }
 
 // ---- lyrics ----
@@ -235,6 +237,18 @@ export async function getCachedLyrics(itemId: string): Promise<string | null> {
 
 export async function cacheLyrics(itemId: string, json: string) {
   await getDb().runAsync('INSERT OR REPLACE INTO lyrics (item_id, json) VALUES (?, ?)', itemId, json);
+}
+
+// ---- year in music: every finished play, kept for good (Jellyfin only keeps a count and the last date) ----
+
+export async function addYearPlay(t: Track) {
+  const play = { id: t.id, name: t.name, artist: t.artist, album: t.albumName, duration: t.duration };
+  await getDb().runAsync('INSERT INTO year_plays (played_at, json) VALUES (?, ?)', Date.now(), JSON.stringify(play));
+}
+
+export async function getYearPlays(): Promise<Play[]> {
+  const rows = await getDb().getAllAsync<{ played_at: number; json: string }>('SELECT played_at, json FROM year_plays');
+  return rows.map((r) => ({ ...(JSON.parse(r.json) as Omit<Play, 'playedAt'>), playedAt: r.played_at }));
 }
 
 // ---- recently played ----

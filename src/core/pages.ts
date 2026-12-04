@@ -1,19 +1,22 @@
 import { router } from 'expo-router';
-import { getAlbum, getAlbums, getAlbumTracks, getArtists, getGenres, getLibraries, getPlaylists, getPlaylistTracks, getRandomAlbum, getSongs, searchLibrary, getTrackArtist, addToPlaylist, type SearchResults } from '../api/library';
+import { getAlbum, getAlbums, getAlbumTracks, getArtists, getGenres, getLibraries, getPlaylists, getPlaylistTracks, getRandomAlbum, getSongs, searchLibrary, getTrackArtist, getInstantMix, getMostPlayed, addToPlaylist, type SearchResults } from '../api/library';
 import type { Album, Artist, Genre, Library, Playlist, Track } from '../api/types';
 import { getCurrent } from '../auth/SessionContext';
-import { getCachedAlbums, getCachedPlaylists, getCachedTracks, getHistory, getKv, type CachedPlaylist, type DownloadRow } from '../db/database';
+import { getCachedAlbums, getCachedPlaylists, getCachedTracks, getHistory, getKv, getYearPlays, type CachedPlaylist, type DownloadRow } from '../db/database';
 import { downloadBlock, downloadStore, downloadTracks, imageFileUri, localTrackUri, removeDownload } from '../downloads/manager';
 import { imageUrl } from '../api/urls';
 import { networkStore } from '../sync/sync';
 import { formatTime } from '../lib/store';
-import { playerStore, playQueue, playQueueIndex, queueGeneration, extendQueue } from '../player/player';
+import { playerStore, seek, playQueue, playQueueIndex, queueGeneration, extendQueue } from '../player/player';
 import { busyStore, closeQuickMenu, navStore, pop, push, withBusy, type MenuContext, type MenuItem, type Page } from './nav';
 import { selectDevice } from './devices';
 import { listSpeakers, playOnSpeaker, type Speaker } from './musicAssistant';
 import { settingsStore, updateSettings } from './settings';
 import { skinHooks } from './skinHooks';
 import { filterKey, filterTitle, type QuizFilter } from './quizFilter';
+import { loadResume, resumeStore } from './resume';
+import { summarise, type Play } from './yearStats';
+import { recentlyAdded } from './offlineFilter';
 import { currentSort, ALBUM_SORT, ALBUM_TRACK_SORT, ARTIST_SORT, GENRE_SORT, PLAYLIST_SORT, PLAYLIST_TRACK_SORT, RECENT_SORT, SONG_SORT, sortBy, sortKeyText, sortableName, type SortChoice, type SortConfig } from './sorting';
 
 const authed = () => {
@@ -319,6 +322,7 @@ const musicMenu: Page = {
     const search: MenuItem = { key: 'search', label: 'Search', open: () => searchPage };
     // What you played lately: kept on the phone, so it is there offline too.
     const recent: MenuItem = { key: 'recent', label: 'Recently Played', open: () => recentlyPlayedPage };
+    const year: MenuItem = { key: 'year', label: 'Year in Music', open: () => yearPage };
     // Offline: browse what is downloaded (Playlists are on the main menu).
     if (!ctx.online) {
       return [
@@ -329,13 +333,74 @@ const musicMenu: Page = {
         { key: 'genres', label: 'Genres', open: () => offlineGenresPage },
         { key: 'favorites', label: 'Favorites', open: () => offlineFavoritesMenu },
         recent,
+        year,
         search,
       ];
     }
     if (!libs.length) return [...coverFlow, { key: 'none', label: 'No music libraries found', chevron: false, dim: true }, recent, search];
+    const newest: MenuItem[] = [
+      { key: 'recently-added', label: 'Recently Added', open: () => recentlyAddedPage },
+      { key: 'most-played', label: 'Most Played', open: () => mostPlayedPage },
+      year,
+    ];
     // With a single music library its sections are listed here directly.
-    if (libs.length === 1) return [...coverFlow, ...libraryItems(libs[0]), recent, search];
-    return [...coverFlow, ...libs.map((l) => ({ key: l.id, label: l.name, open: () => libraryMenu(l) })), recent, search];
+    if (libs.length === 1) return [...coverFlow, ...libraryItems(libs[0]), ...newest, recent, search];
+    return [...coverFlow, ...libs.map((l) => ({ key: l.id, label: l.name, open: () => libraryMenu(l) })), ...newest, recent, search];
+  },
+};
+
+/** The 50 newest albums, newest first. */
+const recentlyAddedPage: Page = {
+  kind: 'menu', id: 'recently-added', title: 'Recently Added', empty: 'No albums', rich: true, counter: true,
+  load: async () => { const { api, session } = authed(); return recentlyAdded(await getAlbums(api, session.userId, {}), 50); },
+  items: (albums: Album[]) => {
+    const { session } = authed();
+    return albums.map((a) => ({
+      key: a.id, label: a.name, subtitle: a.artist, albumId: a.id, favId: a.id, ignoreId: a.id, favorite: a.favorite,
+      thumb: a.imageItemId ? imageUrl(session, a.imageItemId, 160) : null,
+      open: () => albumPage(a.id, a.name),
+    }));
+  },
+};
+
+/** The server's order (most played first) is the point, so this list has no sorting. */
+const mostPlayedPage: Page = {
+  kind: 'menu', id: 'most-played', title: 'Most Played', empty: 'Nothing played yet', counter: true,
+  load: async () => { const { api, session } = authed(); return getMostPlayed(api, session.userId); },
+  items: (tracks: Track[], ctx) => (!tracks.length ? [] : [
+    ...playRows(tracks, { playLabel: 'Play All' }),
+    ...tracks.map((t, i) => ({
+      key: t.id, label: t.name, favId: t.id, ignoreId: t.id, favorite: t.favorite, track: t,
+      playing: ctx.currentTrackId === t.id, action: () => playAndShow(tracks, i),
+    })),
+  ]),
+};
+
+/** Plays a mix like this song, album or artist. If there is none, what is playing carries on. */
+export const instantMix = (itemId: string) =>
+  withBusy(`mix:${itemId}`, async () => {
+    const { api, session } = authed();
+    const tracks = await getInstantMix(api, session.userId, itemId);
+    if (!tracks.length) throw new Error('No mix');
+    await playAndShow(tracks, 0);
+  });
+
+/** What the app has seen you finish this year. Starts counting from the day this was installed. */
+const yearPage: Page = {
+  kind: 'menu', id: 'year', title: 'Year in Music', empty: 'Nothing counted yet',
+  load: getYearPlays,
+  items: (plays: Play[]) => {
+    const s = summarise(plays, new Date().getFullYear());
+    if (!s.plays) return [];
+    const info = (key: string, label: string, detail?: string): MenuItem => ({ key, label, detail, chevron: false, action: () => {} });
+    const section = (title: string, list: { name: string; plays: number }[]): MenuItem[] => [
+      { ...info(title, title), header: true, icon: 'trophy' },
+      ...list.map((t, i) => info(`${title}-${i}`, `${i + 1}. ${t.name}`, String(t.plays))),
+    ];
+    return [
+      info('plays', 'Songs Played', String(s.plays)), info('minutes', 'Minutes', String(s.minutes)),
+      ...section('Top Songs', s.songs), ...section('Top Artists', s.artists), ...section('Top Albums', s.albums),
+    ];
   },
 };
 
@@ -596,6 +661,19 @@ function playRows(tracks: Track[], opts: { playLabel: string; playlist?: boolean
   ];
 }
 
+/** Adds "Resume" under Play Shuffled when this album was left part-way. Play Album stays first. */
+function withResume(rows: MenuItem[], albumId: string, list: Track[]): MenuItem[] {
+  void loadResume();
+  const spot = resumeStore.get().spots[albumId];
+  const at = spot ? list.findIndex((t) => t.id === spot.trackId) : -1;
+  if (!spot || at < 0) return rows;
+  const [play, shuffled] = rows;
+  return [play, { ...shuffled, groupEnd: false }, {
+    key: 'resume', label: 'Resume', detail: `${at + 1} · ${formatTime(spot.position)}`, icon: 'play-forward', header: true, groupEnd: true, chevron: false,
+    action: async () => { await playAndShow(list, at); await seek(spot.position); },
+  }];
+}
+
 /** Rows for a plain list of songs (Songs, Favorites, a playlist): Play and Play Shuffled first, then each song. */
 function trackItems(tracks: Track[], ctx: MenuContext, config: SortConfig, playLabel: string): MenuItem[] {
   if (!tracks.length) return [];
@@ -719,7 +797,7 @@ const albumPage = (albumId: string, title: string): Page => ({
     const list = sortBy(tracks, choice, TRACK_KEYS, (t) => t.name);
     return [
       // On Play Album / Play Shuffled, Favorite applies to the album itself.
-      ...playRows(list, { playLabel: 'Play Album', fav: { id: album.id, favorite: album.favorite } }),
+      ...withResume(playRows(list, { playLabel: 'Play Album', fav: { id: album.id, favorite: album.favorite } }), album.id, list),
       ...list.map((t, i) => ({
         key: t.id,
         label: t.name,
@@ -772,7 +850,7 @@ const offlineAlbumPage = (albumId: string, title: string): Page => ({
       .sort(sortTracks);
     if (!tracks.length) return [];
     return [
-      ...playRows(tracks, { playLabel: 'Play Album' }),
+      ...withResume(playRows(tracks, { playLabel: 'Play Album' }), albumId, tracks),
       ...tracks.map((t, i) => ({
         key: t.id, label: t.name, detail: formatTime(t.duration), track: t,
         playing: ctx.currentTrackId === t.id, action: () => playAndShow(tracks, i),

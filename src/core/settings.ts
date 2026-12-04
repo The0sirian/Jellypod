@@ -22,6 +22,7 @@ export interface Settings {
   showLyrics: boolean;
   /** Repeat mode, remembered between launches. */
   repeat: RepeatMode;
+  brickBest: number;
   /** Where a quiz clip starts. */
   quizClip: 'random' | 'start';
   /** Best Music Quiz score per theme (see quizFilter.ts filterKey). */
@@ -34,7 +35,7 @@ const KEY = 'jellypod.settings';
 
 export const settingsStore = createStore<Settings>({
   skin: 'ipod', sorts: {}, repeat: 'all',
-  offlineMode: false, wifiOnlyDownloads: true, gaplessEngine: true, appIcon: null, showLyrics: false, lyricsOffset: 0.3, quizBests: {}, quizClip: 'random',
+  offlineMode: false, wifiOnlyDownloads: true, gaplessEngine: true, appIcon: null, showLyrics: false, lyricsOffset: 0.3, quizBests: {}, quizClip: 'random', brickBest: 0,
 });
 
 let loading: Promise<void> | null = null;

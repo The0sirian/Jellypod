@@ -163,6 +163,7 @@ export type Page =
       quick?: (data: any) => QuickSetting[];
     }
   | { kind: 'nowPlaying'; id: 'now-playing'; title: string }
+  | { kind: 'brick'; id: 'brick'; title: string }
   /** Search box with the on-screen keyboard; `results` builds the list page for a typed term. */
   | { kind: 'search'; id: 'search'; title: string; results: (term: string) => Extract<Page, { kind: 'menu' }> }
   /** A Music Quiz game on one theme (see quizFilter.ts). */

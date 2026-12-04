@@ -265,7 +265,7 @@ export const mainMenu: Page = {
         action: () => withBusy('random-shuffled', playRandomShuffled),
       },
       // Works offline too, with downloaded songs.
-      { key: 'quiz', label: 'Music Quiz', open: () => quizMenu },
+      { key: 'games', label: 'Games', open: () => gamesMenu },
       // Downloads is inside Settings.
       { key: 'settings', label: 'Settings', open: () => settingsMenu },
     ];
@@ -380,6 +380,17 @@ const recentlyPlayedPage: Page = {
     trackItems(tracks, ctx, RECENT_SORT, 'Play All').map((item) =>
       !ctx.online && item.favId && !localTrackUri(item.favId) ? { ...item, dim: true } : item,
     ),
+};
+
+const brickPage: Page = { kind: 'brick', id: 'brick', title: 'Brick' };
+
+const gamesMenu: Page = {
+  kind: 'menu', id: 'games', title: 'Games',
+  items: () => [
+    { key: 'quiz', label: 'Music Quiz', open: () => quizMenu },
+    // Only the iPod skin draws it.
+    ...(skinHooks().features.coverFlow ? [{ key: 'brick', label: 'Brick', open: () => brickPage }] : []),
+  ],
 };
 
 /** A quiz game on one theme. */

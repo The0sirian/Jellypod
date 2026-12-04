@@ -51,7 +51,10 @@ const wheelActions: WheelActions = {
   search: () => {
     const { stack } = navStore.get();
     // In the Music Quiz, holding MENU is a back request (the game pauses and asks to quit), not search.
-    if (stack[stack.length - 1]?.kind === 'quiz') return input.menu();
+    const kind = stack[stack.length - 1]?.kind;
+    if (kind === 'quiz') return input.menu();
+    // A slip of the thumb mustn't end a game.
+    if (kind === 'brick') return;
     closeQuickMenu();
     push(searchPage);
   },
@@ -65,7 +68,7 @@ const wheelActions: WheelActions = {
     const { stack } = navStore.get();
     const top = stack[stack.length - 1];
     // Not in the middle of a quiz.
-    if (top?.kind === 'quiz') return;
+    if (top?.kind === 'quiz' || top?.kind === 'brick') return;
     if (top?.kind === 'nowPlaying') {
       if (speakersConfigured()) toggleDevices();
       else pop();

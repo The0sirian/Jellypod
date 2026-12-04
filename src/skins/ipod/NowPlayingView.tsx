@@ -14,7 +14,7 @@ import { playerStore, refreshVolume, seek, setRepeat, setShuffle, setVolume } fr
 import { registerInput } from '../../core/nav';
 import { deviceStore, refreshSpeakers, speakerControls, watchSpeaker } from '../../core/devices';
 import { speakerPosition } from '../../core/speakerState';
-import { Sheen, tilt } from './tilt';
+import { tilt } from './tilt';
 import { usePalette, useThemedStyles, type Palette } from './theme';
 
 type Mode = 'progress' | 'volume' | 'scrub' | 'shuffle' | 'repeat';
@@ -151,10 +151,7 @@ export function NowPlayingView({ active }: { active: boolean }) {
             { translateY: Animated.multiply(tilt.y, room * 0.3) },
             { scale: 0.97 },
           ] }}>
-            <View>
-              <Art uri={art} size={cover} />
-              <Sheen />
-            </View>
+            <Art uri={art} size={cover} />
             {/* Reflection fading into the screen. */}
             <View style={{ height: cover * REFLECTION, overflow: 'hidden' }}>
               <View style={{ transform: [{ scaleY: -1 }] }}>

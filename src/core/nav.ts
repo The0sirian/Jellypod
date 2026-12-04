@@ -252,6 +252,8 @@ export interface InputHandler {
   back?: () => boolean;
   /** The play/pause button. Return true when the screen used it itself. */
   playPause?: () => boolean;
+  /** Holding MENU or the centre button in a game: show its pause box. */
+  pauseMenu?: () => void;
 }
 
 let handler: InputHandler | null = null;
@@ -271,6 +273,12 @@ export const input = {
   select: () => (overlayHandler ?? handler)?.select(),
   playPause: () => (overlayHandler ? false : handler?.playPause?.() ?? false),
   adjust: (dir: 1 | -1) => (overlayHandler ?? handler)?.adjust?.(dir) ?? false,
+  /** True when the screen has a pause box (a popup being open counts: nothing else should happen then). */
+  pauseMenu: () => {
+    if (!handler?.pauseMenu) return false;
+    if (!overlayHandler) handler.pauseMenu();
+    return true;
+  },
   /** MENU closes an open popup first; otherwise goes back. */
   menu: () => {
     if (overlayHandler) return overlayHandler.close();

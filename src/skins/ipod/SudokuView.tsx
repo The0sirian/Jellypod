@@ -1,11 +1,17 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { registerInput } from '../../core/nav';
+import { pop, registerInput } from '../../core/nav';
 import { clashes, newPuzzle, solved, type Puzzle } from '../../core/sudoku';
+import { GameMenu } from './GameMenu';
 import { useThemedStyles, type Palette } from './theme';
 
 // The puzzle is kept while the app runs, so leaving and coming back carries on.
 let saved: Puzzle | null = null;
+
+const fresh = () => {
+  const puzzle = newPuzzle();
+  return { puzzle, at: seek(puzzle.given, 80, 1), editing: false };
+};
 
 /** The next cell that can be filled in, `step` cells along (givens are passed over). */
 function seek(given: number[], from: number, step: number): number {
@@ -27,6 +33,7 @@ export function SudokuView({ active }: { active: boolean }) {
   });
   const { puzzle, at, editing } = state;
   const done = solved(puzzle.grid);
+  const [menu, setMenu] = useState(false);
   useEffect(() => { saved = puzzle; }, [puzzle]);
 
   useEffect(() => {
@@ -41,10 +48,9 @@ export function SudokuView({ active }: { active: boolean }) {
       scroll: (d) => move(Math.sign(d)),
       adjust: (dir) => { move(dir * 9); return true; },
       select: () => setState((s) => {
-        if (!solved(s.puzzle.grid)) return { ...s, editing: !s.editing };
-        const next = newPuzzle();
-        return { puzzle: next, at: seek(next.given, 80, 1), editing: false };
+        return solved(s.puzzle.grid) ? fresh() : { ...s, editing: !s.editing };
       }),
+      pauseMenu: () => setMenu(true),
     });
     return () => registerInput(null);
   }, [active]);
@@ -70,6 +76,13 @@ export function SudokuView({ active }: { active: boolean }) {
         ))}
       </View>
       <Text style={styles.line}>{done ? 'Solved! Press centre' : editing ? 'Turn to choose, centre to set' : 'Centre picks a cell'}</Text>
+      {menu ? (
+        <GameMenu title="Sudoku" choices={[
+          { label: 'Continue', run: () => setMenu(false) },
+          { label: 'New Puzzle', run: () => { setState(fresh()); setMenu(false); } },
+          { label: 'Close Game', run: () => { setMenu(false); pop(); } },
+        ]} />
+      ) : null}
     </View>
   );
 }

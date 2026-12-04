@@ -56,7 +56,7 @@ const wheelActions: WheelActions = {
     const kind = stack[stack.length - 1]?.kind;
     if (kind === 'quiz') return input.menu();
     // A slip of the thumb mustn't end a game.
-    if (kind === 'brick' || kind === 'snake' || kind === 'solitaire' || kind === 'sudoku') return;
+    if (kind === 'brick' || kind === 'snake' || kind === 'solitaire' || kind === 'sudoku') return void input.pauseMenu();
     closeQuickMenu();
     push(searchPage);
   },
@@ -64,7 +64,7 @@ const wheelActions: WheelActions = {
   select: input.select,
   menu: input.menu,
   // Only opens where the current screen has quick settings.
-  longSelect: () => { if (canOpenQuickMenu()) openQuickMenu(); },
+  longSelect: () => { if (!input.pauseMenu() && canOpenQuickMenu()) openQuickMenu(); },
   // Hold play/pause: straight to Now Playing from anywhere. Hold it there for the device list (without Music Assistant: back).
   nowPlaying: () => {
     const { stack } = navStore.get();

@@ -27,6 +27,8 @@ export interface IpodSettings {
   nowPlayingTheme: ThemeChoice;
   coverFlowTheme: ThemeChoice;
   textScroll: TextScroll;
+  /** The Now Playing cover moves with the phone. */
+  parallax: boolean;
   /** Body grain, 0 (smooth) to 1 (full). */
   textureStrength: number;
 }
@@ -37,7 +39,7 @@ const APP_KEY = 'jellypod.settings';
 
 export const ipodSettingsStore = createStore<IpodSettings>({
   bodyColor: DEFAULT_BODY, clicker: 'vibration', uiTheme: 'light', nowPlayingTheme: 'light', coverFlowTheme: 'dark',
-  textScroll: 'loop', textureStrength: 1, accentColor: '', wheelColor: '', centerColor: '', labelColor: '',
+  textScroll: 'loop', textureStrength: 1, parallax: false, accentColor: '', wheelColor: '', centerColor: '', labelColor: '',
 });
 
 let loading: Promise<void> | null = null;

@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image as ExpoImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Accelerometer } from 'expo-sensors';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { ProgressBar, RepeatIcon, ShuffleIcon } from './drawn';
 import { MarqueeText } from './MarqueeText';
 import { LyricsView } from './LyricsView';
@@ -14,6 +15,7 @@ import { playerStore, refreshVolume, seek, setRepeat, setShuffle, setVolume } fr
 import { registerInput } from '../../core/nav';
 import { deviceStore, refreshSpeakers, speakerControls, watchSpeaker } from '../../core/devices';
 import { speakerPosition } from '../../core/speakerState';
+import { ipodSettingsStore } from './settings';
 import { usePalette, useThemedStyles, type Palette } from './theme';
 
 type Mode = 'progress' | 'volume' | 'scrub' | 'shuffle' | 'repeat';
@@ -55,6 +57,8 @@ export function NowPlayingView({ active }: { active: boolean }) {
       tap.current.time = now;
     }
   };
+
+  const tilt = useParallax(active && !haveLyrics);
 
   const [mode, setMode] = useState<Mode>('progress');
   const [scrubPos, setScrubPos] = useState<number | null>(null);
@@ -142,7 +146,14 @@ export function NowPlayingView({ active }: { active: boolean }) {
         {box.w > 0 ? (
           // The tilt lives inside its own clipped box, so any iOS 3D layering stays within the cover area.
           <View style={{ width: cover + room * 2, height: cover * (1 + REFLECTION) + room * 2, padding: room, marginLeft: -room, overflow: 'hidden' }}>
-          <View style={{ width: cover, height: cover * (1 + REFLECTION), transform: [{ perspective: 600 }, { rotateY: `${TILT_DEG}deg` }, { scale: 0.97 }] }}>
+          <Animated.View style={{ width: cover, height: cover * (1 + REFLECTION), transform: [
+            { perspective: 600 },
+            { rotateY: tilt.x.interpolate({ inputRange: [-1, 1], outputRange: [`${TILT_DEG - PARALLAX_DEG}deg`, `${TILT_DEG + PARALLAX_DEG}deg`] }) },
+            { rotateX: tilt.y.interpolate({ inputRange: [-1, 1], outputRange: [`${-PARALLAX_DEG}deg`, `${PARALLAX_DEG}deg`] }) },
+            { translateX: Animated.multiply(tilt.x, room / 2) },
+            { translateY: Animated.multiply(tilt.y, room / 2) },
+            { scale: 0.97 },
+          ] }}>
             <Art uri={art} size={cover} />
             {/* Reflection fading into the screen. */}
             <View style={{ height: cover * REFLECTION, overflow: 'hidden' }}>
@@ -151,7 +162,7 @@ export function NowPlayingView({ active }: { active: boolean }) {
               </View>
               <LinearGradient colors={palette.fade} locations={[0, 0.9]} style={StyleSheet.absoluteFill} />
             </View>
-          </View>
+          </Animated.View>
           </View>
         ) : null}
 
@@ -189,6 +200,30 @@ export function NowPlayingView({ active }: { active: boolean }) {
       </View>
     </View>
   );
+}
+
+/** How far the phone is turned (x) and tipped (y), each -1..1, while Cover Parallax is on. */
+function useParallax(active: boolean) {
+  const on = ipodSettingsStore.use((s) => s.parallax) && active;
+  const [tilt] = useState(() => ({ x: new Animated.Value(0), y: new Animated.Value(0) }));
+  useEffect(() => {
+    if (!on) return;
+    // Measured against a slowly following baseline, so however the phone is held becomes the middle.
+    let base: { x: number; y: number } | null = null;
+    const now = { x: 0, y: 0 };
+    Accelerometer.setUpdateInterval(33);
+    const sub = Accelerometer.addListener((g) => {
+      base ??= { x: g.x, y: g.y };
+      for (const axis of ['x', 'y'] as const) {
+        base[axis] += (g[axis] - base[axis]) * 0.02;
+        const target = Math.max(-1, Math.min(1, (g[axis] - base[axis]) * 4));
+        now[axis] += (target - now[axis]) * 0.25;
+        tilt[axis].setValue(now[axis]);
+      }
+    });
+    return () => { sub.remove(); tilt.x.setValue(0); tilt.y.setValue(0); };
+  }, [on, tilt]);
+  return tilt;
 }
 
 /** What Now Playing draws: the iPhone's player, or the selected speaker's. */
@@ -272,6 +307,8 @@ const DOUBLE_TAP_MS = 320;
 /** Cover turned slightly away on its right edge, like the original. */
 const TILT_DEG = 18;
 const REFLECTION = 0.22;
+/** The most Cover Parallax turns the cover either way. */
+const PARALLAX_DEG = 10;
 /** Margin around the tilted cover, as a fraction of its size. */
 const TILT_ROOM = 0.05;
 const STATUS_ICON = 14;

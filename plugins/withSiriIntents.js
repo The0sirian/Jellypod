@@ -18,6 +18,10 @@ module.exports = function withSiriIntents(config) {
   ]);
   return withXcodeProject(config, (cfg) => {
     const name = cfg.modRequest.projectName;
+    // The Siri actions and their shortcuts list need iOS 17.
+    for (const { buildSettings } of Object.values(cfg.modResults.pbxXCBuildConfigurationSection())) {
+      if (buildSettings?.PRODUCT_NAME) buildSettings.IPHONEOS_DEPLOYMENT_TARGET = '17.0';
+    }
     for (const file of FILES) {
       IOSConfig.XcodeUtils.addBuildSourceFileToGroup({
         filepath: `${name}/${file}`,

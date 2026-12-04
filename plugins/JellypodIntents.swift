@@ -21,7 +21,11 @@ extension ForegroundContinuableIntent {
     // Waits up to 20 s for the answer; a link nobody has taken after 4 s means the app's code is not running.
     for tick in 1...80 {
       try await Task.sleep(nanoseconds: 250_000_000)
-      if let result = store.string(forKey: "jellypodLinkResult") { return .result(dialog: "\(result)") }
+      if let result = store.string(forKey: "jellypodLinkResult") {
+        // iOS may suspend the app once the action returns, so the music gets a moment to be heard first.
+        if result == "Playing" { try await Task.sleep(nanoseconds: 2_000_000_000) }
+        return .result(dialog: "\(result)")
+      }
       // The link stays behind, and the app plays it once it is on screen.
       if tick == 16 && store.string(forKey: "jellypodPendingLink") != nil { throw needsToContinueInForegroundError() }
     }

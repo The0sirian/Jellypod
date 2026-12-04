@@ -87,7 +87,8 @@ private func jellyfin(_ path: String, _ query: [String: String]) async throws ->
   var components = URLComponents(string: base + path)
   components?.queryItems = query.merging(["userId": user]) { a, _ in a }.map { URLQueryItem(name: $0.key, value: $0.value) }
   // A "+" in a name would otherwise arrive as a space.
-  components?.percentEncodedQuery = components?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+  let encoded = components?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+  components?.percentEncodedQuery = encoded
   guard let url = components?.url else { throw SpeakerError("The Jellyfin address is not valid") }
   var request = URLRequest(url: url)
   let device = session["deviceId"] as? String ?? "jellypod-siri"

@@ -27,11 +27,8 @@ export interface Speaker {
   can_group_with?: string[];
 }
 
-/** A speaker with the others that play along, kept to start again in one go. */
-export interface SavedGroup { name: string; leader: string; members: string[] }
-
 /** hidden: speakers switched off in App Settings, left out of the device list and Play On. */
-export const maStore = createStore<{ server: string; token: string; recent: string[]; hidden: string[]; groups: SavedGroup[] }>({ server: '', token: '', recent: [], hidden: [], groups: [] });
+export const maStore = createStore<{ server: string; token: string; recent: string[]; hidden: string[] }>({ server: '', token: '', recent: [], hidden: [] });
 export const speakersConfigured = () => !!(maStore.get().server && maStore.get().token);
 
 let loaded: Promise<void> | null = null;
@@ -45,7 +42,7 @@ export async function saveMusicAssistant(patch: Partial<ReturnType<typeof maStor
 }
 
 export async function forgetMusicAssistant() {
-  maStore.set({ server: '', token: '', recent: [], hidden: [], groups: [] });
+  maStore.set({ server: '', token: '', recent: [], hidden: [] });
   await SecureStore.deleteItemAsync(KEY);
 }
 

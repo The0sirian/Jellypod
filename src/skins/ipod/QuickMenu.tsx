@@ -2,9 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Speaker } from '../../core/musicAssistant';
-import { applyGroup } from '../../core/speakerGroup';
 import type { Track } from '../../api/types';
 import {
   clearUpNext, moveInQueue, playerStore, removeFromQueue, setRepeat, setShuffle,
@@ -333,18 +332,8 @@ function devicesContext(page: Page | undefined): QuickContext | null {
     value: () => (s?.player_id === deviceStore.get().speaker?.player_id ? '✓' : s?.playback_state === 'playing' ? 'Playing' : ''),
     next: () => { selectDevice(s); closeQuickMenu(); },
   });
-  const groups: QuickSetting[] = maStore.get().groups.map((g) => ({
-    key: `group-${g.name}`,
-    label: g.name,
-    speaker: true,
-    value: () => 'Group',
-    next: () => {
-      closeQuickMenu();
-      applyGroup(g).then(selectDevice, (e) => Alert.alert(`Couldn’t start ${g.name}`, e instanceof Error ? e.message : undefined));
-    },
-  }));
   return {
-    id: `devices-${speakers.length}-${groups.length}`, title: 'Devices', settings: [row(null), ...speakers.map(row), ...groups],
+    id: `devices-${speakers.length}`, title: 'Devices', settings: [row(null), ...speakers.map(row)],
     start: speakers.findIndex((s) => s.player_id === speaker?.player_id) + 1,
   };
 }

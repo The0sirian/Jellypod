@@ -35,7 +35,6 @@ Cover Flow and the Songs, Albums, Artists and Playlists lists show which item is
 - **Sync Offline Data** also finds downloaded songs the server no longer has, and asks whether to remove them. A deleted playlist never removes downloads. It shows how far it is, and also refreshes covers, lyrics and songs that moved to another album. **Not Downloaded** (App Settings) lists what is not on the phone yet.
 - **Playlists:** hold the centre button on a song in a playlist for **Remove from Playlist**. **Add to Playlist** starts with **New Playlist…**.
 - **Jump to Letter:** hold the centre button on a list sorted by name.
-- **Saved speaker groups:** **Save This Group…** on Group Speakers; start it from the device list, delete it under App Settings → Music Assistant.
 - **Connection Check** (App Settings) says whether the network, Jellyfin or Music Assistant is the problem.
 - **Skip Ignored** (App Settings): shuffles, mixes and quizzes leave ignored music out; what you pick yourself still plays.
 

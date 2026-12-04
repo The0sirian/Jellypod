@@ -157,8 +157,9 @@ final class GaplessEngine: NSObject {
     wantsPlaying = true
     activateSession()
     if scheduled.isEmpty {
-      // Nothing is queued on the node (the queue ended, or the engine was reset): start the current song again.
-      startItem(current, frame: 0, play: false)
+      // Nothing is queued on the node (the queue ended, or it was interrupted): carry on from the held position.
+      let rate = file(at: current)?.processingFormat.sampleRate ?? 0
+      startItem(current, frame: AVAudioFramePosition(heldTime * rate), play: false)
     }
     startEngineIfNeeded()
     // (Playing a node whose engine isn't running raises an exception, which would end the app.)
@@ -386,7 +387,9 @@ final class GaplessEngine: NSObject {
     let played = Double(playerTime.sampleTime - head.base) / rate
     let start = Double(head.startFrame) / rate
     let end = Double(head.startFrame + head.frames) / rate
-    return max(0, min(start + max(0, played), end))
+    // Kept: when iOS stops the node (a call, Siri) it can no longer be asked, and this is where to carry on.
+    heldTime = max(0, min(start + max(0, played), end))
+    return heldTime
   }
 
   private func durationOfCurrent() -> Double {
@@ -463,8 +466,7 @@ final class GaplessEngine: NSObject {
     guard let rawType = typeNumber, let type = AVAudioSession.InterruptionType(rawValue: rawType) else { return }
     q.async {
       if type == .began {
-        if self.wantsPlaying { self.interrupted = true }
-        self.pauseNow()
+        self.suspend()
       } else if self.interrupted {
         self.interrupted = false
         let options = AVAudioSession.InterruptionOptions(rawValue: optionValue ?? 0)
@@ -488,9 +490,17 @@ final class GaplessEngine: NSObject {
       }
       return
     }
-    // The call may have dropped what was on the node: queue it again from where it stopped.
-    rescheduleFromCurrent()
     startPlayback()
+  }
+
+  /// A call or Siri took the audio: pause, and drop what is on the node (iOS may have thrown it away already).
+  private func suspend() {
+    if wantsPlaying { interrupted = true }
+    pauseNow()
+    generation += 1
+    if attached { node.stop() }
+    scheduled.removeAll()
+    scheduledFrames = 0
   }
 
   @objc private func handleRouteChange(_ notification: Notification) {
@@ -507,6 +517,13 @@ final class GaplessEngine: NSObject {
     q.async {
       let wasPlaying = self.wantsPlaying
       guard !self.urls.isEmpty, let f = self.file(at: self.current) else { return }
+      // During a call the engine can't be started; trying reports an error, and the app then restarts the song.
+      if wasPlaying && (try? AVAudioSession.sharedInstance().setActive(true)) == nil {
+        self.connectedFormat = nil
+        self.suspend()
+        return
+      }
+      if self.interrupted { self.connectedFormat = nil; return }
       let frame = AVAudioFramePosition(self.lastTime * f.processingFormat.sampleRate)
       self.connectedFormat = nil
       self.startItem(self.current, frame: frame, play: wasPlaying)

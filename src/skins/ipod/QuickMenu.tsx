@@ -193,10 +193,14 @@ function mixSettings(id: string | null | undefined): QuickSetting[] {
   }];
 }
 
-/** Play Next / Add to Queue for the highlighted song. */
+const addToPlaylistSettings = (track: Track): QuickSetting[] =>
+  (networkStore.get().online ? [{ key: 'add-playlist', label: 'Add to Playlist', value: () => '', next: () => openAddToPlaylist(track) }] : []);
+
+/** Add to Playlist, Play Next and Add to Queue for the highlighted song. */
 function songQueueSettings(track: Track): QuickSetting[] {
   const run = (option: 'next' | 'add') => () => { void queueSong(track, option); closeQuickMenu(); };
   return [
+    ...addToPlaylistSettings(track),
     { key: 'play-next', label: 'Play Next', value: () => '', next: run('next') },
     { key: 'add-queue', label: 'Add to Queue', value: () => '', next: run('add') },
   ];
@@ -252,7 +256,7 @@ function trackSettings(track: Track | undefined): QuickSetting[] {
   return [
     ...(track.albumId ? [{ key: 'go-album', label: 'Go to Album', value: () => '', next: run(() => goToAlbum(track)) }] : []),
     { key: 'go-artist', label: 'Go to Artist', value: () => '', next: run(() => goToArtist(track)) },
-    ...(networkStore.get().online ? [{ key: 'add-playlist', label: 'Add to Playlist', value: () => '', next: () => openAddToPlaylist(track) }] : []),
+    ...addToPlaylistSettings(track),
   ];
 }
 

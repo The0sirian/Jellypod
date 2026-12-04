@@ -44,7 +44,6 @@ Cover Flow and the Songs, Albums, Artists and Playlists lists show which item is
 - Hold the centre button: **Instant Mix**, and **Ignore** (saved on the server as a dislike; not yet used to skip anything).
 - Album pages get a **Resume** row when you left them part-way.
 - **App Settings > Storage** shows what downloads take, per album.
-- **Hold** switch (bottom right of the iPod): locks the wheel and screen.
 - Offline plays are each sent to Jellyfin when you are back online.
 
 ## Features
@@ -93,7 +92,7 @@ src/
 Set the server address and a long-lived access token under App Settings → Music Assistant. In the iPod skin, hold the
 centre button on an album in an album list for **Play Now** (on the iPhone) or **Play On** (a speaker). Cover Flow has both too, and so do playlists, **Random Album** and **Shuffle All Songs**.
 
-The device Now Playing shows is the active player: what you start (and Play Next / Add to Queue) goes there, and menu titles show its name. Siri always plays on the iPhone. Hold the centre button on a speaker's Now Playing for **Group Speakers**. Hold (the switch) turns the screen into a dark, drifting cover to spare the display. On Now Playing, swipe left or right to change player, down for the device list, up for search (up and down scroll the lyrics instead while they show). You can also drag the progress bar and tap the shuffle and repeat icons. What the iPhone is
+The device Now Playing shows is the active player: what you start (and Play Next / Add to Queue) goes there, and menu titles show its name. Siri always plays on the iPhone. Hold the centre button on a speaker's Now Playing for **Group Speakers**. On Now Playing, swipe left or right to change player, down for the device list, up for search (up and down scroll the lyrics instead while they show). You can also drag the progress bar and tap the shuffle and repeat icons. What the iPhone is
 playing is never moved to a speaker. 
 Now Playing's title is the device shown (iPhone or a speaker): tap it, or hold **▶❚❚** there, for the list of devices. Speakers can be switched off under App Settings → Music Assistant. The wheel and its buttons then control that speaker; switching starts or stops nothing.
 
@@ -220,7 +219,7 @@ npm run typecheck
 - **Recently Played:** in the Music menu, the songs you played lately, most recent first (kept on the phone, so it also works offline for downloaded songs).
 
 - **Lock screen / Control Centre:** shows the cover, title, artist and a working progress bar with scrubbing, plus a next button. (iOS showed "LIVE" with no bar before, because the song's length wasn't known yet when the lock screen was switched on; it now says it is not a live stream.)
-- **Queue:** hold the centre button on Now Playing > **Queue**. Select a song to jump to it. Hold the centre button on a row for Move Up, Move Down, Remove, Favorite, and Clear Queue. On any song row in a list, hold the centre button for **Play Next** and **Add to Queue**.
+- **Queue:** hold the centre button on Now Playing > **Queue**. Select a song to jump to it. Hold the centre button on a row for Move Up, Move Down, Remove, Favorite, and Clear Queue. On any song row in a list, hold the centre button for **Add to Playlist**, **Play Next** and **Add to Queue**.
 - **Library cache:** the album, artist, song, genre and playlist lists you open are also saved on the phone, so they appear at once (even right after the app starts) and refresh quietly behind that, exactly as many requests as before. Signing out clears them.
 - **Play on Speaker (Siri / Shortcuts action):** starts an album, playlist, artist, genre, song or your favorites on a Music Assistant speaker, with shuffle and repeat, without opening the app. The iPhone must be unlocked.
 - **Siri play actions (iOS 17+):** Play Album, Playlist, Artist, Song, Favorites, Random Album and Shuffle My Music play on the iPhone without opening the app, as long as Jellypod is still open in the background. If it was swiped away, Siri asks to open it first.

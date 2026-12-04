@@ -29,6 +29,17 @@ Cover Flow and the Songs, Albums, Artists and Playlists lists show which item is
 - **Music:** Cover Flow, Albums, Artists, Songs, Genres, Favorites and **Search** (opens the keyboard; shows matching albums, then songs, then artists, or artists first when you type an artist's name, each with its cover and an icon for artist, album or song). Album and playlist lists show covers; every album, playlist and song list starts with **Play Album** / **Play Playlist** / **Play All** and **Play Shuffled**. To download an album, hold the centre button on it: **Download** is the last quick setting, so it can't be hit by accident (press it again on a downloaded album to remove it, after a confirmation).
 - **Downloads** (inside **Settings**): has **Wi-Fi Only** (on: downloads wait while the phone is on mobile data and carry on by themselves on Wi-Fi; waiting downloads show "Waiting for Wi-Fi"). Works offline: Shuffle Songs, albums, Delete All. **Download All** opens a list: **All Music**, then **All A**, **All B**, **All C**, and so on, so you can split the library into small jobs. Each letter shows how many of its albums are already started. Choosing a letter queues all albums starting with it; choose more while one is running and they wait their turn (shown as Queued), and **Stop** at the top ends the job. Letters are queued one at a time, so the queue stays short. It runs while the app is open; choose the letters again later to continue (albums already downloaded are skipped). While something is still downloading, a **Download Queue** row appears at the top (centre button pauses or resumes a download).
 
+## Extras
+
+- **Games** (main menu): Music Quiz, with a **Clip** row (Random Part or Start of Song, separate best scores), and **Brick** (wheel moves, centre launches and pauses).
+- **Music** menu: **Recently Added**, **Most Played** and **Year in Music** (counted by the app from finished plays).
+- Hold the centre button: **Instant Mix**, and **Ignore** (saved on the server as a dislike; not yet used to skip anything).
+- Album pages get a **Resume** row when you left them part-way.
+- **App Settings > Storage** shows what downloads take, per album.
+- **Hold** switch (bottom right of the iPod): locks the wheel and screen.
+- **Visualiser (test)** on Now Playing: an experiment.
+- Offline plays are each sent to Jellyfin when you are back online.
+
 ## Features
 
 - Sign in with server URL, username and password. The session is kept in the iOS Keychain (`expo-secure-store`).

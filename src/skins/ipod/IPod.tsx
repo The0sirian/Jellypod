@@ -9,6 +9,8 @@ import { StatusBar } from 'expo-status-bar';
 import { next, playerStore, previous, seek, togglePlay } from '../../player/player';
 import { BODY_TEXTURE, ClickWheel, type WheelActions } from './ClickWheel';
 import { counterStore, input, navStore, closeQuickMenu, openDevices, openQuickMenu, pop, push, quickMenuStore, resetNav } from '../../core/nav';
+import { BootScreen } from './BootScreen';
+import { HoldSwitch } from './HoldSwitch';
 import { QuickMenu, canOpenQuickMenu } from './QuickMenu';
 import { ScreenStack } from './ScreenStack';
 import { mainMenu, nowPlayingPage, searchPage } from '../../core/pages';
@@ -93,7 +95,7 @@ const swipeBack = PanResponder.create({
   onPanResponderRelease: (_e, g) => { if (g.dx > 60 || g.vx > 0.5) input.menu(); },
 });
 
-function TitleBar({ title, device }: { title: string; device: boolean }) {
+function TitleBar({ title, device, locked }: { title: string; device: boolean; locked: boolean }) {
   // On Now Playing with Music Assistant set up, the title is the device shown; tapping it opens the list.
   maStore.use((s) => s.token);
   const speaker = deviceStore.use((s) => s.speaker);
@@ -123,6 +125,7 @@ function TitleBar({ title, device }: { title: string; device: boolean }) {
       {/* Which item of the list is highlighted, e.g. "12 / 340". */}
       {counter ? <Text numberOfLines={1} style={[styles.counter, { color: palette.titleText }]}>{counter}</Text> : null}
       <View style={styles.titleIcons}>
+        {locked ? <Ionicons name="lock-closed" size={12} color={palette.titleText} accessibilityLabel="Hold is on" /> : null}
         {hasTrack ? (playing ? <PlayIcon size={12} /> : <PauseIcon size={12} />) : null}
         <Battery level={level} height={12} />
       </View>
@@ -138,6 +141,9 @@ export function IPod() {
   const textureStrength = ipodSettingsStore.use((s) => s.textureStrength);
   const { width: winW, height: winH } = useWindowDimensions();
   const [size, setSize] = useState({ w: 0, h: 0 });
+  const [held, setHeld] = useState(false);
+  // Swallows every touch while Hold is on. The lock screen and headphone buttons still work.
+  const blocker = held ? <View style={StyleSheet.absoluteFill} onStartShouldSetResponder={() => true} /> : null;
 
   useTiltSensor();
 
@@ -171,15 +177,19 @@ export function IPod() {
       <View style={styles.body} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
         {size.h > 0 && page ? (
           <>
-            <View {...swipeBack.panHandlers} style={[styles.screenBezel, { height: screenHeight }]}>
+            <View {...(held ? {} : swipeBack.panHandlers)} style={[styles.screenBezel, { height: screenHeight }]}>
               <View style={[styles.screen, { backgroundColor: palette.bg }]}>
-                <TitleBar title={page.title} device={page.kind === 'nowPlaying'} />
+                <TitleBar title={page.title} device={page.kind === 'nowPlaying'} locked={held} />
                 <ScreenStack />
                 <QuickMenu />
+                <BootScreen />
               </View>
+              {blocker}
             </View>
             <View style={styles.wheelArea}>
               <ClickWheel size={wheelSize} actions={wheelActions} />
+              {blocker}
+              <HoldSwitch on={held} onChange={setHeld} color={theme.label} />
             </View>
           </>
         ) : null}

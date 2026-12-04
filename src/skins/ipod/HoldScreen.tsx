@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { Animated, Easing, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useArtwork } from '../../components/useArtwork';
 import { deviceStore, watchSpeaker } from '../../core/devices';
 import { playerStore } from '../../player/player';
@@ -18,6 +18,11 @@ export function HoldScreen({ onRelease, bottom }: { onRelease: () => void; botto
   const id = deviceStore.use((s) => s.speaker?.player_id);
   const speakerArt = deviceStore.use((s) => s.state?.image);
   const art = id ? speakerArt : localArt;
+  const title = deviceStore.use((s) => s.state?.title);
+  const artist = deviceStore.use((s) => s.state?.artist);
+  const album = deviceStore.use((s) => s.state?.album);
+  const song = id ? title && { title, artist, album } : local && { title: local.name, artist: local.artist, album: local.albumName };
+  const cover = Math.min(width, height) * 0.6;
   useEffect(() => (id ? watchSpeaker(id) : undefined), [id]);
 
   const [x] = useState(() => new Animated.Value(0));
@@ -44,6 +49,14 @@ export function HoldScreen({ onRelease, bottom }: { onRelease: () => void; botto
         </Animated.View>
       ) : null}
       <View style={styles.dim} />
+      {song ? (
+        <View style={styles.song}>
+          {art ? <Image source={{ uri: art }} style={{ width: cover, height: cover, opacity: 0.8, marginBottom: 14 }} contentFit="cover" transition={800} /> : null}
+          <Text numberOfLines={2} style={styles.title}>{song.title}</Text>
+          <Text numberOfLines={1} style={styles.line}>{song.artist}</Text>
+          <Text numberOfLines={1} style={styles.line}>{song.album}</Text>
+        </View>
+      ) : null}
       <View style={[styles.switch, { bottom }]}>
         <HoldSwitch on onChange={onRelease} color="#666" />
       </View>
@@ -54,5 +67,8 @@ export function HoldScreen({ onRelease, bottom }: { onRelease: () => void; botto
 const styles = StyleSheet.create({
   screen: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#000', overflow: 'hidden' },
   dim: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.65)' },
+  song: { position: 'absolute', left: 24, right: 24, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  title: { color: '#bbb', fontSize: 18, fontWeight: '700', textAlign: 'center' },
+  line: { color: '#888', fontSize: 14, fontWeight: '600', textAlign: 'center' },
   switch: { position: 'absolute', left: 18, right: 18, height: 30, opacity: 0.5 },
 });

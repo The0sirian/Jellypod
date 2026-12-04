@@ -25,3 +25,15 @@ export async function toggleMember(leaderId: string, id: string) {
   });
   groupStore.set({ members: joined ? members.filter((m) => m !== id) : [...members, id] });
 }
+
+export interface MemberVolume { id: string; name: string; volume: number }
+
+/** The speaker and those playing along, each with its volume (0..1). */
+export async function groupVolumes(leaderId: string): Promise<MemberVolume[]> {
+  const all = await listAllSpeakers();
+  const members = all.find((s) => s.player_id === leaderId)?.group_members ?? [];
+  return [leaderId, ...members.filter((m) => m !== leaderId)].flatMap((id) => {
+    const s = all.find((x) => x.player_id === id);
+    return s ? [{ id, name: s.name, volume: (s.volume_level ?? 0) / 100 }] : [];
+  });
+}

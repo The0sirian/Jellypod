@@ -16,13 +16,15 @@ import { formatTime } from '../../lib/store';
 import { playerStore, refreshVolume, seek, setRepeat, setShuffle, setVolume } from '../../player/player';
 import { openDevices, push, registerInput } from '../../core/nav';
 import { searchPage } from '../../core/pages';
-import { speakersConfigured } from '../../core/musicAssistant';
-import { cycleDevice, deviceStore, preloadNeighbours, refreshSpeakers, speakerControls, watchSpeaker } from '../../core/devices';
+import { speakersConfigured, type Speaker } from '../../core/musicAssistant';
+import { groupVolumes, type MemberVolume } from '../../core/speakerGroup';
+import { GroupVolume } from './GroupVolume';
+import { cycleDevice, deviceStore, preloadNeighbours, refreshSpeakers, seenState, setMemberVolume, speakerControls, watchSpeaker } from '../../core/devices';
 import { speakerPosition } from '../../core/speakerState';
 import { tilt } from './tilt';
 import { usePalette, useThemedStyles, type Palette } from './theme';
 
-type Mode = 'progress' | 'volume' | 'scrub' | 'shuffle' | 'repeat';
+type Mode = 'progress' | 'group' | 'volume' | 'scrub' | 'shuffle' | 'repeat';
 const SHUFFLE_CHOICES = [{ value: false, label: 'Off' }, { value: true, label: 'On' }];
 const REPEAT_CHOICES = [{ value: 'off', label: 'Off' }, { value: 'one', label: 'One' }, { value: 'all', label: 'All' }] as const;
 
@@ -37,35 +39,49 @@ const OVERLAY_MS = 2500;
  * shuffle/repeat status in the corner, and a single time–bar–time row at the bottom.
  * Wheel: turn = volume. Centre button: scrubbing, where turning seeks.
  */
-/** Where the card is while swiping to another player: 0 in place, -1 and 1 a whole screen to the left and right. */
-const slide = new Animated.Value(0);
+/** The width the cards were last laid out at, so a new card draws its cover from the first frame. */
+let lastBox = { w: 0, h: 0 };
 
-/** The current player's card leaves the way the finger went and the next one follows it in. */
-function slideTo(dir: 1 | -1) {
-  const move = (toValue: number) => Animated.timing(slide, { toValue, duration: 140, useNativeDriver: true });
-  move(-dir).start(() => {
-    cycleDevice(dir);
-    slide.setValue(dir);
-    move(0).start();
-  });
-}
-
+/** While swiping to another player both cards are drawn, side by side, and move together. */
 export function NowPlayingView({ active }: { active: boolean }) {
   const { width } = useWindowDimensions();
   const [w, setW] = useState(width);
   const palette = usePalette();
+  const speaker = deviceStore.use((s) => s.speaker);
+  const [leaving, setLeaving] = useState<{ speaker: Speaker | null; dir: 1 | -1 } | null>(null);
+  const [progress] = useState(() => new Animated.Value(1));
+  const swipe = (dir: 1 | -1) => {
+    progress.setValue(0);
+    setLeaving({ speaker, dir });
+    cycleDevice(dir);
+  };
+  useEffect(() => {
+    if (!leaving) return;
+    Animated.timing(progress, { toValue: 1, duration: 260, useNativeDriver: true }).start(({ finished }) => { if (finished) setLeaving(null); });
+  }, [leaving, progress]);
+
+  const key = speaker?.player_id ?? 'iphone';
+  const old = leaving && (leaving.speaker?.player_id ?? 'iphone') !== key ? leaving : null;
+  const cards = [
+    // Keyed by player, so the card that leaves is the very one that was on screen.
+    ...(old ? [{ key: old.speaker?.player_id ?? 'iphone', pinned: old.speaker, range: [0, -old.dir * w] }] : []),
+    { key, pinned: undefined, range: [old ? old.dir * w : 0, 0] },
+  ];
   return (
     <View style={{ flex: 1, overflow: 'hidden', backgroundColor: palette.bg }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
-      <Animated.View style={{ flex: 1, transform: [{ translateX: slide.interpolate({ inputRange: [-1, 1], outputRange: [-w, w] }) }] }}>
-        <PlayerCard active={active} />
-      </Animated.View>
+      {cards.map((c) => (
+        <Animated.View key={c.key} style={[StyleSheet.absoluteFill, { transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: c.range }) }] }]}>
+          <PlayerCard active={active && c.pinned === undefined} pinned={c.pinned} onSwipe={swipe} />
+        </Animated.View>
+      ))}
     </View>
   );
 }
 
-function PlayerCard({ active }: { active: boolean }) {
+/** `pinned`: the player this card keeps showing while it slides out (otherwise the active one). */
+function PlayerCard({ active, pinned, onSwipe }: { active: boolean; pinned?: Speaker | null; onSwipe: (dir: 1 | -1) => void }) {
   const { styles, palette } = useThemedStyles(makeStyles);
-  const { track, position, duration, volume, shuffle, repeat, counter, error, art, speaker, doSeek, doVolume, doShuffle, doRepeat } = useShownDevice(active);
+  const { track, position, duration, volume, shuffle, repeat, counter, error, art, speaker, doSeek, doVolume, doShuffle, doRepeat } = useShownDevice(active, pinned);
   // Synced lyrics replace the cover and song info while on (Quick Settings > Lyrics), for songs that have them.
   const showLyrics = settingsStore.use((s) => s.showLyrics);
   const lyricsTrack = lyricsStore.use((s) => s.trackId);
@@ -86,7 +102,7 @@ function PlayerCard({ active }: { active: boolean }) {
     // Swipes: left and right change the player, down lists the players, up searches. Up and down scroll lyrics instead.
     if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(dy) * 1.5) {
       // From the left edge it is "back" (see IPod).
-      if (tap.current.x >= EDGE_PX && speakersConfigured()) slideTo(dx < 0 ? 1 : -1);
+      if (tap.current.x >= EDGE_PX && speakersConfigured()) onSwipe(dx < 0 ? 1 : -1);
       return;
     }
     if (Math.abs(dy) > SWIPE_PX && Math.abs(dy) > Math.abs(dx) * 1.5) {
@@ -114,15 +130,19 @@ function PlayerCard({ active }: { active: boolean }) {
 
   const [mode, setMode] = useState<Mode>('progress');
   const [scrubPos, setScrubPos] = useState<number | null>(null);
-  const [box, setBox] = useState({ w: 0, h: 0 });
+  const [box, setBox] = useState(lastBox);
+  // The bars of a speaker group (volume), and which one the wheel turns.
+  const [members, setMembers] = useState<MemberVolume[]>([]);
+  const [row, setRow] = useState(0);
+  const others = deviceStore.use((s) => s.state?.others ?? 0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Latest values for the wheel handler, updated after each render (not during it).
-  const state = useRef({ mode, scrubPos, position, duration, volume, speaker, doSeek, doVolume, shuffle, repeat, doShuffle, doRepeat });
-  useLayoutEffect(() => { state.current = { mode, scrubPos, position, duration, volume, speaker, doSeek, doVolume, shuffle, repeat, doShuffle, doRepeat }; });
+  const state = useRef({ members, row, others, mode, scrubPos, position, duration, volume, speaker, doSeek, doVolume, shuffle, repeat, doShuffle, doRepeat });
+  useLayoutEffect(() => { state.current = { members, row, others, mode, scrubPos, position, duration, volume, speaker, doSeek, doVolume, shuffle, repeat, doShuffle, doRepeat }; });
 
-  const backToProgressLater = () => {
+  const backToProgressLater = (after = OVERLAY_MS) => {
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => { setMode('progress'); setScrubPos(null); }, OVERLAY_MS);
+    timer.current = setTimeout(() => { setMode('progress'); setScrubPos(null); }, after);
   };
 
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
@@ -146,11 +166,35 @@ function PlayerCard({ active }: { active: boolean }) {
       return true;
     };
     registerInput({
+      back: () => {
+        if (state.current.mode !== 'group') return false;
+        setMode('progress');
+        return true;
+      },
       // The left and right buttons set Shuffle and Repeat too; only otherwise do they skip tracks.
       adjust: choose,
       scroll: (d) => {
         const s = state.current;
         if (choose(d)) return;
+        if (s.speaker && s.others > 0 && s.mode !== 'scrub') {
+          if (s.mode !== 'group') {
+            // The first notch only opens the bars.
+            s.mode = 'group';
+            setMode('group');
+            setRow(0);
+            setMembers([]);
+            void groupVolumes(s.speaker.player_id).then(setMembers, () => setMode('progress'));
+          } else if (s.members.length) {
+            const change = Math.sign(d) * Math.min(Math.abs(d), 4) * SPEAKER_VOLUME_STEP;
+            const turn = (m: MemberVolume) => ({ ...m, volume: Math.max(0, Math.min(1, m.volume + change)) });
+            // Row 0 moves all of them; the others one speaker each.
+            s.members = s.members.map((m, i) => (s.row === 0 || s.row === i + 1 ? turn(m) : m));
+            setMembers(s.members);
+            if (s.row === 0) setMemberVolume(s.speaker.player_id, s.members.reduce((sum, m) => sum + m.volume, 0) / s.members.length, false);
+            else setMemberVolume(s.members[s.row - 1].id, s.members[s.row - 1].volume, true);
+          }
+          return backToProgressLater(GROUP_MS);
+        }
         if (s.mode === 'scrub') {
           const next = Math.max(0, Math.min(s.duration, (s.scrubPos ?? s.position) + d * SCRUB_STEP_S));
           setScrubPos(next);
@@ -166,6 +210,11 @@ function PlayerCard({ active }: { active: boolean }) {
       },
       select: () => {
         const now = state.current.mode;
+        // In the group's bars, centre goes to the next one.
+        if (now === 'group') {
+          setRow((r) => (r + 1) % (state.current.members.length + 1));
+          return backToProgressLater(GROUP_MS);
+        }
         setScrubPos(null);
         setMode(now === 'scrub' ? 'shuffle' : now === 'shuffle' ? 'repeat' : now === 'repeat' ? 'progress' : 'scrub');
         backToProgressLater();
@@ -204,7 +253,7 @@ function PlayerCard({ active }: { active: boolean }) {
   const room = cover * TILT_ROOM;
 
   return (
-    <View style={styles.container} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })} {...swipes}>
+    <View style={styles.container} onLayout={(e) => { lastBox = { w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height }; setBox(lastBox); }} {...swipes}>
       <View style={[styles.status, haveLyrics && { opacity: 0 }]}>
         {/* Always shown, dimmed when off. */}
         <Pressable onTouchStart={claim} onPress={() => doShuffle(!shuffle)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Shuffle">
@@ -283,12 +332,13 @@ function PlayerCard({ active }: { active: boolean }) {
         </>
         )}
       </View>
+      {mode === 'group' ? <GroupVolume members={members} selected={row} onSelect={(r) => { setRow(r); backToProgressLater(GROUP_MS); }} /> : null}
     </View>
   );
 }
 
 /** What Now Playing draws: the iPhone's player, or the selected speaker's. */
-function useShownDevice(active: boolean) {
+function useShownDevice(active: boolean, pinned?: Speaker | null) {
   const local = playerStore.use((s) => s.queue[s.index]);
   const localPosition = playerStore.use((s) => s.position);
   const localDuration = playerStore.use((s) => s.duration);
@@ -298,8 +348,10 @@ function useShownDevice(active: boolean) {
   const localCounter = playerStore.use((s) => (s.numbered && s.queue.length ? `${s.index + 1} of ${s.queue.length}` : ''));
   const localError = playerStore.use((s) => s.error);
   const localArt = useArtwork(local?.imageItemId, local?.albumId, 500);
-  const speaker = deviceStore.use((s) => s.speaker);
-  const state = deviceStore.use((s) => s.state);
+  const current = deviceStore.use((s) => s.speaker);
+  const currentState = deviceStore.use((s) => s.state);
+  const speaker = pinned === undefined ? current : pinned;
+  const state = pinned === undefined ? currentState : pinned && seenState(pinned.player_id);
   const [now, setNow] = useState(() => Date.now());
   const id = speaker?.player_id;
 
@@ -371,6 +423,8 @@ function Art({ uri, size }: { uri?: string; size: number }) {
 }
 
 const BAR_ROW = 26;
+/** The group's volume bars stay longer: there is more to do. */
+const GROUP_MS = 5000;
 const SWIPE_PX = 50;
 const EDGE_PX = 70;
 const NEXT_REPEAT = { off: 'all', all: 'one', one: 'off' } as const;

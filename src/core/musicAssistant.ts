@@ -22,6 +22,7 @@ export interface Speaker {
   hide_in_ui?: boolean;
   playback_state?: string;
   provider?: string;
+  volume_level?: number | null;
   group_members?: string[];
   can_group_with?: string[];
 }

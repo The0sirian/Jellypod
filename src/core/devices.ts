@@ -22,6 +22,8 @@ export function selectDevice(speaker: Speaker | null) {
 }
 
 const seen: Record<string, SpeakerState> = {};
+/** What was last read of a speaker (for the card sliding out of view). */
+export const seenState = (id: string) => seen[id] ?? null;
 
 /** Reads the players a swipe leads to next, so their cards are there already. */
 export function preloadNeighbours(onImage: (url: string) => void) {
@@ -105,12 +107,13 @@ function expect(patch: Partial<SpeakerState>) {
 // Turning the wheel gives many values: only the latest is sent, a few times a second.
 const waiting = new Map<string, object>();
 function sendLatest(command: string, args: object) {
-  const queued = waiting.has(command);
-  waiting.set(command, args);
+  const key = `${command} ${(args as { player_id?: string }).player_id ?? ''}`;
+  const queued = waiting.has(key);
+  waiting.set(key, args);
   if (queued) return;
   setTimeout(() => {
-    const latest = waiting.get(command);
-    waiting.delete(command);
+    const latest = waiting.get(key);
+    waiting.delete(key);
     if (latest) send(command, latest);
   }, 250);
 }
@@ -120,6 +123,11 @@ function sendQueue(command: string, args: object) {
   const id = deviceStore.get().speaker?.player_id;
   if (!id) return;
   callMusicAssistant(command, { queue_id: id, ...args }).catch((e) => console.warn('[speaker]', e instanceof Error ? e.message : e));
+}
+
+/** Volume within a group: of one speaker (`one`), or of all of them together. */
+export function setMemberVolume(playerId: string, volume: number, one: boolean) {
+  sendLatest(one ? 'players/cmd/volume_set' : 'players/cmd/group_volume', { player_id: playerId, volume_level: Math.round(volume * 100) });
 }
 
 export const speakerControls = {

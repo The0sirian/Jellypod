@@ -36,6 +36,8 @@ export interface MenuItem {
   groupEnd?: boolean;
   /** Jellyfin item id this row stands for (album, song, artist, playlist), so it can be favourited from Quick Settings. */
   favId?: string;
+  /** The song, album, artist or genre this row stands for, for Quick Settings > Ignore. */
+  ignoreId?: string;
   /** Whether it is a favourite on the server (an app-side change is layered on top, see favorites.ts). */
   favorite?: boolean;
   /** The album this row stands for: Quick Settings can then offer Play Now and Play On. */
@@ -106,8 +108,8 @@ export interface FavTarget {
   /** What the server said when the list was loaded. */
   base?: boolean;
 }
-export const highlightStore = createStore<{ target: FavTarget | null; track: Track | null; queueIndex: number | null; albumId: string | null }>({
-  target: null, track: null, queueIndex: null, albumId: null,
+export const highlightStore = createStore<{ target: FavTarget | null; track: Track | null; queueIndex: number | null; albumId: string | null; ignoreId: string | null }>({
+  ignoreId: null, target: null, track: null, queueIndex: null, albumId: null,
 });
 
 /** Which slow action (loading a random album, ...) is running, so its menu row can show "Loading…". */

@@ -105,11 +105,12 @@ export function MenuView({ page, active }: { page: MenuPage; active: boolean }) 
   const rowTrack = items[selected]?.track ?? null;
   const rowQueueIndex = items[selected]?.queueIndex ?? null;
   const rowAlbum = items[selected]?.albumId ?? null;
+  const rowIgnore = items[selected]?.ignoreId ?? null;
   useEffect(() => {
     if (!active) return;
-    highlightStore.set({ target: favId ? { id: favId, base: favBase } : null, track: rowTrack, queueIndex: rowQueueIndex, albumId: rowAlbum });
-    return () => highlightStore.set({ target: null, track: null, queueIndex: null, albumId: null });
-  }, [active, favId, favBase, rowTrack, rowQueueIndex, rowAlbum]);
+    highlightStore.set({ ignoreId: rowIgnore, target: favId ? { id: favId, base: favBase } : null, track: rowTrack, queueIndex: rowQueueIndex, albumId: rowAlbum });
+    return () => highlightStore.set({ ignoreId: null, target: null, track: null, queueIndex: null, albumId: null });
+  }, [active, favId, favBase, rowTrack, rowQueueIndex, rowAlbum, rowIgnore]);
 
   /** Scrolls the list so 	arget is the first visible row (touch scrolling). The highlight stays inside the visible rows. */
   const scrollTo = (target: number) => {

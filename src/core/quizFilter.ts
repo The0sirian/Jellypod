@@ -9,6 +9,10 @@ export type QuizFilter =
   /** A decade, from its first year: 1990 is the 1990s. */
   | { kind: 'decade'; start: number };
 
+/** Where the best score is kept. Random clips use the theme's own key, so older scores stay. */
+export const bestKey = (filter: QuizFilter, clip: 'random' | 'start') =>
+  clip === 'start' ? `${filterKey(filter)}:start` : filterKey(filter);
+
 /** Identifies a theme, for the best score that is kept per theme. */
 export function filterKey(filter: QuizFilter): string {
   switch (filter.kind) {

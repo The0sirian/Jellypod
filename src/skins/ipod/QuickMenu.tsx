@@ -10,6 +10,7 @@ import {
 } from '../../player/player';
 import { TitleBarBackground } from './drawn';
 import { downloadStore } from '../../downloads/manager';
+import { ignoredStore, loadIgnored, toggleIgnored } from '../../core/ignored';
 import { effectiveFavorite, favoriteStore, toggleFavorite } from '../../core/favorites';
 import {
   busyStore, closeQuickMenu, getPageData, openAddToPlaylist, highlightStore, navStore, push, quickMenuStore, registerOverlayInput, setScroll, setSelection,
@@ -158,6 +159,13 @@ function favoriteSettings(target: FavTarget | null): QuickSetting[] {
   }];
 }
 
+/** Ignore: the server's "dislike" (only online, and only on rows that stand for something that can be). */
+function ignoreSettings(id: string | null | undefined): QuickSetting[] {
+  if (!id || !networkStore.get().online) return [];
+  const toggle = () => void toggleIgnored(id);
+  return [{ key: 'ignore', label: 'Ignore', value: () => (ignoredStore.get().ids[id] ? 'On' : 'Off'), next: toggle, change: toggle }];
+}
+
 /** Play Next / Add to Queue for the highlighted song. */
 function songQueueSettings(track: Track): QuickSetting[] {
   const run = (task: (t: Track) => Promise<void>) => () => { void task(track); closeQuickMenu(); };
@@ -237,7 +245,7 @@ function openUpNext() {
  */
 function contextFor(page: Page | undefined): QuickContext | null {
   if (!page) return null;
-  const { target: highlighted, track: highlightedTrack, queueIndex, albumId } = highlightStore.get();
+  const { target: highlighted, track: highlightedTrack, queueIndex, albumId, ignoreId } = highlightStore.get();
 
   if (page.kind === 'nowPlaying') {
     // A speaker has its own shuffle and repeat; the other entries act on the iPhone's queue.
@@ -255,7 +263,7 @@ function contextFor(page: Page | undefined): QuickContext | null {
       id: `playback-${track?.id}${target ? '-fav' : ''}${haveLyrics ? '-lyrics' : ''}`,
       title: 'Quick Settings',
       settings: [
-        ...trackSettings(track), ...playbackSettings, ...favoriteSettings(target),
+        ...trackSettings(track), ...playbackSettings, ...favoriteSettings(target), ...ignoreSettings(track?.id),
         // Timing only matters while the lyrics are on screen.
         ...(haveLyrics ? lyricsSettings.slice(0, settingsStore.get().showLyrics ? 2 : 1) : []),
         ...parallaxSettings,
@@ -274,9 +282,9 @@ function contextFor(page: Page | undefined): QuickContext | null {
   const extra = page.quick && data !== undefined ? page.quick(data) : [];
   const onUpNext = page.id === UP_NEXT_ID;
   const queueRows = onUpNext ? upNextSettings(queueIndex) : highlightedTrack ? songQueueSettings(highlightedTrack) : [];
-  const settings = [...(albumId ? albumPlaySettings(albumId) : []), ...listSortSettings(page), ...favoriteSettings(highlighted), ...queueRows, ...extra];
+  const settings = [...(albumId ? albumPlaySettings(albumId) : []), ...listSortSettings(page), ...favoriteSettings(highlighted), ...ignoreSettings(ignoreId), ...queueRows, ...extra];
   if (!settings.length) return null;
-  const kind = `${albumId ? '-album' : ''}${highlighted ? '-fav' : ''}${onUpNext ? `-up${queueIndex !== null && queueIndex !== playerStore.get().index ? '-row' : ''}` : highlightedTrack ? '-song' : ''}`;
+  const kind = `${ignoreId ?? ''}${albumId ? '-album' : ''}${highlighted ? '-fav' : ''}${onUpNext ? `-up${queueIndex !== null && queueIndex !== playerStore.get().index ? '-row' : ''}` : highlightedTrack ? '-song' : ''}`;
   return { id: `list-${page.id}${kind}`, title: 'Quick Settings', settings };
 }
 
@@ -331,7 +339,7 @@ export function QuickMenu() {
   useEffect(() => { if (devices) void refreshSpeakers(); }, [devices]);
   const page = navStore.use((s) => s.stack[s.stack.length - 1]);
   // Rebuild the entries when the highlighted row (or the queue under the Now Playing / Up Next rows) changes.
-  highlightStore.use((s) => `${s.queueIndex}-${s.track?.id}-${s.target?.id}-${s.albumId}`);
+  highlightStore.use((s) => `${s.queueIndex}-${s.track?.id}-${s.target?.id}-${s.albumId}-${s.ignoreId}`);
   maStore.use((s) => s.token);
   deviceStore.use((s) => `${s.speaker?.player_id}-${s.state?.shuffle}-${s.state?.repeat}`);
   playerStore.use((s) => `${s.queue.length}-${s.index}`);
@@ -346,6 +354,9 @@ export function QuickMenu() {
   busyStore.use((s) => s.key);
   settingsStore.use((s) => s.showLyrics);
   ipodSettingsStore.use((s) => s.parallax);
+  ignoredStore.use((s) => s.ids);
+  // Read from the server each time the popup opens, so it shows what is really saved.
+  useEffect(() => { if (open) void loadIgnored(); }, [open]);
   const context = addTo ? playlistContext(addTo, choices?.for === addTo ? choices.list : null)
     : devices ? devicesContext(page) : contextFor(page);
   // If the screen changed while the popup was open and the new one has nothing to offer, close it.

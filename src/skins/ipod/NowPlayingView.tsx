@@ -8,6 +8,7 @@ import { MarqueeText } from './MarqueeText';
 import { LyricsView } from './LyricsView';
 import { lyricsStore } from '../../lyrics/lyrics';
 import { settingsStore, updateSettings } from '../../core/settings';
+import { effectiveFavorite, favoriteStore } from '../../core/favorites';
 import { useArtwork } from '../../components/useArtwork';
 import { formatTime } from '../../lib/store';
 import { playerStore, refreshVolume, seek, setRepeat, setShuffle, setVolume } from '../../player/player';
@@ -56,6 +57,9 @@ export function NowPlayingView({ active }: { active: boolean }) {
       tap.current.time = now;
     }
   };
+
+  favoriteStore.use((s) => s.overrides);
+  const loved = !speaker && !!track && effectiveFavorite(track.id, track.favorite);
 
   const [mode, setMode] = useState<Mode>('progress');
   const [scrubPos, setScrubPos] = useState<number | null>(null);
@@ -165,7 +169,10 @@ export function NowPlayingView({ active }: { active: boolean }) {
 
         {/* Centred next to the cover (not its reflection). */}
         <View style={[styles.info, { marginTop: room, height: cover }]}>
-          <MarqueeText style={styles.title}>{track.name}</MarqueeText>
+          <View style={styles.titleRow}>
+            <View style={styles.titleText}><MarqueeText style={styles.title}>{track.name}</MarqueeText></View>
+            {loved ? <Ionicons name="heart" size={14} color={palette.accent} accessibilityLabel="Favorite" /> : null}
+          </View>
           <MarqueeText style={styles.line}>{track.artist}</MarqueeText>
           <MarqueeText style={styles.line}>{track.albumName}</MarqueeText>
           {counter ? <Text style={styles.counter}>{counter}</Text> : null}
@@ -227,13 +234,13 @@ function useShownDevice(active: boolean) {
 
   if (!speaker) {
     return {
-      speaker, track: local && { id: local.id, name: local.name, artist: local.artist, albumName: local.albumName },
+      speaker, track: local && { favorite: local.favorite, id: local.id, name: local.name, artist: local.artist, albumName: local.albumName },
       position: localPosition, duration: localDuration, volume: localVolume, shuffle, repeat, counter: localCounter,
       error: localError, art: localArt, doSeek: (s: number) => void seek(s), doVolume: setVolume, doShuffle: setShuffle, doRepeat: setRepeat,
     };
   }
   return {
-    speaker, track: state?.title ? { id: '', name: state.title, artist: state.artist, albumName: state.album } : undefined,
+    speaker, track: state?.title ? { favorite: false, id: '', name: state.title, artist: state.artist, albumName: state.album } : undefined,
     position: state ? speakerPosition(state, now) : 0, duration: state?.duration ?? 0, volume: state?.volume ?? 0,
     shuffle: !!state?.shuffle, repeat: state?.repeat ?? 'off', counter: '', error: state && !state.title ? 'Nothing playing' : null,
     art: state?.image ?? undefined, doSeek: speakerControls.seek, doVolume: speakerControls.setVolume,
@@ -295,6 +302,8 @@ const makeStyles = (p: Palette) => StyleSheet.create({
   status: { position: 'absolute', top: 4, right: 8, flexDirection: 'row', gap: 4 },
   main: { flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   info: { flex: 1, justifyContent: 'center' },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  titleText: { flexShrink: 1, flexGrow: 1 },
   title: { fontSize: 18, fontWeight: '700', color: p.strong },
   line: { fontSize: 13, fontWeight: '600', color: p.muted, marginTop: 3 },
   counter: { fontSize: 13, fontWeight: '600', color: p.faint, marginTop: 14 },

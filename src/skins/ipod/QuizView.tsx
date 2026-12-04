@@ -11,7 +11,7 @@ import { downloadStore, localTrackUri } from '../../downloads/manager';
 import { pauseMain } from '../../player/player';
 import { networkStore } from '../../sync/sync';
 import { pop, registerInput } from '../../core/nav';
-import { decadeYears, filterKey, type QuizFilter } from '../../core/quizFilter';
+import { decadeYears, bestKey, type QuizFilter } from '../../core/quizFilter';
 import { settingsStore, updateSettings } from '../../core/settings';
 import { useThemedStyles, type Palette } from './theme';
 
@@ -120,6 +120,7 @@ function stopAllClips() {
 
 /** Plays a clip from somewhere in the song's first two thirds, on its own player (the main queue is untouched). */
 function startClip(track: Track): AudioPlayer | null {
+  const fromStart = settingsStore.get().quizClip === 'start';
   // Never two clips at once: whatever is still playing from before is stopped first.
   stopAllClips();
   const local = localTrackUri(track.id);
@@ -130,7 +131,7 @@ function startClip(track: Track): AudioPlayer | null {
   clips.add(player);
   player.replace(local ? { uri: local } : { uri: streamUrl(session!, track.id), headers: authHeaders(session!) });
   const latestStart = Math.max(0, track.duration - TIME_MS / 1000 - 2);
-  void player.seekTo(Math.min(latestStart, track.duration * (0.1 + Math.random() * 0.5))).catch(() => {});
+  if (!fromStart) void player.seekTo(Math.min(latestStart, track.duration * (0.1 + Math.random() * 0.5))).catch(() => {});
   player.play();
   return player;
 }
@@ -158,7 +159,8 @@ function QuizGame({ active, filter, onRestart, onQuit }: { active: boolean; filt
   const [confirming, setConfirming] = useState(false);
   const [confirmSel, setConfirmSel] = useState(0);
   // The best score is kept per theme.
-  const themeKey = filterKey(filter);
+  const clip = settingsStore.use((s) => s.quizClip);
+  const themeKey = bestKey(filter, clip);
   const best = settingsStore.use((s) => s.quizBests[themeKey] ?? 0);
 
   // Latest values for the wheel and the timer, updated after each render (not during it).

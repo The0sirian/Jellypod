@@ -11,7 +11,7 @@ import { playerStore, playQueue, playQueueIndex, queueGeneration, extendQueue } 
 import { busyStore, closeQuickMenu, navStore, pop, push, withBusy, type MenuContext, type MenuItem, type Page } from './nav';
 import { selectDevice } from './devices';
 import { listSpeakers, playOnSpeaker, type Speaker } from './musicAssistant';
-import { settingsStore } from './settings';
+import { settingsStore, updateSettings } from './settings';
 import { skinHooks } from './skinHooks';
 import { filterKey, filterTitle, type QuizFilter } from './quizFilter';
 import { currentSort, ALBUM_SORT, ALBUM_TRACK_SORT, ARTIST_SORT, GENRE_SORT, PLAYLIST_SORT, PLAYLIST_TRACK_SORT, RECENT_SORT, SONG_SORT, sortBy, sortKeyText, sortableName, type SortChoice, type SortConfig } from './sorting';
@@ -410,7 +410,10 @@ const quizMenu: Page = {
   kind: 'menu', id: 'quiz-menu', title: 'Music Quiz',
   items: (_d, ctx) => {
     const all: MenuItem = { key: 'all', label: 'All Songs', open: () => quizPage({ kind: 'all' }) };
+    const clip = settingsStore.get().quizClip;
+    const toggle = () => updateSettings({ quizClip: clip === 'random' ? 'start' : 'random' });
     return [
+      { key: 'clip', label: 'Clip', detail: clip === 'random' ? 'Random Part' : 'Start of Song', chevron: false, header: true, groupEnd: true, action: toggle, adjust: toggle },
       all,
       { key: 'favorites', label: 'Favorites', open: () => quizPage({ kind: 'favorites' }) },
       { key: 'artist', label: 'By Artist', open: () => (ctx.online ? quizArtistsPage : offlineQuizPage('artist', 'Artist')) },
@@ -482,16 +485,16 @@ export const searchPage: Page = {
       const { session } = authed();
       const art = (id?: string) => (id ? imageUrl(session, id, 160) : null);
       const artists: MenuItem[] = r.artists.map((a) => ({
-        key: `artist-${a.id}`, label: a.name, subtitle: 'Artist', kind: ARTIST_KIND, thumb: art(a.imageItemId), favId: a.id, favorite: a.favorite,
+        key: `artist-${a.id}`, label: a.name, subtitle: 'Artist', kind: ARTIST_KIND, thumb: art(a.imageItemId), favId: a.id, ignoreId: a.id, favorite: a.favorite,
         open: () => albumsPage({ artistId: a.id }, a.name),
       }));
       const albums: MenuItem[] = r.albums.map((a) => ({
-        key: `album-${a.id}`, label: a.name, subtitle: a.artist || 'Album', kind: ALBUM_KIND, thumb: art(a.imageItemId), favId: a.id, favorite: a.favorite,
+        key: `album-${a.id}`, label: a.name, subtitle: a.artist || 'Album', kind: ALBUM_KIND, thumb: art(a.imageItemId), favId: a.id, ignoreId: a.id, favorite: a.favorite,
         open: () => albumPage(a.id, a.name),
       }));
       // Songs play from the one you pick, onwards through the other matches.
       const songs: MenuItem[] = r.tracks.map((t, i) => ({
-        key: `song-${t.id}`, label: t.name, subtitle: t.artist || 'Song', kind: SONG_KIND, thumb: art(t.imageItemId), favId: t.id, favorite: t.favorite, track: t,
+        key: `song-${t.id}`, label: t.name, subtitle: t.artist || 'Song', kind: SONG_KIND, thumb: art(t.imageItemId), favId: t.id, ignoreId: t.id, favorite: t.favorite, track: t,
         action: () => playAndShow(r.tracks, i),
       }));
       const playlists: MenuItem[] = r.playlists.map((p) => ({
@@ -528,7 +531,7 @@ const artistsPage = (libId: string, favorite = false): Page => ({
   items: (artists: Artist[], ctx) => {
     const choice = choiceOf(ctx, ARTIST_SORT);
     return sortBy(artists, choice, ARTIST_KEYS, (a) => a.name).map((a) => ({
-      key: a.id, label: a.name, sortText: sortKeyText(ARTIST_SORT, choice, ARTIST_KEYS, a), favId: a.id, favorite: a.favorite,
+      key: a.id, label: a.name, sortText: sortKeyText(ARTIST_SORT, choice, ARTIST_KEYS, a), favId: a.id, ignoreId: a.id, favorite: a.favorite,
       open: () => albumsPage({ artistId: a.id }, a.name),
     }));
   },
@@ -553,6 +556,7 @@ const albumsPage = (q: AlbumQuery, title: string): Page => ({
       sortText: sortKeyText(ALBUM_SORT, choice, ALBUM_KEYS, a),
       albumId: a.id,
       favId: a.id,
+      ignoreId: a.id,
       favorite: a.favorite,
       // On an artist's own page the artist is the same on every row, so show the year instead.
       subtitle: q.artistId && a.year ? String(a.year) : a.artist,
@@ -596,6 +600,7 @@ function trackItems(tracks: Track[], ctx: MenuContext, config: SortConfig, playL
       label: t.name,
       sortText: sortKeyText(config, choice, TRACK_KEYS, t),
       favId: t.id,
+      ignoreId: t.id,
       favorite: t.favorite,
       track: t,
       detail: rows[t.id]?.status === 'done' ? '✓' : undefined,
@@ -621,7 +626,7 @@ const genresPage = (libId: string): Page => ({
   items: (genres: Genre[], ctx) => {
     const choice = choiceOf(ctx, GENRE_SORT);
     return sortBy(genres, choice, GENRE_KEYS, (g) => g.name).map((g) => ({
-      key: g.id, label: g.name, sortText: sortKeyText(GENRE_SORT, choice, GENRE_KEYS, g),
+      key: g.id, label: g.name, sortText: sortKeyText(GENRE_SORT, choice, GENRE_KEYS, g), ignoreId: g.id,
       open: () => albumsPage({ parentId: libId, genreId: g.id }, g.name),
     }));
   },
@@ -709,6 +714,7 @@ const albumPage = (albumId: string, title: string): Page => ({
         label: t.name,
         sortText: sortKeyText(ALBUM_TRACK_SORT, choice, TRACK_KEYS, t),
         favId: t.id,
+        ignoreId: t.id,
         favorite: t.favorite,
         track: t,
         detail: downloadDetail(rows[t.id]) ?? (rows[t.id]?.status === 'done' ? '✓' : formatTime(t.duration)),

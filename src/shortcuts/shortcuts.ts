@@ -123,14 +123,15 @@ async function resolveOffline(p: ShortcutParams): Promise<Resolved | null> {
   return null;
 }
 
-/** Finds what the link asks for and plays it, showing Now Playing. Does nothing when nothing matches. */
-export async function runShortcut(p: ShortcutParams) {
+/** Finds what the link asks for and plays it, showing Now Playing. Returns what Siri should say. */
+export async function runShortcut(p: ShortcutParams): Promise<string> {
   const resolved = networkStore.get().online ? await resolveOnline(p) : await resolveOffline(p);
   if (!resolved || !resolved.tracks.length) {
     console.warn('[shortcut] nothing found for', JSON.stringify(p));
-    return;
+    return 'Nothing found';
   }
   const shuffle = p.shuffle === undefined ? resolved.shuffle : isOn(p.shuffle);
   const start = shuffle ? Math.floor(Math.random() * resolved.tracks.length) : 0;
   await playAndShow(resolved.tracks, start, shuffle);
+  return 'Playing';
 }

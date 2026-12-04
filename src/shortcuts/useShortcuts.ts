@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { onSiriLink } from '../player/nativeGapless';
+import { onSiriLink, reportSiriResult } from '../player/nativeGapless';
 import { paramsOfLink, runShortcut, shortcutStore } from './shortcuts';
 
 /** Plays what Siri asks for. Each skin calls this from the component that stays mounted while it is in use. */
@@ -12,6 +12,9 @@ export function useShortcuts() {
   useEffect(() => {
     if (!shortcut) return;
     shortcutStore.set({ request: null });
-    runShortcut(shortcut).catch((e) => console.warn('[shortcut] failed:', e instanceof Error ? e.message : e));
+    runShortcut(shortcut).then(reportSiriResult).catch((e) => {
+      console.warn('[shortcut] failed:', e instanceof Error ? e.message : e);
+      reportSiriResult("That didn't work");
+    });
   }, [shortcut]);
 }

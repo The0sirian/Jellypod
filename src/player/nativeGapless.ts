@@ -28,6 +28,7 @@ interface NativeModule {
   setNowPlaying(title: string, artist: string, album: string, artworkUrl: string | null): void;
   addListener(event: 'status' | 'trackChanged' | 'remote' | 'link', listener: (payload: any) => void): Subscription;
   takePendingLink(): string | null;
+  reportLink(result: string): void;
   excludeFromBackup(uri: string): void;
   getSystemVolume(): number;
   setSystemVolume(volume: number): Promise<void>;
@@ -107,6 +108,9 @@ export function onSiriLink(handler: (url: string) => void): () => void {
   take();
   return () => subscription.remove();
 }
+
+/** Tells the waiting Siri action what happened. */
+export const reportSiriResult = (result: string): void => { native?.reportLink?.(result); };
 
 /** The phone's own volume, 0 to 1 (standalone build only; null in Expo Go, where only the player's volume exists). */
 export const getSystemVolume = (): number | null => native?.getSystemVolume?.() ?? null;

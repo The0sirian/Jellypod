@@ -215,24 +215,3 @@ struct PlayOnSpeakerIntent: AppIntent {
     return .result(dialog: "Playing on \(target.name)")
   }
 }
-
-// MARK: Experiment
-
-// Can the iPhone's own player start without the app on screen? Wakes the app in the background and leaves it the same
-// link as "Play Favorites"; the wait keeps iOS from suspending it before the music has started.
-@available(iOS 17.0, *)
-struct PlayFavoritesBackgroundIntent: AudioPlaybackIntent {
-  static var title: LocalizedStringResource = "Play Favorites in Background (test)"
-  static var description = IntentDescription("Test: plays your favorite songs on the iPhone without opening Jellypod.")
-  static var openAppWhenRun: Bool = false
-  static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
-
-  func perform() async throws -> some IntentResult {
-    await MainActor.run {
-      UserDefaults.standard.set("jellypod://play?favorites=1", forKey: "jellypodPendingLink")
-      NotificationCenter.default.post(name: Notification.Name("JellypodPendingLink"), object: nil)
-    }
-    try await Task.sleep(nanoseconds: 20_000_000_000)
-    return .result()
-  }
-}

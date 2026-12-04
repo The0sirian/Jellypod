@@ -66,7 +66,14 @@ public class JellypodAudioModule: Module {
     Function("takePendingLink") { () -> String? in
       let link = UserDefaults.standard.string(forKey: "jellypodPendingLink")
       UserDefaults.standard.removeObject(forKey: "jellypodPendingLink")
-      return link
+      // A request left behind long ago (the offer to open the app was declined) must not start playing now.
+      let age = Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: "jellypodPendingAt")
+      return age < 120 ? link : nil
+    }
+
+    // What came of it, for Siri to say (plugins/JellypodIntents.swift waits for this).
+    Function("reportLink") { (result: String) in
+      UserDefaults.standard.set(result, forKey: "jellypodLinkResult")
     }
 
     // Leaves a folder (and everything in it) out of iCloud and computer backups.

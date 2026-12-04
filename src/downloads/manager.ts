@@ -260,6 +260,32 @@ export async function removeAllDownloads() {
   for (const id of Object.keys(downloadStore.get().rows)) await removeDownload(id);
 }
 
+/** A song that now belongs to another album on the server. */
+export async function moveDownload(id: string, albumId: string) {
+  const row = downloadStore.get().rows[id];
+  if (row && row.album_id !== albumId) await persist(id, { album_id: albumId });
+}
+
+/** Removes the details and covers of albums no download belongs to any more. */
+export async function pruneAlbums() {
+  for (const img of await pruneOrphans()) await FileSystem.deleteAsync(imageFileUri(img), { idempotent: true });
+}
+
+/** Fetches an album's cover again. The old one stays if that fails. */
+export async function refreshCover(album: Album) {
+  const { session } = getCurrent();
+  if (!session || !album.imageItemId) return;
+  const name = `${album.id}.jpg`;
+  const temp = imageFileUri(`${name}.new`);
+  const result = await FileSystem.downloadAsync(imageUrl(session, album.imageItemId, 600), temp, {
+    sessionType: FileSystem.FileSystemSessionType.FOREGROUND,
+  });
+  if (result.status !== 200) return void (await FileSystem.deleteAsync(temp, { idempotent: true }));
+  await FileSystem.deleteAsync(imageFileUri(name), { idempotent: true });
+  await FileSystem.moveAsync({ from: temp, to: imageFileUri(name) });
+  await cacheAlbum(album, name);
+}
+
 /** Local file URI if the track is fully downloaded. */
 export function localTrackUri(id: string): string | null {
   const row = downloadStore.get().rows[id];

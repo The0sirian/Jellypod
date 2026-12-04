@@ -32,7 +32,7 @@ Cover Flow and the Songs, Albums, Artists and Playlists lists show which item is
 ## Extras
 
 - **More games:** Snake, Solitaire, Sudoku, a Cover Quiz and a Year Quiz (the quizzes need a connection).
-- **Sync Offline Data** also finds downloaded songs the server no longer has, and asks whether to remove them. A deleted playlist never removes downloads.
+- **Sync Offline Data** also finds downloaded songs the server no longer has, and asks whether to remove them. A deleted playlist never removes downloads. It shows how far it is, and also refreshes covers, lyrics and songs that moved to another album. **Not Downloaded** (App Settings) lists what is not on the phone yet.
 - **Skip Ignored** (App Settings): shuffles, mixes and quizzes leave ignored music out; what you pick yourself still plays.
 
 - **Games** (main menu): Music Quiz, with a **Clip** row (Random Part or Start of Song, separate best scores), and **Brick** (wheel moves, centre launches and pauses).

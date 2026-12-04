@@ -11,7 +11,7 @@ import { formatBytes } from '../../src/lib/store';
 import { appIconNames, nativeGaplessAvailable } from '../../src/player/nativeGapless';
 import { playerStore, setRepeat, setShuffle, type RepeatMode } from '../../src/player/player';
 import { useActiveSkin } from '../../src/skins';
-import { lastSyncStore, syncOfflineData } from '../../src/sync/offlineData';
+import { lastSyncStore, syncOfflineData, syncProgressStore } from '../../src/sync/offlineData';
 import { networkStore } from '../../src/sync/sync';
 
 const REPEAT: Record<RepeatMode, string> = { all: 'All', one: 'One', off: 'Off' };
@@ -36,6 +36,7 @@ export default function AppSettings() {
   const rows = Object.values(downloadStore.use((x) => x.rows));
   const online = networkStore.use((x) => x.online);
   networkStore.use((x) => x.wifi);
+  const syncStep = syncProgressStore.use((x) => x.text);
   const syncedAt = lastSyncStore.use((x) => x.at);
   const [sync, setSync] = useState<'idle' | 'busy' | 'failed'>('idle');
 
@@ -84,10 +85,11 @@ export default function AppSettings() {
       <Section title="LIBRARY">
         <SwitchRow label="Offline Mode" on={s.offlineMode} onChange={(offlineMode) => updateSettings({ offlineMode })} />
         <Row label={sync === 'busy' ? 'Syncing…' : sync === 'failed' ? 'Sync failed' : 'Sync Offline Data'} tone="action"
-          value={syncedAt ? ago(syncedAt) : 'Never'} disabled={!online || sync === 'busy'} onPress={syncNow} />
+          value={syncStep ?? (syncedAt ? ago(syncedAt) : 'Never')} disabled={!online || sync === 'busy'} onPress={syncNow} />
       </Section>
       <Section title="DOWNLOADS">
         <Row label="Download All" link disabled={!online} onPress={() => router.push('/settings/download-all')} />
+        <Row label="Not Downloaded" link disabled={!online} onPress={() => router.push('/settings/not-downloaded')} />
         <Row label="Download Queue" link value={block === 'wifi' && pending ? 'Waiting for Wi-Fi' : String(pending)}
           onPress={() => router.push('/settings/download-queue')} />
         <Row label="Storage" link value={formatBytes(bytes)} onPress={() => router.push('/settings/storage')} />

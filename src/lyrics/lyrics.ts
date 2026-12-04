@@ -32,6 +32,16 @@ export async function ensureLyrics(trackId: string): Promise<LyricLine[]> {
   return lines;
 }
 
+/** Asks the server again (Sync Offline Data). Kept lyrics are only replaced by new ones, never by an empty answer. */
+export async function refreshLyrics(trackId: string) {
+  const { api } = getCurrent();
+  if (!api) return;
+  const lines = await fetchLyrics(api, trackId);
+  if (!lines.length) return;
+  memory.set(trackId, lines);
+  await cacheLyrics(trackId, JSON.stringify(lines));
+}
+
 /** Called when a song starts: loads its lyrics for the Now Playing screen. */
 export async function loadLyricsFor(trackId: string) {
   lyricsStore.set({ trackId, lines: memory.get(trackId) ?? null });

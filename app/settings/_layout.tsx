@@ -16,6 +16,7 @@ export default function SettingsLayout() {
     <Stack screenOptions={{ headerRight: done, headerTintColor: c.tint, headerTitleStyle: { color: c.text }, headerStyle: { backgroundColor: c.bg }, contentStyle: { backgroundColor: c.bg } }}>
       <Stack.Screen name="index" options={{ title: 'App Settings' }} />
       <Stack.Screen name="download-all" options={{ title: 'Download All' }} />
+      <Stack.Screen name="not-downloaded" options={{ title: 'Not Downloaded' }} />
       <Stack.Screen name="download-queue" options={{ title: 'Download Queue' }} />
       <Stack.Screen name="storage" options={{ title: 'Storage' }} />
       <Stack.Screen name="app-icon" options={{ title: 'App Icon' }} />

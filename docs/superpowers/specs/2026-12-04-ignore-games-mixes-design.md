@@ -1,6 +1,6 @@
 # Ignore, Games, mixes and resume
 
-Status: waiting for approval.
+Status: approved.
 
 ## Features
 

@@ -49,6 +49,7 @@ export function getDb(): SQLite.SQLiteDatabase {
       played INTEGER NOT NULL DEFAULT 0,
       updated_at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS pending_plays (item_id TEXT NOT NULL, played_at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS local_positions (item_id TEXT PRIMARY KEY NOT NULL, position REAL NOT NULL);
     CREATE TABLE IF NOT EXISTS lyrics (item_id TEXT PRIMARY KEY NOT NULL, json TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS history (played_at INTEGER NOT NULL, item_id TEXT NOT NULL, json TEXT NOT NULL);
@@ -198,6 +199,19 @@ export async function clearPendingProgress(itemId: string, updatedAt: number) {
   await getDb().runAsync('DELETE FROM pending_progress WHERE item_id = ? AND updated_at = ?', itemId, updatedAt);
 }
 
+/** Plays the server hasn't heard of yet, one row each; a row goes once it has been sent. */
+export async function logPendingPlay(itemId: string) {
+  await getDb().runAsync('INSERT INTO pending_plays (item_id, played_at) VALUES (?, ?)', itemId, Date.now());
+}
+
+export async function getPendingPlays() {
+  return getDb().getAllAsync<{ id: number; item_id: string; played_at: number }>('SELECT rowid AS id, item_id, played_at FROM pending_plays ORDER BY played_at');
+}
+
+export async function clearPendingPlay(id: number) {
+  await getDb().runAsync('DELETE FROM pending_plays WHERE rowid = ?', id);
+}
+
 export async function setLocalPosition(itemId: string, position: number) {
   await getDb().runAsync('INSERT OR REPLACE INTO local_positions (item_id, position) VALUES (?, ?)', itemId, position);
 }
@@ -208,7 +222,7 @@ export async function getLocalPosition(itemId: string): Promise<number> {
 }
 
 export async function clearAllData() {
-  getDb().execSync('DELETE FROM downloads; DELETE FROM tracks; DELETE FROM albums; DELETE FROM pending_progress; DELETE FROM local_positions; DELETE FROM playlists; DELETE FROM kv;');
+  getDb().execSync('DELETE FROM downloads; DELETE FROM tracks; DELETE FROM albums; DELETE FROM pending_progress; DELETE FROM pending_plays; DELETE FROM local_positions; DELETE FROM playlists; DELETE FROM kv;');
 }
 
 // ---- lyrics ----

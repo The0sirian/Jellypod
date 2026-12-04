@@ -5,7 +5,7 @@ import { reportProgress, reportStart, reportStopped } from '../api/playback';
 import type { Track } from '../api/types';
 import { authHeaders, imageUrl, streamUrl } from '../api/urls';
 import { getCurrent } from '../auth/SessionContext';
-import { addHistory,savePendingProgress, setLocalPosition } from '../db/database';
+import { addHistory, logPendingPlay, savePendingProgress, setLocalPosition } from '../db/database';
 import { localTrackUri } from '../downloads/manager';
 import { createStore } from '../lib/store';
 import { rememberCover, settingsStore, updateSettings } from '../core/settings';
@@ -287,7 +287,9 @@ async function reportStop(t: Track, position: number, played: boolean) {
       return;
     } catch { /* fall through */ }
   }
-  await savePendingProgress(t.id, played ? 0 : position, played);
+  await savePendingProgress(t.id, played ? 0 : position, false);
+  // Every finished play is kept on its own, so a song heard three times offline counts three times.
+  if (played) await logPendingPlay(t.id);
 }
 
 /**

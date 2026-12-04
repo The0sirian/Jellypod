@@ -2,7 +2,7 @@ import * as Network from 'expo-network';
 import { AppState } from 'react-native';
 import { markPlayed, reportStopped } from '../api/playback';
 import { getCurrent } from '../auth/SessionContext';
-import { clearPendingProgress, getPendingProgress } from '../db/database';
+import { clearPendingPlay, clearPendingProgress, getPendingPlays, getPendingProgress } from '../db/database';
 import { createStore } from '../lib/store';
 import { settingsStore } from '../core/settings';
 
@@ -61,6 +61,14 @@ export async function syncPendingProgress() {
         await clearPendingProgress(p.item_id, p.updated_at);
       } catch {
         break; // server unreachable; try again next time
+      }
+    }
+    for (const play of await getPendingPlays()) {
+      try {
+        await markPlayed(api, session.userId, play.item_id, new Date(play.played_at).toISOString());
+        await clearPendingPlay(play.id);
+      } catch {
+        break;
       }
     }
   } finally {

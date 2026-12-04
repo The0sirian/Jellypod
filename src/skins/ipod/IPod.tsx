@@ -183,8 +183,6 @@ export function IPod() {
           </>
         ) : null}
       </View>
-      {/* Light on the whole body, wheel included. */}
-      <Sheen strength={0.16} width={0.3} />
     </View>
   );
 }

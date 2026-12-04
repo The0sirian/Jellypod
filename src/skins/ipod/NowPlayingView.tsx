@@ -58,6 +58,7 @@ export function NowPlayingView({ active }: { active: boolean }) {
     }
   };
 
+  const parallax = ipodSettingsStore.use((s) => s.parallax);
   const tilt = useParallax(active && !haveLyrics);
 
   const [mode, setMode] = useState<Mode>('progress');
@@ -154,7 +155,10 @@ export function NowPlayingView({ active }: { active: boolean }) {
             { translateY: Animated.multiply(tilt.y, room / 2) },
             { scale: 0.97 },
           ] }}>
-            <Art uri={art} size={cover} />
+            <View>
+              <Art uri={art} size={cover} />
+              {parallax ? <Sheen tilt={tilt} size={cover} /> : null}
+            </View>
             {/* Reflection fading into the screen. */}
             <View style={{ height: cover * REFLECTION, overflow: 'hidden' }}>
               <View style={{ transform: [{ scaleY: -1 }] }}>
@@ -216,14 +220,35 @@ function useParallax(active: boolean) {
       base ??= { x: g.x, y: g.y };
       for (const axis of ['x', 'y'] as const) {
         base[axis] += (g[axis] - base[axis]) * 0.02;
-        const target = Math.max(-1, Math.min(1, (g[axis] - base[axis]) * 4));
-        now[axis] += (target - now[axis]) * 0.25;
+        // Negative: the cover turns against the phone, as if it wants to stay where it was.
+        const target = Math.max(-1, Math.min(1, (base[axis] - g[axis]) * 3.5));
+        now[axis] += (target - now[axis]) * 0.1;
         tilt[axis].setValue(now[axis]);
       }
     });
     return () => { sub.remove(); tilt.x.setValue(0); tilt.y.setValue(0); };
   }, [on, tilt]);
   return tilt;
+}
+
+/** A soft band of light across the cover that slides as it turns. */
+function Sheen({ tilt, size }: { tilt: ReturnType<typeof useParallax>; size: number }) {
+  // Three covers wide, so its edges never come into view; at rest the light sits towards the top left.
+  const slide = (value: Animated.Value) => value.interpolate({ inputRange: [-1, 1], outputRange: [-size * 0.85, size * 0.35] });
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
+      <Animated.View style={{ position: 'absolute', left: -size, top: -size, width: size * 3, height: size * 3,
+        transform: [{ translateX: slide(tilt.x) }, { translateY: slide(tilt.y) }] }}>
+        <LinearGradient
+          colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.07)', 'rgba(255,255,255,0.28)', 'rgba(255,255,255,0.07)', 'rgba(255,255,255,0)']}
+          locations={[0.38, 0.45, 0.5, 0.55, 0.62]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+      </Animated.View>
+    </View>
+  );
 }
 
 /** What Now Playing draws: the iPhone's player, or the selected speaker's. */

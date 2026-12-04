@@ -25,6 +25,8 @@ export interface Album {
   added?: number;
   /** Marked as a favourite on the server. */
   favorite?: boolean;
+  /** Disliked on the server. */
+  ignored?: boolean;
   /** Item id whose Primary image to show (usually the album itself). */
   imageItemId?: string;
   /** Genre names, kept for browsing Genres offline. */
@@ -36,6 +38,8 @@ export interface Artist {
   name: string;
   added?: number;
   favorite?: boolean;
+  /** Disliked on the server. */
+  ignored?: boolean;
   imageItemId?: string;
 }
 
@@ -48,11 +52,14 @@ export interface Playlist {
   imageItemId?: string;
   added?: number;
   favorite?: boolean;
+  /** Disliked on the server. */
+  ignored?: boolean;
 }
 
 export interface Genre {
   id: string;
   name: string;
+  ignored?: boolean;
 }
 
 export interface Track {
@@ -71,6 +78,8 @@ export interface Track {
   resumePosition: number;
   added?: number;
   favorite?: boolean;
+  /** Disliked on the server. */
+  ignored?: boolean;
   imageItemId?: string;
   /** Genre names, kept for browsing Genres offline. */
   genres?: string[];

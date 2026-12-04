@@ -9,6 +9,7 @@ import { playerStore } from '../../player/player';
 import { networkStore } from '../../sync/sync';
 import { effectiveFavorite, favoriteStore } from '../../core/favorites';
 import { busyStore, counterStore, getPageData, highlightStore, navStore, push, registerInput, setPageData, setScroll, setSelection, type MenuItem, type Page } from '../../core/nav';
+import { effectiveIgnored, ignoredStore } from '../../core/ignored';
 import { resumeStore } from '../../core/resume';
 import { LetterBadge, indexChar, useFastScroll } from './LetterBadge';
 import { settingsStore } from '../../core/settings';
@@ -37,6 +38,7 @@ export function MenuView({ page, active }: { page: MenuPage; active: boolean }) 
   settingsStore.use((s) => s); // re-render Settings rows when they change
   ipodSettingsStore.use((s) => s);
   resumeStore.use((s) => s.spots);
+  ignoredStore.use((s) => s.ids);
   favoriteStore.use((s) => s.overrides); // hearts change at once when something is favourited
   busyStore.use((s) => s.key); // re-render rows that show "Loading…" while a slow action runs
   downloadAllStore.use((s) => `${s.running}-${s.letter}-${s.albumsDone}-${s.queue.join('')}`); // Download All progress and waiting letters
@@ -199,7 +201,8 @@ export function MenuView({ page, active }: { page: MenuPage; active: boolean }) 
             {items.slice(firstRow, firstRow + visible).map((item, i) => {
               const index = firstRow + i;
               const hi = index === selected;
-              const color = hi ? palette.highlightText : item.dim ? palette.dim : item.header ? palette.accent : palette.text;
+              const ignored = !!item.ignoreId && effectiveIgnored(item.ignoreId, item.ignored);
+              const color = hi ? palette.highlightText : item.dim || ignored ? palette.dim : item.header ? palette.accent : palette.text;
               return (
                 <Pressable
                   key={item.key}
@@ -232,6 +235,7 @@ export function MenuView({ page, active }: { page: MenuPage; active: boolean }) 
                     <Text numberOfLines={1} style={[styles.label, { color }]}>{item.label}</Text>
                   )}
                   {item.detail ? <Text style={[styles.detail, { color: hi ? palette.highlightText : palette.muted }]}>{item.detail}</Text> : null}
+                  {ignored ? <Ionicons name="ban" size={13} color={color} accessibilityLabel="Ignored" style={{ marginLeft: 5 }} /> : null}
                   {item.favId && effectiveFavorite(item.favId, item.favorite) ? (
                     <Ionicons name="heart" size={13} color={hi ? palette.highlightText : palette.bad} style={{ marginLeft: 5 }} />
                   ) : null}

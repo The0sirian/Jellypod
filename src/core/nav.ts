@@ -38,6 +38,8 @@ export interface MenuItem {
   favId?: string;
   /** The song, album, artist or genre this row stands for, for Quick Settings > Ignore. */
   ignoreId?: string;
+  /** Whether the server had it ignored when the list was loaded. */
+  ignored?: boolean;
   /** Whether it is a favourite on the server (an app-side change is layered on top, see favorites.ts). */
   favorite?: boolean;
   /** The album this row stands for: Quick Settings can then offer Play Now and Play On. */

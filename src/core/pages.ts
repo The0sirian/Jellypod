@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
-import { getAlbum, getAlbums, getAlbumTracks, getArtists, getGenres, getLibraries, getPlaylists, getPlaylistTracks, getRandomAlbum, getSongs, searchLibrary, getTrackArtist, getInstantMix, getMostPlayed, addToPlaylist, type SearchResults } from '../api/library';
+import { getAlbum, getAlbums, getAllAlbums, getAlbumTracks, getArtists, getGenres, getLibraries, getPlaylists, getPlaylistTracks, getRandomAlbum, getSongs, searchLibrary, getTrackArtist, getInstantMix, getMostPlayed, addToPlaylist, type SearchResults } from '../api/library';
+import { fuzzyFind } from './fuzzy';
 import type { Album, Artist, Genre, Library, Playlist, Track } from '../api/types';
 import { getCurrent } from '../auth/SessionContext';
 import { getCachedAlbums, getCachedPlaylists, getCachedTracks, getHistory, getKv, getYearPlays, type CachedPlaylist, type DownloadRow } from '../db/database';
@@ -356,7 +357,7 @@ const recentlyAddedPage: Page = {
   items: (albums: Album[]) => {
     const { session } = authed();
     return albums.map((a) => ({
-      key: a.id, label: a.name, subtitle: a.artist, albumId: a.id, favId: a.id, ignoreId: a.id, favorite: a.favorite,
+      key: a.id, label: a.name, subtitle: a.artist, albumId: a.id, favId: a.id, ignoreId: a.id, ignored: a.ignored, favorite: a.favorite,
       thumb: a.imageItemId ? imageUrl(session, a.imageItemId, 160) : null,
       open: () => albumPage(a.id, a.name),
     }));
@@ -370,7 +371,7 @@ const mostPlayedPage: Page = {
   items: (tracks: Track[], ctx) => (!tracks.length ? [] : [
     ...playRows(tracks, { playLabel: 'Play All' }),
     ...tracks.map((t, i) => ({
-      key: t.id, label: t.name, favId: t.id, ignoreId: t.id, favorite: t.favorite, track: t,
+      key: t.id, label: t.name, favId: t.id, ignoreId: t.id, ignored: t.ignored, favorite: t.favorite, track: t,
       playing: ctx.currentTrackId === t.id, action: () => playAndShow(tracks, i),
     })),
   ]),
@@ -552,25 +553,46 @@ const SONG_KIND = { icon: 'musical-note', label: 'Song' } as const;
 
 const PLAYLIST_KIND = { icon: 'list', label: 'Playlist' } as const;
 
+/** Names to compare a misspelled search with: fetched the first time it is needed, kept until the app closes. */
+let names: { user: string; all: Promise<SearchResults> } | null = null;
+
+async function closeMatches(term: string): Promise<SearchResults> {
+  const { api, session } = authed();
+  const user = session.userId;
+  if (names?.user !== user) {
+    const all = Promise.all([getArtists(api, user), getAllAlbums(api, user), getSongs(api, user, {}), getPlaylists(api, user)])
+      .then(([artists, albums, tracks, playlists]) => ({ artists, albums, tracks, playlists }));
+    names = { user, all };
+    all.catch(() => { names = null; });
+  }
+  const all = await names.all;
+  const near = <T extends { name: string }>(list: T[], limit: number) => fuzzyFind(list, (i) => i.name, term, limit);
+  return { artists: near(all.artists, 20), albums: near(all.albums, 30), tracks: near(all.tracks, 50), playlists: near(all.playlists, 20) };
+}
+
 export const searchPage: Page = {
   kind: 'search', id: 'search', title: 'Search',
   results: (term) => !networkStore.get().online ? offlineSearchResults(term) : ({
     kind: 'menu', id: `search-${term}`, title: 'Search', empty: 'No results', rich: true,
-    load: async () => { const { api, session } = authed(); return searchLibrary(api, session.userId, term); },
+    load: async () => {
+      const { api, session } = authed();
+      const found = await searchLibrary(api, session.userId, term);
+      return Object.values(found).some((list) => list.length) ? found : closeMatches(term);
+    },
     items: (r: SearchResults) => {
       const { session } = authed();
       const art = (id?: string) => (id ? imageUrl(session, id, 160) : null);
       const artists: MenuItem[] = r.artists.map((a) => ({
-        key: `artist-${a.id}`, label: a.name, subtitle: 'Artist', kind: ARTIST_KIND, thumb: art(a.imageItemId), favId: a.id, ignoreId: a.id, favorite: a.favorite,
+        key: `artist-${a.id}`, label: a.name, subtitle: 'Artist', kind: ARTIST_KIND, thumb: art(a.imageItemId), favId: a.id, ignoreId: a.id, ignored: a.ignored, favorite: a.favorite,
         open: () => albumsPage({ artistId: a.id }, a.name),
       }));
       const albums: MenuItem[] = r.albums.map((a) => ({
-        key: `album-${a.id}`, label: a.name, subtitle: a.artist || 'Album', kind: ALBUM_KIND, thumb: art(a.imageItemId), favId: a.id, ignoreId: a.id, favorite: a.favorite,
+        key: `album-${a.id}`, label: a.name, subtitle: a.artist || 'Album', kind: ALBUM_KIND, thumb: art(a.imageItemId), favId: a.id, ignoreId: a.id, ignored: a.ignored, favorite: a.favorite,
         open: () => albumPage(a.id, a.name),
       }));
       // Songs play from the one you pick, onwards through the other matches.
       const songs: MenuItem[] = r.tracks.map((t, i) => ({
-        key: `song-${t.id}`, label: t.name, subtitle: t.artist || 'Song', kind: SONG_KIND, thumb: art(t.imageItemId), favId: t.id, ignoreId: t.id, favorite: t.favorite, track: t,
+        key: `song-${t.id}`, label: t.name, subtitle: t.artist || 'Song', kind: SONG_KIND, thumb: art(t.imageItemId), favId: t.id, ignoreId: t.id, ignored: t.ignored, favorite: t.favorite, track: t,
         action: () => playAndShow(r.tracks, i),
       }));
       const playlists: MenuItem[] = r.playlists.map((p) => ({
@@ -607,7 +629,7 @@ const artistsPage = (libId: string, favorite = false): Page => ({
   items: (artists: Artist[], ctx) => {
     const choice = choiceOf(ctx, ARTIST_SORT);
     return sortBy(artists, choice, ARTIST_KEYS, (a) => a.name).map((a) => ({
-      key: a.id, label: a.name, sortText: sortKeyText(ARTIST_SORT, choice, ARTIST_KEYS, a), favId: a.id, ignoreId: a.id, favorite: a.favorite,
+      key: a.id, label: a.name, sortText: sortKeyText(ARTIST_SORT, choice, ARTIST_KEYS, a), favId: a.id, ignoreId: a.id, ignored: a.ignored, favorite: a.favorite,
       open: () => albumsPage({ artistId: a.id }, a.name),
     }));
   },
@@ -632,7 +654,7 @@ const albumsPage = (q: AlbumQuery, title: string): Page => ({
       sortText: sortKeyText(ALBUM_SORT, choice, ALBUM_KEYS, a),
       albumId: a.id,
       favId: a.id,
-      ignoreId: a.id,
+      ignoreId: a.id, ignored: a.ignored,
       favorite: a.favorite,
       // On an artist's own page the artist is the same on every row, so show the year instead.
       subtitle: q.artistId && a.year ? String(a.year) : a.artist,
@@ -674,8 +696,21 @@ function withResume(rows: MenuItem[], albumId: string, list: Track[]): MenuItem[
   }];
 }
 
+/** The last built song list: sorting thousands of songs on every wheel step made long lists lag. */
+let builtSongs: { from: unknown[]; rows: MenuItem[] } | null = null;
+
 /** Rows for a plain list of songs (Songs, Favorites, a playlist): Play and Play Shuffled first, then each song. */
 function trackItems(tracks: Track[], ctx: MenuContext, config: SortConfig, playLabel: string): MenuItem[] {
+  const choice = choiceOf(ctx, config);
+  // Everything the rows are made from.
+  const from = [tracks, ctx.rows, ctx.currentTrackId, config, choice.key, choice.desc, playLabel];
+  if (builtSongs && from.every((v, i) => v === builtSongs?.from[i])) return builtSongs.rows;
+  const rows = buildTrackItems(tracks, ctx, config, playLabel);
+  builtSongs = { from, rows };
+  return rows;
+}
+
+function buildTrackItems(tracks: Track[], ctx: MenuContext, config: SortConfig, playLabel: string): MenuItem[] {
   if (!tracks.length) return [];
   const rows = rowsOf(ctx.rows);
   const choice = choiceOf(ctx, config);
@@ -689,7 +724,7 @@ function trackItems(tracks: Track[], ctx: MenuContext, config: SortConfig, playL
       label: t.name,
       sortText: sortKeyText(config, choice, TRACK_KEYS, t),
       favId: t.id,
-      ignoreId: t.id,
+      ignoreId: t.id, ignored: t.ignored,
       favorite: t.favorite,
       track: t,
       detail: rows[t.id]?.status === 'done' ? '✓' : undefined,
@@ -725,7 +760,7 @@ const genresPage = (libId: string): Page => ({
   items: (genres: Genre[], ctx) => {
     const choice = choiceOf(ctx, GENRE_SORT);
     return sortBy(genres, choice, GENRE_KEYS, (g) => g.name).map((g) => ({
-      key: g.id, label: g.name, sortText: sortKeyText(GENRE_SORT, choice, GENRE_KEYS, g), ignoreId: g.id,
+      key: g.id, label: g.name, sortText: sortKeyText(GENRE_SORT, choice, GENRE_KEYS, g), ignoreId: g.id, ignored: g.ignored,
       open: () => albumsPage({ parentId: libId, genreId: g.id }, g.name),
     }));
   },
@@ -813,7 +848,7 @@ const albumPage = (albumId: string, title: string): Page => ({
         label: t.name,
         sortText: sortKeyText(ALBUM_TRACK_SORT, choice, TRACK_KEYS, t),
         favId: t.id,
-        ignoreId: t.id,
+        ignoreId: t.id, ignored: t.ignored,
         favorite: t.favorite,
         track: t,
         detail: downloadDetail(rows[t.id]) ?? (rows[t.id]?.status === 'done' ? '✓' : formatTime(t.duration)),

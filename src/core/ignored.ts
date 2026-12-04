@@ -18,6 +18,9 @@ export async function loadIgnored(id: string) {
   }
 }
 
+/** The change made or read since the list was loaded, otherwise what the list said. */
+export const effectiveIgnored = (id: string, base?: boolean): boolean => ignoredStore.get().ids[id] ?? base ?? false;
+
 const mark = (id: string, on: boolean) => ignoredStore.set((s) => ({ ids: { ...s.ids, [id]: on } }));
 
 /** Put back if the server can't be reached. */

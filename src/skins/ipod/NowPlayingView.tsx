@@ -9,6 +9,7 @@ import { LyricsView } from './LyricsView';
 import { lyricsStore } from '../../lyrics/lyrics';
 import { settingsStore, updateSettings } from '../../core/settings';
 import { effectiveFavorite, favoriteStore } from '../../core/favorites';
+import { effectiveIgnored, ignoredStore } from '../../core/ignored';
 import { useArtwork } from '../../components/useArtwork';
 import { formatTime } from '../../lib/store';
 import { playerStore, refreshVolume, seek, setRepeat, setShuffle, setVolume } from '../../player/player';
@@ -60,6 +61,9 @@ export function NowPlayingView({ active }: { active: boolean }) {
 
   favoriteStore.use((s) => s.overrides);
   const loved = !speaker && !!track && effectiveFavorite(track.id, track.favorite);
+
+  ignoredStore.use((s) => s.ids);
+  const ignored = !speaker && !!track && effectiveIgnored(track.id, track.ignored);
 
   const [mode, setMode] = useState<Mode>('progress');
   const [scrubPos, setScrubPos] = useState<number | null>(null);
@@ -171,6 +175,7 @@ export function NowPlayingView({ active }: { active: boolean }) {
         <View style={[styles.info, { marginTop: room, height: cover }]}>
           <View style={styles.titleRow}>
             <View style={styles.titleText}><MarqueeText style={styles.title}>{track.name}</MarqueeText></View>
+            {ignored ? <Ionicons name="ban" size={14} color={palette.muted} accessibilityLabel="Ignored" /> : null}
             {loved ? <Ionicons name="heart" size={14} color={palette.accent} accessibilityLabel="Favorite" /> : null}
           </View>
           <MarqueeText style={styles.line}>{track.artist}</MarqueeText>
@@ -234,13 +239,13 @@ function useShownDevice(active: boolean) {
 
   if (!speaker) {
     return {
-      speaker, track: local && { favorite: local.favorite, id: local.id, name: local.name, artist: local.artist, albumName: local.albumName },
+      speaker, track: local && { favorite: local.favorite, ignored: local.ignored, id: local.id, name: local.name, artist: local.artist, albumName: local.albumName },
       position: localPosition, duration: localDuration, volume: localVolume, shuffle, repeat, counter: localCounter,
       error: localError, art: localArt, doSeek: (s: number) => void seek(s), doVolume: setVolume, doShuffle: setShuffle, doRepeat: setRepeat,
     };
   }
   return {
-    speaker, track: state?.title ? { favorite: false, id: '', name: state.title, artist: state.artist, albumName: state.album } : undefined,
+    speaker, track: state?.title ? { favorite: false, ignored: false, id: '', name: state.title, artist: state.artist, albumName: state.album } : undefined,
     position: state ? speakerPosition(state, now) : 0, duration: state?.duration ?? 0, volume: state?.volume ?? 0,
     shuffle: !!state?.shuffle, repeat: state?.repeat ?? 'off', counter: '', error: state && !state.title ? 'Nothing playing' : null,
     art: state?.image ?? undefined, doSeek: speakerControls.seek, doVolume: speakerControls.setVolume,

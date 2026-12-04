@@ -196,7 +196,7 @@ export async function getPlaylists(api: Api, userId: string): Promise<Playlist[]
     count: p.ChildCount ?? undefined,
     imageItemId: p.ImageTags?.Primary ? p.Id! : undefined,
     added: p.DateCreated ? Date.parse(p.DateCreated) : undefined,
-    favorite: p.UserData?.IsFavorite ?? undefined,
+    favorite: p.UserData?.IsFavorite ?? undefined, ignored: p.UserData?.Likes === false || undefined,
   }));
 }
 
@@ -226,7 +226,7 @@ export async function getGenres(api: Api, userId: string, parentId?: string): Pr
     sortBy: [ItemSortBy.SortName],
     sortOrder: [SortOrder.Ascending],
   });
-  return (res.data.Items ?? []).map((g) => ({ id: g.Id!, name: g.Name ?? 'Unknown genre' }));
+  return (res.data.Items ?? []).map((g) => ({ id: g.Id!, name: g.Name ?? 'Unknown genre', ignored: g.UserData?.Likes === false || undefined }));
 }
 
 export function toAlbum(i: BaseItemDto): Album {
@@ -237,7 +237,7 @@ export function toAlbum(i: BaseItemDto): Album {
     year: i.ProductionYear ?? undefined,
     duration: i.RunTimeTicks ? i.RunTimeTicks / TICKS_PER_SECOND : undefined,
     added: i.DateCreated ? Date.parse(i.DateCreated) : undefined,
-    favorite: i.UserData?.IsFavorite ?? undefined,
+    favorite: i.UserData?.IsFavorite ?? undefined, ignored: i.UserData?.Likes === false || undefined,
     imageItemId: i.ImageTags?.Primary ? i.Id! : undefined,
     genres: i.Genres?.length ? i.Genres : undefined,
   };
@@ -257,7 +257,7 @@ export function toArtist(a: BaseItemDto): Artist {
     id: a.Id!,
     name: a.Name ?? 'Unknown artist',
     added: a.DateCreated ? Date.parse(a.DateCreated) : undefined,
-    favorite: a.UserData?.IsFavorite ?? undefined,
+    favorite: a.UserData?.IsFavorite ?? undefined, ignored: a.UserData?.Likes === false || undefined,
     imageItemId: a.ImageTags?.Primary ? a.Id! : undefined,
   };
 }
@@ -276,7 +276,7 @@ export function toTrack(i: BaseItemDto): Track {
     container: i.MediaSources?.[0]?.Container ?? i.Container ?? undefined,
     resumePosition: ticks / TICKS_PER_SECOND,
     added: i.DateCreated ? Date.parse(i.DateCreated) : undefined,
-    favorite: i.UserData?.IsFavorite ?? undefined,
+    favorite: i.UserData?.IsFavorite ?? undefined, ignored: i.UserData?.Likes === false || undefined,
     imageItemId: i.AlbumId && i.AlbumPrimaryImageTag ? i.AlbumId : i.ImageTags?.Primary ? i.Id! : undefined,
     genres: i.Genres?.length ? i.Genres : undefined,
   };

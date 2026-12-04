@@ -22,6 +22,7 @@ import { lyricsStore } from '../../lyrics/lyrics';
 import { networkStore } from '../../sync/sync';
 import { settingsStore, updateSettings, updateSort } from '../../core/settings';
 import { ALBUM_SORT, currentSort, sortOption, type SortConfig } from '../../core/sorting';
+import { ipodSettingsStore, updateIpodSettings } from './settings';
 import { screen, useThemedStyles, type Palette } from './theme';
 
 /** The popup's contents depend on the screen it was opened on. */
@@ -76,6 +77,15 @@ const lyricsSettings: QuickSetting[] = [{
   },
   next: () => changeLyricsTiming(settingsStore.get().lyricsOffset >= LYRICS_OFFSET_MAX ? -99 : 1),
   change: changeLyricsTiming,
+}];
+
+const toggleParallax = () => updateIpodSettings({ parallax: !ipodSettingsStore.get().parallax });
+const parallaxSettings: QuickSetting[] = [{
+  key: 'parallax',
+  label: 'Cover Parallax',
+  value: () => (ipodSettingsStore.get().parallax ? 'On' : 'Off'),
+  next: toggleParallax,
+  change: toggleParallax,
 }];
 
 const LYRICS_OFFSET_MIN = -2;
@@ -232,7 +242,7 @@ function contextFor(page: Page | undefined): QuickContext | null {
   if (page.kind === 'nowPlaying') {
     // A speaker has its own shuffle and repeat; the other entries act on the iPhone's queue.
     if (deviceStore.get().speaker) {
-      return { id: 'speaker', title: 'Quick Settings', settings: speakerSettings };
+      return { id: 'speaker', title: 'Quick Settings', settings: [...speakerSettings, ...parallaxSettings] };
     }
     // Favorite applies to the song that is playing.
     const { queue, index } = playerStore.get();
@@ -248,6 +258,7 @@ function contextFor(page: Page | undefined): QuickContext | null {
         ...trackSettings(track), ...playbackSettings, ...favoriteSettings(target),
         // Timing only matters while the lyrics are on screen.
         ...(haveLyrics ? lyricsSettings.slice(0, settingsStore.get().showLyrics ? 2 : 1) : []),
+        ...parallaxSettings,
         { key: 'up-next', label: 'Queue', value: () => `${Math.max(0, queue.length - 1 - index)}`, next: openUpNext },
       ],
     };
@@ -334,6 +345,7 @@ export function QuickMenu() {
   }, [addTo]);
   busyStore.use((s) => s.key);
   settingsStore.use((s) => s.showLyrics);
+  ipodSettingsStore.use((s) => s.parallax);
   const context = addTo ? playlistContext(addTo, choices?.for === addTo ? choices.list : null)
     : devices ? devicesContext(page) : contextFor(page);
   // If the screen changed while the popup was open and the new one has nothing to offer, close it.

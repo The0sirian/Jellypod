@@ -209,7 +209,7 @@ export function NowPlayingView({ active }: { active: boolean }) {
 /** How far the phone is turned (x) and tipped (y), each -1..1, while Cover Parallax is on. */
 function useParallax(active: boolean) {
   const on = ipodSettingsStore.use((s) => s.parallax) && active;
-  const [tilt] = useState(() => ({ x: new Animated.Value(0), y: new Animated.Value(0) }));
+  const [tilt] = useState(() => ({ x: new Animated.Value(0), y: new Animated.Value(0), glow: new Animated.Value(0) }));
   useEffect(() => {
     if (!on) return;
     // Measured against a slowly following baseline, so however the phone is held becomes the middle.
@@ -221,12 +221,16 @@ function useParallax(active: boolean) {
       for (const axis of ['x', 'y'] as const) {
         base[axis] += (g[axis] - base[axis]) * 0.02;
         // Negative: the cover turns against the phone, as if it wants to stay where it was.
-        const target = Math.max(-1, Math.min(1, (base[axis] - g[axis]) * 3.5));
-        now[axis] += (target - now[axis]) * 0.1;
+        const raw = Math.max(-1, Math.min(1, (base[axis] - g[axis]) * 3.5));
+        // Small movements count for much less than big ones, so an unsteady hand doesn't stir the cover.
+        const target = raw * (0.25 + 0.75 * Math.abs(raw));
+        now[axis] += (target - now[axis]) * 0.25;
         tilt[axis].setValue(now[axis]);
       }
+      // The light shows only while the cover is turned.
+      tilt.glow.setValue(Math.min(1, Math.hypot(now.x, now.y) * 4));
     });
-    return () => { sub.remove(); tilt.x.setValue(0); tilt.y.setValue(0); };
+    return () => { sub.remove(); tilt.x.setValue(0); tilt.y.setValue(0); tilt.glow.setValue(0); };
   }, [on, tilt]);
   return tilt;
 }
@@ -236,7 +240,7 @@ function Sheen({ tilt, size }: { tilt: ReturnType<typeof useParallax>; size: num
   // Three covers wide, so its edges never come into view; at rest the light sits towards the top left.
   const slide = (value: Animated.Value) => value.interpolate({ inputRange: [-1, 1], outputRange: [-size * 0.85, size * 0.35] });
   return (
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden', opacity: tilt.glow }]}>
       <Animated.View style={{ position: 'absolute', left: -size, top: -size, width: size * 3, height: size * 3,
         transform: [{ translateX: slide(tilt.x) }, { translateY: slide(tilt.y) }] }}>
         <LinearGradient
@@ -247,7 +251,7 @@ function Sheen({ tilt, size }: { tilt: ReturnType<typeof useParallax>; size: num
           style={StyleSheet.absoluteFill}
         />
       </Animated.View>
-    </View>
+    </Animated.View>
   );
 }
 

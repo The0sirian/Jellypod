@@ -83,9 +83,15 @@ export const setSpeakerShown = (id: string, shown: boolean) => saveMusicAssistan
   hidden: [...maStore.get().hidden.filter((h) => h !== id), ...(shown ? [] : [id])],
 });
 
+const mediaOf = (tracks: Track[]) => tracks.slice(0, MAX_QUEUE).map((t) => `jellyfin://track/${t.id}`);
+
+/** Play Next ('next') or Add to Queue ('add') on a speaker. */
+export const queueOnSpeaker = (speakerId: string, track: Track, option: 'next' | 'add') =>
+  callMusicAssistant('player_queues/play_media', { queue_id: speakerId, media: mediaOf([track]), option });
+
 /** Replaces the speaker's queue with these songs. */
 export async function playOnSpeaker(speakerId: string, tracks: Track[]) {
-  const media = tracks.slice(0, MAX_QUEUE).map((t) => `jellyfin://track/${t.id}`);
+  const media = mediaOf(tracks);
   if (!media.length) throw new Error('No songs');
   await callMusicAssistant('player_queues/play_media', { queue_id: speakerId, media, option: 'replace' });
   await saveMusicAssistant({ recent: [speakerId, ...maStore.get().recent.filter((id) => id !== speakerId)].slice(0, 10) });

@@ -6,6 +6,7 @@ import { getCurrent } from '../auth/SessionContext';
 import { getCachedAlbums, getCachedPlaylists, getCachedTracks } from '../db/database';
 import { downloadStore } from '../downloads/manager';
 import { createStore } from '../lib/store';
+import { selectDevice } from '../core/devices';
 import { playAndShow } from '../core/pages';
 import { withoutIgnored } from '../core/skipIgnored';
 import { networkStore } from '../sync/sync';
@@ -138,6 +139,8 @@ export async function runShortcut(p: ShortcutParams): Promise<string> {
   }
   const shuffle = p.shuffle === undefined ? resolved.shuffle : isOn(p.shuffle);
   const start = shuffle ? Math.floor(Math.random() * resolved.tracks.length) : 0;
+  // Siri plays on the iPhone, whatever player was last looked at.
+  selectDevice(null);
   await playAndShow(resolved.tracks, start, shuffle);
   return 'Playing';
 }

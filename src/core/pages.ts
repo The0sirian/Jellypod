@@ -1,3 +1,4 @@
+import { Alert } from 'react-native';
 import { router } from 'expo-router';
 import { getAlbum, getAlbums, getAllAlbums, getAlbumTracks, getArtists, getGenres, getLibraries, getPlaylists, getPlaylistTracks, getRandomAlbum, getSongs, searchLibrary, getTrackArtist, getInstantMix, getMostPlayed, addToPlaylist, type SearchResults } from '../api/library';
 import { fuzzyFind } from './fuzzy';
@@ -10,10 +11,10 @@ import { downloadBlock, downloadStore, downloadTracks, imageFileUri, localTrackU
 import { imageUrl } from '../api/urls';
 import { networkStore } from '../sync/sync';
 import { formatTime } from '../lib/store';
-import { playerStore, seek, playQueue, playQueueIndex, queueGeneration, extendQueue } from '../player/player';
+import { playerStore, seek, playQueue, playQueueIndex, playNext, addToQueue, queueGeneration, extendQueue } from '../player/player';
 import { busyStore, closeQuickMenu, navStore, pop, push, withBusy, type MenuContext, type MenuItem, type Page, type Playable } from './nav';
-import { selectDevice } from './devices';
-import { listSpeakers, playOnSpeaker, type Speaker } from './musicAssistant';
+import { deviceStore, selectDevice, speakerControls } from './devices';
+import { listSpeakers, playOnSpeaker, type Speaker, callMusicAssistant, queueOnSpeaker } from './musicAssistant';
 import { settingsStore, updateSettings } from './settings';
 import { skinHooks } from './skinHooks';
 import { filterKey, filterTitle, type QuizFilter } from './quizFilter';
@@ -55,10 +56,44 @@ export const nowPlayingPage: Page = { kind: 'nowPlaying', id: 'now-playing', tit
 
 /** Plays from index and opens Now Playing. shuffled: started shuffled (Play Shuffled, Random Shuffled), so shuffle turns on. */
 export async function playAndShow(tracks: Track[], index: number, shuffled = false, playlistList = false) {
-  // What is started here plays on the iPhone, so that is what Now Playing shows.
-  selectDevice(null);
-  await playQueue(tracks, index, shuffled, playlistList);
+  const { speaker } = deviceStore.get();
+  if (speaker) {
+    // A speaker's queue starts at its first song: the chosen one goes first.
+    const list = shuffled
+      ? [tracks[index], ...shuffle(tracks.filter((_, i) => i !== index))]
+      : [...tracks.slice(index), ...tracks.slice(0, index)];
+    try {
+      await callMusicAssistant('player_queues/shuffle', { queue_id: speaker.player_id, shuffle_enabled: shuffled });
+      await playOnSpeaker(speaker.player_id, list);
+    } catch (e) {
+      // Never on the iPhone instead.
+      Alert.alert(`Couldn’t play on ${speaker.name}`, e instanceof Error ? e.message : undefined);
+      throw e;
+    }
+  } else {
+    await playQueue(tracks, index, shuffled, playlistList);
+  }
   skinHooks().showNowPlaying();
+}
+
+function shuffle<T>(list: T[]): T[] {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/** Play Next and Add to Queue, on the active player. */
+export async function queueSong(track: Track, option: 'next' | 'add') {
+  const { speaker } = deviceStore.get();
+  if (!speaker) return option === 'next' ? playNext(track) : addToQueue(track);
+  try {
+    await queueOnSpeaker(speaker.player_id, track, option);
+  } catch (e) {
+    Alert.alert(`Couldn’t queue on ${speaker.name}`, e instanceof Error ? e.message : undefined);
+  }
 }
 
 function confirmPage(id: string, title: string, confirmLabel: string, onConfirm: () => Promise<void> | void, popCount = 1): Page {
@@ -265,6 +300,12 @@ async function shuffleFromServer(of: { parentId?: string; artistId?: string; gen
   // Shuffling an ignored artist or genre yourself still plays it.
   const picked = of.artistId ?? of.genreId;
   const filter = picked && ignoredStore.get().ids[picked] ? async (list: Track[]) => list : withoutIgnored;
+  // A speaker gets its queue in one go, so no quick first few there.
+  if (deviceStore.get().speaker) {
+    const all = await filter(await getSongs(api, session.userId, { ...of, random: true }));
+    if (!all.length) throw new Error('No songs');
+    return playAndShow(all, 0, true);
+  }
   let first = await filter(await getSongs(api, session.userId, { ...of, random: true, limit: 20 }));
   if (!first.length) first = await filter(await getSongs(api, session.userId, { ...of, random: true }));
   if (!first.length) throw new Error('No songs');
@@ -770,7 +811,10 @@ function withResume(rows: MenuItem[], albumId: string, list: Track[]): MenuItem[
   const [play, shuffled] = rows;
   return [play, { ...shuffled, groupEnd: false }, {
     key: 'resume', label: 'Resume', detail: `${at + 1} · ${formatTime(spot.position)}`, icon: 'play-forward', header: true, groupEnd: true, chevron: false,
-    action: async () => { await playAndShow(list, at); await seek(spot.position); },
+    action: async () => { await playAndShow(list, at);
+      if (deviceStore.get().speaker) speakerControls.seek(spot.position);
+      else await seek(spot.position);
+    },
   }];
 }
 

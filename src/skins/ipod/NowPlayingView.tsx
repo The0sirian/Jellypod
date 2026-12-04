@@ -14,8 +14,10 @@ import { effectiveIgnored, ignoredStore } from '../../core/ignored';
 import { useArtwork } from '../../components/useArtwork';
 import { formatTime } from '../../lib/store';
 import { playerStore, refreshVolume, seek, setRepeat, setShuffle, setVolume } from '../../player/player';
-import { registerInput } from '../../core/nav';
-import { deviceStore, refreshSpeakers, speakerControls, watchSpeaker } from '../../core/devices';
+import { openDevices, push, registerInput } from '../../core/nav';
+import { searchPage } from '../../core/pages';
+import { speakersConfigured } from '../../core/musicAssistant';
+import { cycleDevice, deviceStore, refreshSpeakers, speakerControls, watchSpeaker } from '../../core/devices';
 import { speakerPosition } from '../../core/speakerState';
 import { tilt } from './tilt';
 import { usePalette, useThemedStyles, type Palette } from './theme';
@@ -45,12 +47,30 @@ export function NowPlayingView({ active }: { active: boolean }) {
   const lyricsAvailable = !speaker && !!track && lyricsTrack === track.id && !!lyrics && lyrics.length > 0;
   const haveLyrics = showLyrics && lyricsAvailable;
   const lyricsOffset = settingsStore.use((s) => s.lyricsOffset);
+  /** Set while the touch is on a control of its own (progress bar, shuffle, repeat): no swipe or double tap then. */
+  const onControl = useRef(false);
+  const claim = () => { onControl.current = true; };
   // Double tap anywhere on the screen opens (or closes) the lyrics, for songs that have them.
   const tap = useRef({ time: 0, x: 0, y: 0 });
   const onTouchStart = (e: GestureResponderEvent) => { tap.current.x = e.nativeEvent.pageX; tap.current.y = e.nativeEvent.pageY; };
   const onTouchEnd = (e: GestureResponderEvent) => {
+    if (onControl.current) { onControl.current = false; return; }
+    const dx = e.nativeEvent.pageX - tap.current.x;
+    const dy = e.nativeEvent.pageY - tap.current.y;
+    // Swipes: left and right change the player, down lists the players, up searches. Up and down scroll lyrics instead.
+    if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      // From the left edge it is "back" (see IPod).
+      if (tap.current.x >= EDGE_PX && speakersConfigured()) cycleDevice(dx < 0 ? 1 : -1);
+      return;
+    }
+    if (Math.abs(dy) > SWIPE_PX && Math.abs(dy) > Math.abs(dx) * 1.5) {
+      if (haveLyrics) return;
+      if (dy < 0) push(searchPage);
+      else if (speakersConfigured()) openDevices();
+      return;
+    }
     // A drag or a long press isn't a tap.
-    if (Math.hypot(e.nativeEvent.pageX - tap.current.x, e.nativeEvent.pageY - tap.current.y) > 12) return;
+    if (Math.hypot(dx, dy) > 12) return;
     const now = Date.now();
     if (now - tap.current.time < DOUBLE_TAP_MS && lyricsAvailable) {
       tap.current.time = 0;
@@ -128,10 +148,26 @@ export function NowPlayingView({ active }: { active: boolean }) {
     return () => registerInput(null);
   }, [active, idle]);
 
-  if (idle) return <IdleNowPlaying active={active} />;
+  // The bar under the finger: shows the time while dragging, jumps there on release.
+  const barWidth = useRef(0);
+  const dragTime = (e: GestureResponderEvent) => Math.max(0, Math.min(1, e.nativeEvent.locationX / (barWidth.current || 1))) * duration;
+  const drag = (e: GestureResponderEvent) => {
+    if (timer.current) clearTimeout(timer.current);
+    setMode('progress');
+    setScrubPos(dragTime(e));
+  };
+  const drop = (e: GestureResponderEvent) => {
+    doSeek(dragTime(e));
+    // Kept a moment: the player reports its new position a little late.
+    setScrubPos(dragTime(e));
+    backToProgressLater();
+  };
+  const swipes = { onTouchStart, onTouchEnd };
+
+  if (idle) return <View style={styles.fill} {...swipes}><IdleNowPlaying active={active} /></View>;
 
   if (!track) {
-    return <View style={styles.empty}><Text style={styles.muted}>{speaker && !error ? 'Loading…' : error ?? 'Nothing playing'}</Text></View>;
+    return <View style={styles.empty} {...swipes}><Text style={styles.muted}>{speaker && !error ? 'Loading…' : error ?? 'Nothing playing'}</Text></View>;
   }
 
   const shown = scrubPos ?? position;
@@ -142,11 +178,15 @@ export function NowPlayingView({ active }: { active: boolean }) {
   const room = cover * TILT_ROOM;
 
   return (
-    <View style={styles.container} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+    <View style={styles.container} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })} {...swipes}>
       <View style={[styles.status, haveLyrics && { opacity: 0 }]}>
         {/* Always shown, dimmed when off. */}
-        <ShuffleIcon height={STATUS_ICON} color={shuffle ? palette.iconOn : palette.iconOff} />
-        <RepeatIcon height={STATUS_ICON} one={repeat === 'one'} color={repeat === 'off' ? palette.iconOff : palette.iconOn} />
+        <Pressable onTouchStart={claim} onPress={() => doShuffle(!shuffle)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Shuffle">
+          <ShuffleIcon height={STATUS_ICON} color={shuffle ? palette.iconOn : palette.iconOff} />
+        </Pressable>
+        <Pressable onTouchStart={claim} onPress={() => doRepeat(NEXT_REPEAT[repeat])} hitSlop={8} accessibilityRole="button" accessibilityLabel="Repeat">
+          <RepeatIcon height={STATUS_ICON} one={repeat === 'one'} color={repeat === 'off' ? palette.iconOff : palette.iconOn} />
+        </Pressable>
       </View>
 
       {haveLyrics && lyrics ? (
@@ -203,7 +243,12 @@ export function NowPlayingView({ active }: { active: boolean }) {
         ) : (
           <Text style={[styles.time, styles.timeLeft]}>{formatTime(shown)}</Text>
         )}
-        <ProgressBar fraction={fraction} knob={mode === 'scrub'} style={styles.bar} />
+        <View style={styles.barTouch} onLayout={(e) => { barWidth.current = e.nativeEvent.layout.width; }} onTouchStart={claim}
+          onStartShouldSetResponder={() => duration > 0} onResponderTerminationRequest={() => false}
+          onResponderGrant={drag} onResponderMove={drag} onResponderRelease={drop}>
+          {/* Not touchable itself, so the finger's position is measured from the box's left edge. */}
+          <View pointerEvents="none"><ProgressBar fraction={fraction} knob={mode === 'scrub'} /></View>
+        </View>
         {mode === 'volume' ? (
           <Text style={[styles.time, styles.timeRight]}>{Math.round(volume * 100)}%</Text>
         ) : (
@@ -292,6 +337,9 @@ function Art({ uri, size }: { uri?: string; size: number }) {
 }
 
 const BAR_ROW = 26;
+const SWIPE_PX = 50;
+const EDGE_PX = 70;
+const NEXT_REPEAT = { off: 'all', all: 'one', one: 'off' } as const;
 /** Two taps within this many milliseconds are a double tap. */
 const DOUBLE_TAP_MS = 320;
 /** Cover turned slightly away on its right edge, like the original. */
@@ -323,7 +371,8 @@ const makeStyles = (p: Palette) => StyleSheet.create({
   time: { fontSize: 13, fontWeight: '700', color: p.strong },
   timeLeft: { width: 44 },
   timeRight: { width: 50, textAlign: 'right' },
-  bar: { flex: 1, marginHorizontal: 6 },
+  barTouch: { flex: 1, marginHorizontal: 6, paddingVertical: 8, justifyContent: 'center' },
+  fill: { flex: 1 },
   choices: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   segments: { flexDirection: 'row', borderWidth: 1, borderColor: p.separator, borderRadius: 4, overflow: 'hidden' },
   segment: { paddingHorizontal: 14, paddingVertical: 3 },

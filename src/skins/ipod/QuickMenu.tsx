@@ -6,7 +6,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Speaker } from '../../core/musicAssistant';
 import type { Track } from '../../api/types';
 import {
-  addToQueue, clearUpNext, moveInQueue, playNext, playerStore, removeFromQueue, setRepeat, setShuffle,
+  clearUpNext, moveInQueue, playerStore, removeFromQueue, setRepeat, setShuffle,
   next,
 } from '../../player/player';
 import { TitleBarBackground } from './drawn';
@@ -17,7 +17,7 @@ import {
   busyStore, closeQuickMenu, getPageData, openAddToPlaylist, highlightStore, navStore, push, quickMenuStore, registerOverlayInput, setScroll, setSelection,
   type FavTarget, type Page, type Playable, type QuickSetting,
 } from '../../core/nav';
-import { addTrackToPlaylist, albumPlayable, goToAlbum, goToArtist, instantMix, onSpeakerPage, playlistChoices, UP_NEXT_ID, upNextPage } from '../../core/pages';
+import { addTrackToPlaylist, albumPlayable, goToAlbum, goToArtist, instantMix, onSpeakerPage, playlistChoices, queueSong, UP_NEXT_ID, upNextPage } from '../../core/pages';
 import { deviceStore, refreshSpeakers, selectDevice, speakerControls } from '../../core/devices';
 import { maStore, speakersConfigured } from '../../core/musicAssistant';
 import { lyricsStore } from '../../lyrics/lyrics';
@@ -183,10 +183,10 @@ function mixSettings(id: string | null | undefined): QuickSetting[] {
 
 /** Play Next / Add to Queue for the highlighted song. */
 function songQueueSettings(track: Track): QuickSetting[] {
-  const run = (task: (t: Track) => Promise<void>) => () => { void task(track); closeQuickMenu(); };
+  const run = (option: 'next' | 'add') => () => { void queueSong(track, option); closeQuickMenu(); };
   return [
-    { key: 'play-next', label: 'Play Next', value: () => '', next: run(playNext) },
-    { key: 'add-queue', label: 'Add to Queue', value: () => '', next: run(addToQueue) },
+    { key: 'play-next', label: 'Play Next', value: () => '', next: run('next') },
+    { key: 'add-queue', label: 'Add to Queue', value: () => '', next: run('add') },
   ];
 }
 

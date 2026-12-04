@@ -23,11 +23,8 @@ import { ipodSettingsStore, loadIpodSettings } from './settings';
 import { usePalette } from './theme';
 import { useTiltSensor } from './tilt';
 
-/** Whether the wheel's playback buttons are for a speaker: only while Now Playing shows one. */
-const onSpeaker = () => {
-  const { stack } = navStore.get();
-  return stack[stack.length - 1]?.kind === 'nowPlaying' && !!deviceStore.get().speaker;
-};
+/** Whether the wheel's playback buttons are for a speaker. */
+const onSpeaker = () => !!deviceStore.get().speaker;
 
 const toggleDevices = () => (quickMenuStore.get().devices ? closeQuickMenu() : openDevices());
 
@@ -103,8 +100,8 @@ function TitleBar({ title, device, locked }: { title: string; device: boolean; l
   const switcher = device && speakersConfigured();
   const localPlaying = playerStore.use((s) => s.playing);
   const localTrack = playerStore.use((s) => s.index >= 0);
-  const playing = switcher && speaker ? !!speakerState?.playing : localPlaying;
-  const hasTrack = switcher && speaker ? !!speakerState?.title : localTrack;
+  const playing = speaker ? !!speakerState?.playing : localPlaying;
+  const hasTrack = speaker ? !!speakerState?.title : localTrack;
   const battery = useBatteryLevel();
   const level = battery >= 0 ? battery : 1;
   const counter = counterStore.use((s) => s.text);
@@ -120,7 +117,7 @@ function TitleBar({ title, device, locked }: { title: string; device: boolean; l
           <Text numberOfLines={1} style={[styles.title, { color: palette.titleText }]}>{speaker?.name ?? 'iPhone'}</Text>
         </Pressable>
       ) : (
-        <Text numberOfLines={1} style={[styles.title, { color: palette.titleText }]}>{title}</Text>
+        <Text numberOfLines={1} style={[styles.title, { color: palette.titleText }]}>{speaker ? `${title} - ${speaker.name}` : title}</Text>
       )}
       {/* Which item of the list is highlighted, e.g. "12 / 340". */}
       {counter ? <Text numberOfLines={1} style={[styles.counter, { color: palette.titleText }]}>{counter}</Text> : null}

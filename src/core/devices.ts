@@ -3,8 +3,8 @@ import { callMusicAssistant, listSpeakers, speakersConfigured, type Speaker } fr
 import { readSpeaker, speakerPosition, type MaPlayer, type MaQueue, type SpeakerState } from './speakerState';
 
 /**
- * Which device Now Playing shows and controls: the iPhone (speaker: null) or a speaker. Choosing one only changes what
- * is looked at; nothing starts, stops or moves.
+ * The active player: the iPhone (speaker: null) or a speaker. Now Playing shows it, and what you start plays on it.
+ * Choosing one starts, stops or moves nothing.
  */
 export const deviceStore = createStore<{ speaker: Speaker | null; speakers: Speaker[]; state: SpeakerState | null }>({
   speaker: null, speakers: [], state: null,
@@ -18,6 +18,14 @@ let touched = 0;
 export function selectDevice(speaker: Speaker | null) {
   if (speaker?.player_id === deviceStore.get().speaker?.player_id) return;
   deviceStore.set({ speaker, state: null });
+}
+
+/** The next (1) or previous (-1) player: the iPhone, then the speakers, round and round. */
+export function cycleDevice(dir: 1 | -1) {
+  const { speakers, speaker } = deviceStore.get();
+  const all = [null, ...speakers];
+  const at = all.findIndex((s) => s?.player_id === speaker?.player_id);
+  selectDevice(all[(Math.max(0, at) + dir + all.length) % all.length]);
 }
 
 export async function refreshSpeakers() {
@@ -107,9 +115,9 @@ export const speakerControls = {
     sendQueue('player_queues/repeat', { repeat_mode: repeat });
   },
   playPause: () => {
-    const playing = deviceStore.get().state?.playing;
-    expect({ playing: !playing });
-    send(playing ? 'players/cmd/pause' : 'players/cmd/play');
+    // The speaker decides which of the two it is: away from Now Playing what was last read may be old.
+    expect({ playing: !deviceStore.get().state?.playing });
+    send('players/cmd/play_pause');
   },
   next: () => send('players/cmd/next'),
   previous: () => send('players/cmd/previous'),

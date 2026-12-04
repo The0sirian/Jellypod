@@ -121,7 +121,7 @@ export function CoverFlowView({ page, active }: { page: CoverFlowPage; active: b
   useEffect(() => {
     if (!active) return;
     highlightStore.set({ target: centredId ? { id: centredId, base: centredFavorite } : null, albumId: centredId ?? null });
-    return () => highlightStore.set({ target: null, albumId: null });
+    return () => highlightStore.set({ target: null, albumId: null, play: null });
   }, [active, centredId, centredFavorite]);
 
   if (error) return <View style={styles.center}><Text style={styles.caption}>{error}</Text></View>;

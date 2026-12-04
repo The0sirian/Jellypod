@@ -44,6 +44,8 @@ export interface MenuItem {
   favorite?: boolean;
   /** The album this row stands for: Quick Settings can then offer Play Now and Play On. */
   albumId?: string;
+  /** Anything else Quick Settings can offer Play Now and Play On for (a playlist, Random Album). */
+  play?: Playable;
   /** The song this row stands for: Quick Settings can then offer Play Next and Add to Queue. */
   track?: Track;
   /** Set on the rows of the Up Next screen: the song's position in the queue (Quick Settings: move, remove). */
@@ -53,6 +55,9 @@ export interface MenuItem {
   open?: () => Page;
   action?: () => void | Promise<void>;
 }
+
+/** `now` plays on the iPhone; `songs` is what Play On sends to a speaker. */
+export interface Playable { id: string; now: () => void; songs: () => Promise<Track[]> }
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -110,8 +115,8 @@ export interface FavTarget {
   /** What the server said when the list was loaded. */
   base?: boolean;
 }
-export const highlightStore = createStore<{ target: FavTarget | null; track: Track | null; queueIndex: number | null; albumId: string | null; ignoreId: string | null }>({
-  ignoreId: null, target: null, track: null, queueIndex: null, albumId: null,
+export const highlightStore = createStore<{ target: FavTarget | null; track: Track | null; queueIndex: number | null; albumId: string | null; ignoreId: string | null; play: Playable | null }>({
+  ignoreId: null, target: null, track: null, queueIndex: null, albumId: null, play: null,
 });
 
 /** Which slow action (loading a random album, ...) is running, so its menu row can show "Loading…". */

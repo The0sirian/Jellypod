@@ -114,11 +114,14 @@ export function MenuView({ page, active }: { page: MenuPage; active: boolean }) 
   const rowQueueIndex = items[selected]?.queueIndex ?? null;
   const rowAlbum = items[selected]?.albumId ?? null;
   const rowIgnore = items[selected]?.ignoreId ?? null;
+  const rowPlay = items[selected]?.play ?? null;
   useEffect(() => {
     if (!active) return;
-    highlightStore.set({ ignoreId: rowIgnore, target: favId ? { id: favId, base: favBase } : null, track: rowTrack, queueIndex: rowQueueIndex, albumId: rowAlbum });
-    return () => highlightStore.set({ ignoreId: null, target: null, track: null, queueIndex: null, albumId: null });
-  }, [active, favId, favBase, rowTrack, rowQueueIndex, rowAlbum, rowIgnore]);
+    highlightStore.set({ ignoreId: rowIgnore, target: favId ? { id: favId, base: favBase } : null, track: rowTrack, queueIndex: rowQueueIndex, albumId: rowAlbum, play: rowPlay });
+    return () => highlightStore.set({ ignoreId: null, target: null, track: null, queueIndex: null, albumId: null, play: null });
+    // rowPlay is a new object on every render; its id says when it changed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, favId, favBase, rowTrack, rowQueueIndex, rowAlbum, rowIgnore, rowPlay?.id]);
 
   /** Scrolls the list so 	arget is the first visible row (touch scrolling). The highlight stays inside the visible rows. */
   const scrollTo = (target: number) => {

@@ -11,7 +11,7 @@ import { imageUrl } from '../api/urls';
 import { networkStore } from '../sync/sync';
 import { formatTime } from '../lib/store';
 import { playerStore, seek, playQueue, playQueueIndex, queueGeneration, extendQueue } from '../player/player';
-import { busyStore, closeQuickMenu, navStore, pop, push, withBusy, type MenuContext, type MenuItem, type Page } from './nav';
+import { busyStore, closeQuickMenu, navStore, pop, push, withBusy, type MenuContext, type MenuItem, type Page, type Playable } from './nav';
 import { selectDevice } from './devices';
 import { listSpeakers, playOnSpeaker, type Speaker } from './musicAssistant';
 import { settingsStore, updateSettings } from './settings';
@@ -107,12 +107,46 @@ async function songsOfAlbum(albumId: string): Promise<Track[]> {
   return sortBy(tracks, currentSort(ALBUM_TRACK_SORT, settingsStore.get().sorts), TRACK_KEYS, (t) => t.name);
 }
 
+export const albumPlayable = (albumId: string): Playable =>
+  ({ id: albumId, now: () => void playAlbumNow(albumId), songs: () => songsOfAlbum(albumId) });
+
+/** A playlist's songs in the order its page shows them; offline, the downloaded ones. */
+function playlistPlayable(id: string): Playable {
+  const songs = async () => {
+    let tracks: Track[];
+    if (networkStore.get().online) {
+      const { api, session } = authed();
+      tracks = await getPlaylistTracks(api, session.userId, id);
+    } else {
+      const o = await loadOffline();
+      const p = o.playlists.find((x) => x.id === id);
+      tracks = p ? playlistTracks(o, p) : [];
+    }
+    if (!tracks.length) throw new Error('Empty playlist');
+    return sortBy(tracks, currentSort(PLAYLIST_TRACK_SORT, settingsStore.get().sorts), TRACK_KEYS, (t) => t.name);
+  };
+  return { id, songs, now: () => void withBusy(`play-playlist:${id}`, async () => playAndShow(await songs(), 0, false, true)) };
+}
+
+const randomAlbumPlayable: Playable = {
+  id: 'random-album', now: () => void withBusy('random-album', playRandomAlbum), songs: () => randomAlbumTracks(),
+};
+
+const shuffleAllPlayable: Playable = {
+  id: 'random-shuffled',
+  now: () => void withBusy('random-shuffled', playRandomShuffled),
+  songs: async () => {
+    const { api, session } = authed();
+    return withoutIgnored(await getSongs(api, session.userId, { random: true }));
+  },
+};
+
 /** Play Now: on the iPhone, as always. */
 export const playAlbumNow = (albumId: string) =>
   withBusy(`play-album:${albumId}`, async () => playAndShow(await songsOfAlbum(albumId), 0));
 
-/** The device list of Play On, for an album. */
-export function albumOnSpeakerPage(albumId: string): Page {
+/** The device list of Play On; `songs` fetches what the chosen speaker gets. */
+export function onSpeakerPage(songs: () => Promise<Track[]>): Page {
   return {
     kind: 'menu', id: 'speakers', title: 'Play On', empty: 'No speakers',
     load: listSpeakers,
@@ -122,7 +156,7 @@ export function albumOnSpeakerPage(albumId: string): Page {
       detail: s.playback_state === 'playing' ? 'Playing' : undefined,
       chevron: false,
       action: () => withBusy(`speaker:${s.player_id}`, async () => {
-        await playOnSpeaker(s.player_id, await songsOfAlbum(albumId));
+        await playOnSpeaker(s.player_id, await songs());
         selectDevice(s);
         // Unless MENU already left the list while the speaker was starting.
         const { stack } = navStore.get();
@@ -273,10 +307,12 @@ export const mainMenu: Page = {
       { key: 'playlists', label: 'Playlists', open: () => (ctx.online ? playlistsPage : offlinePlaylistsPage) },
       {
         key: 'random-album', label: busyLabel('random-album') ?? 'Random Album', chevron: false, dim: nothingToPlay,
+        play: nothingToPlay ? undefined : randomAlbumPlayable,
         action: () => withBusy('random-album', playRandomAlbum),
       },
       {
         key: 'random-shuffled', label: busyLabel('random-shuffled') ?? 'Shuffle All Songs', chevron: false, dim: nothingToPlay,
+        play: nothingToPlay ? undefined : shuffleAllPlayable,
         action: () => withBusy('random-shuffled', playRandomShuffled),
       },
       // Works offline too, with downloaded songs.
@@ -836,6 +872,7 @@ const playlistsPage: Page = {
       subtitle: p.count !== undefined ? `${p.count} ${p.count === 1 ? 'song' : 'songs'}` : undefined,
       thumb: p.imageItemId ? imageUrl(session, p.imageItemId, 160) : null,
       open: () => playlistPage(p),
+      play: playlistPlayable(p.id),
     }));
   },
 };
@@ -1096,6 +1133,7 @@ const offlinePlaylistsPage: Page = {
         subtitle: `${entry.tracks.length} ${entry.tracks.length === 1 ? 'song' : 'songs'} downloaded`,
         thumb: cover ? imageFileUri(cover) : null,
         open: () => offlinePlaylistPage(p.id, p.name),
+        play: playlistPlayable(p.id),
       };
     });
   },

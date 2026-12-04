@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image as ExpoImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent } from 'react-native';
 import { ProgressBar, RepeatIcon, ShuffleIcon } from './drawn';
 import { MarqueeText } from './MarqueeText';
 import { LyricsView } from './LyricsView';
@@ -37,7 +37,33 @@ const OVERLAY_MS = 2500;
  * shuffle/repeat status in the corner, and a single time–bar–time row at the bottom.
  * Wheel: turn = volume. Centre button: scrubbing, where turning seeks.
  */
+/** Where the card is while swiping to another player: 0 in place, -1 and 1 a whole screen to the left and right. */
+const slide = new Animated.Value(0);
+
+/** The current player's card leaves the way the finger went and the next one follows it in. */
+function slideTo(dir: 1 | -1) {
+  const move = (toValue: number) => Animated.timing(slide, { toValue, duration: 140, useNativeDriver: true });
+  move(-dir).start(() => {
+    cycleDevice(dir);
+    slide.setValue(dir);
+    move(0).start();
+  });
+}
+
 export function NowPlayingView({ active }: { active: boolean }) {
+  const { width } = useWindowDimensions();
+  const [w, setW] = useState(width);
+  const palette = usePalette();
+  return (
+    <View style={{ flex: 1, overflow: 'hidden', backgroundColor: palette.bg }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+      <Animated.View style={{ flex: 1, transform: [{ translateX: slide.interpolate({ inputRange: [-1, 1], outputRange: [-w, w] }) }] }}>
+        <PlayerCard active={active} />
+      </Animated.View>
+    </View>
+  );
+}
+
+function PlayerCard({ active }: { active: boolean }) {
   const { styles, palette } = useThemedStyles(makeStyles);
   const { track, position, duration, volume, shuffle, repeat, counter, error, art, speaker, doSeek, doVolume, doShuffle, doRepeat } = useShownDevice(active);
   // Synced lyrics replace the cover and song info while on (Quick Settings > Lyrics), for songs that have them.
@@ -60,7 +86,7 @@ export function NowPlayingView({ active }: { active: boolean }) {
     // Swipes: left and right change the player, down lists the players, up searches. Up and down scroll lyrics instead.
     if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(dy) * 1.5) {
       // From the left edge it is "back" (see IPod).
-      if (tap.current.x >= EDGE_PX && speakersConfigured()) cycleDevice(dx < 0 ? 1 : -1);
+      if (tap.current.x >= EDGE_PX && speakersConfigured()) slideTo(dx < 0 ? 1 : -1);
       return;
     }
     if (Math.abs(dy) > SWIPE_PX && Math.abs(dy) > Math.abs(dx) * 1.5) {

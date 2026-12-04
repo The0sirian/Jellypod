@@ -699,12 +699,22 @@ function trackItems(tracks: Track[], ctx: MenuContext, config: SortConfig, playL
   ];
 }
 
+const FIRST_SONGS = 250;
+
 const songsPage = (libId: string, favorite = false): Page => ({
   kind: 'menu', id: `songs-${libId}${favorite ? '-fav' : ''}`, title: 'Songs',
   empty: favorite ? 'No favorite songs' : 'No songs',
   letters: true, counter: true,
   sort: SONG_SORT,
-  load: async () => { const { api, session } = authed(); return getSongs(api, session.userId, { parentId: libId, favorite }); },
+  load: async (partial) => {
+    const { api, session } = authed();
+    const opts = { parentId: libId, favorite };
+    // shortcut: Play and Play Shuffled cover only these until the rest arrives; the counter shows how many are in.
+    const first = await getSongs(api, session.userId, { ...opts, limit: FIRST_SONGS });
+    if (first.length < FIRST_SONGS) return first;
+    partial(first);
+    return getSongs(api, session.userId, opts);
+  },
   items: (tracks: Track[], ctx) => trackItems(tracks, ctx, SONG_SORT, 'Play All'),
 });
 

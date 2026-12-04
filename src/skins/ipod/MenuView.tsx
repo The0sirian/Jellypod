@@ -46,11 +46,15 @@ export function MenuView({ page, active }: { page: MenuPage; active: boolean }) 
   useEffect(() => {
     if (!page.load) return;
     let alive = true;
-    page.load()
+    // A first part is only shown (never saved) and only when nothing is on screen yet.
+    const partial = (d: unknown) => { if (alive && cached === undefined) { setData(d); setLoading(false); } };
+    page.load(partial)
       .then((d) => { if (alive) { setData(d); setPageData(page.id, d); } })
       .catch((e) => alive && setError(String(e?.message ?? e)))
       .finally(() => alive && setLoading(false));
     return () => { alive = false; };
+    // `cached` is what was there when the page opened; a change to it must not load again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page]);
 
   // The saved sort choice for this kind of list (Quick Settings), handed to the page so it can sort its rows.

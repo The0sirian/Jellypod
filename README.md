@@ -37,7 +37,6 @@ Cover Flow and the Songs, Albums, Artists and Playlists lists show which item is
 - Album pages get a **Resume** row when you left them part-way.
 - **App Settings > Storage** shows what downloads take, per album.
 - **Hold** switch (bottom right of the iPod): locks the wheel and screen.
-- **Visualiser (test)** on Now Playing: an experiment.
 - Offline plays are each sent to Jellyfin when you are back online.
 
 ## Features

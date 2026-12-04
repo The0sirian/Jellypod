@@ -1,16 +1,18 @@
-import { getIgnoredIds, setIgnored } from '../api/ignore';
+import { getIgnored, setIgnored } from '../api/ignore';
 import { getCurrent } from '../auth/SessionContext';
 import { createStore } from '../lib/store';
 
 /** What the server says is ignored, with changes made in the app shown at once. */
 export const ignoredStore = createStore<{ ids: Record<string, boolean> }>({ ids: {} });
 
-export async function loadIgnored() {
+export async function loadIgnored(id: string) {
   const { api, session } = getCurrent();
   if (!api || !session) return;
+  const before = ignoredStore.get().ids[id];
   try {
-    const ids = await getIgnoredIds(api, session.userId);
-    ignoredStore.set({ ids: Object.fromEntries(ids.map((id) => [id, true])) });
+    const on = await getIgnored(api, session.userId, id);
+    // A change made while this was loading wins.
+    if (ignoredStore.get().ids[id] === before) mark(id, on);
   } catch (e) {
     console.warn('[ignore] could not load:', e instanceof Error ? e.message : e);
   }

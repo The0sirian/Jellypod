@@ -276,7 +276,6 @@ function contextFor(page: Page | undefined): QuickContext | null {
         // Timing only matters while the lyrics are on screen.
         ...(haveLyrics ? lyricsSettings.slice(0, settingsStore.get().showLyrics ? 2 : 1) : []),
         ...parallaxSettings,
-        { key: 'visualiser', label: 'Visualiser (test)', value: () => '', next: () => { closeQuickMenu(); push({ kind: 'visualiser', id: 'visualiser', title: 'Visualiser' }); } },
         { key: 'up-next', label: 'Queue', value: () => `${Math.max(0, queue.length - 1 - index)}`, next: openUpNext },
       ],
     };
@@ -366,7 +365,11 @@ export function QuickMenu() {
   ipodSettingsStore.use((s) => s.parallax);
   ignoredStore.use((s) => s.ids);
   // Read from the server each time the popup opens, so it shows what is really saved.
-  useEffect(() => { if (open) void loadIgnored(); }, [open]);
+  // The row Ignore applies to: the playing song on Now Playing, otherwise the highlighted one.
+  const ignoreId = highlightStore.use((s) => s.ignoreId);
+  const playingId = playerStore.use((s) => s.queue[s.index]?.id);
+  const ignoreTarget = page?.kind === 'nowPlaying' ? playingId : ignoreId;
+  useEffect(() => { if (open && ignoreTarget) void loadIgnored(ignoreTarget); }, [open, ignoreTarget]);
   const context = addTo ? playlistContext(addTo, choices?.for === addTo ? choices.list : null)
     : devices ? devicesContext(page) : contextFor(page);
   // If the screen changed while the popup was open and the new one has nothing to offer, close it.

@@ -16,9 +16,9 @@ export function HoldSwitch({ on, onChange, color }: { on: boolean; onChange: (on
 }
 
 const styles = StyleSheet.create({
-  hold: { position: 'absolute', right: 0, bottom: 0, alignItems: 'center', gap: 2 },
+  hold: { position: 'absolute', right: 10, bottom: 0, alignItems: 'center', gap: 2 },
   label: { fontSize: 9, fontWeight: '800', letterSpacing: 1 },
   slot: { width: 36, height: 14, borderRadius: 7, backgroundColor: '#222', overflow: 'hidden', borderWidth: 1, borderColor: '#00000055' },
-  orange: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 18, backgroundColor: '#ff8a00' },
+  orange: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#ff8a00' },
   knob: { position: 'absolute', top: 0, width: 16, height: 12, borderRadius: 6 },
 });

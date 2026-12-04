@@ -15,11 +15,11 @@ export function BootScreen() {
   if (!shown) return null;
   return (
     <View style={styles.screen}>
-      <Ionicons name="logo-apple" size={72} color="#000" />
+      <Ionicons name="logo-apple" size={72} color="#c7c7cc" />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { ...StyleSheet.absoluteFill, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  screen: { ...StyleSheet.absoluteFill, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' },
 });

@@ -27,6 +27,8 @@ Sleep timer (iOS has one), smart downloads, volume levelling.
 
 First step is to confirm on the real server that a dislike sticks on songs, albums, artists and genres. If it does not, come back before choosing another way.
 
+Found in testing: Jellyfin 10.11's `filters=Dislikes` returns the liked items, so the flag is read from each item's own data. Settings > Ignored and filtering need to use that flag too.
+
 ## Left to the builder
 
 Icons, wording of empty lists, list lengths, Brick layout and speed.

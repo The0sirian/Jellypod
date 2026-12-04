@@ -145,7 +145,8 @@ export type Page =
       id: string;
       title: string;
       /** Fetches data once when the page opens. */
-      load?: () => Promise<unknown>;
+      /** `partial` shows a first part of a long list while the rest is still loading. */
+      load?: (partial: (data: unknown) => void) => Promise<unknown>;
       /** Builds rows from loaded data; re-run when downloads/player state change. */
       items: (data: any, ctx: MenuContext) => MenuItem[];
       empty?: string;
@@ -164,7 +165,6 @@ export type Page =
     }
   | { kind: 'nowPlaying'; id: 'now-playing'; title: string }
   | { kind: 'brick'; id: 'brick'; title: string }
-  | { kind: 'visualiser'; id: 'visualiser'; title: string }
   /** Search box with the on-screen keyboard; `results` builds the list page for a typed term. */
   | { kind: 'search'; id: 'search'; title: string; results: (term: string) => Extract<Page, { kind: 'menu' }> }
   /** A Music Quiz game on one theme (see quizFilter.ts). */

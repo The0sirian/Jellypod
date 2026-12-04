@@ -3,26 +3,36 @@ import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Rect } from 'react-native-svg';
 import { registerInput } from '../../core/nav';
 import { settingsStore, updateSettings } from '../../core/settings';
-import { GRID, advance, newSnake, turn } from '../../core/snake';
+import { GRID, advance, face, newSnake, turn } from '../../core/snake';
 import { useThemedStyles, type Palette } from './theme';
 
 const TICK_MS = 190;
 
-/** Wheel (or the left and right buttons) turns, centre starts and pauses, MENU leaves. Music plays on. */
+/**
+ * MENU, play/pause and the two skip buttons are up, down, left and right; the wheel turns. Centre starts and pauses.
+ * While paused or over, MENU leaves. Music plays on.
+ */
 export function SnakeView({ active }: { active: boolean }) {
   const { styles, palette } = useThemedStyles(makeStyles);
   const [game, setGame] = useState(() => newSnake());
   const [paused, setPaused] = useState(true);
   const best = settingsStore.use((s) => s.snakeBest);
+  const live = useRef(false);
   const over = useRef(false);
-  useEffect(() => { over.current = game.over; });
+  useEffect(() => { over.current = game.over; live.current = !paused && !game.over; });
 
   useEffect(() => {
     if (!active) return;
-    const steer = (dir: 1 | -1) => setGame((g) => turn(g, dir));
+    /** A direction button, which only steers while the game is running. */
+    const point = (heading: number) => {
+      if (live.current) setGame((g) => face(g, heading));
+      return live.current;
+    };
     registerInput({
-      scroll: (d) => steer(d > 0 ? 1 : -1),
-      adjust: (dir) => { steer(dir); return true; },
+      scroll: (d) => setGame((g) => turn(g, d > 0 ? 1 : -1)),
+      adjust: (dir) => { point(dir > 0 ? 1 : 3); return true; },
+      back: () => point(0),
+      playPause: () => point(2),
       select: () => {
         if (over.current) { setGame(newSnake()); setPaused(false); } else setPaused((p) => !p);
       },
@@ -49,7 +59,7 @@ export function SnakeView({ active }: { active: boolean }) {
         {game.body.map((c, i) => <Rect key={i} x={c.x + 0.05} y={c.y + 0.05} width={0.9} height={0.9} rx={0.2} fill={palette.strong} />)}
         <Rect x={game.food.x + 0.15} y={game.food.y + 0.15} width={0.7} height={0.7} rx={0.35} fill={palette.bad} />
       </Svg>
-      <Text style={styles.line}>{game.over ? 'Game over. Press centre' : paused ? 'Press centre to play' : ' '}</Text>
+      <Text style={styles.line}>{game.over ? 'Game over. Press centre' : paused ? 'Centre plays, MENU leaves' : ' '}</Text>
     </View>
   );
 }

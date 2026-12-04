@@ -31,7 +31,7 @@ Cover Flow and the Songs, Albums, Artists and Playlists lists show which item is
 
 ## Extras
 
-- **More games:** Snake, Solitaire, a Cover Quiz and a Year Quiz (the quizzes need a connection).
+- **More games:** Snake, Solitaire, Sudoku, a Cover Quiz and a Year Quiz (the quizzes need a connection).
 - **Skip Ignored** (App Settings): shuffles, mixes and quizzes leave ignored music out; what you pick yourself still plays.
 
 - **Games** (main menu): Music Quiz, with a **Clip** row (Random Part or Start of Song, separate best scores), and **Brick** (wheel moves, centre launches and pauses).

@@ -33,6 +33,9 @@ export function newSnake(random = Math.random): Snake {
 /** Turns right (1) or left (-1) of the way the snake is moving. */
 export const turn = (s: Snake, dir: 1 | -1): Snake => ({ ...s, turned: (s.heading + dir + 4) % 4 });
 
+/** Points the snake up (0), right (1), down (2) or left (3); straight back into itself is ignored. */
+export const face = (s: Snake, heading: number): Snake => (heading === (s.heading + 2) % 4 ? s : { ...s, turned: heading });
+
 export function advance(s: Snake, random = Math.random): Snake {
   if (s.over) return s;
   const head = { x: s.body[0].x + STEP[s.turned].x, y: s.body[0].y + STEP[s.turned].y };

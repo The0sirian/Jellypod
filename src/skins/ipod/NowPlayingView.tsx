@@ -8,6 +8,7 @@ import { MarqueeText } from './MarqueeText';
 import { LyricsView } from './LyricsView';
 import { lyricsStore } from '../../lyrics/lyrics';
 import { settingsStore, updateSettings } from '../../core/settings';
+import { IdleNowPlaying } from './IdleNowPlaying';
 import { effectiveFavorite, favoriteStore } from '../../core/favorites';
 import { effectiveIgnored, ignoredStore } from '../../core/ignored';
 import { useArtwork } from '../../components/useArtwork';
@@ -80,8 +81,10 @@ export function NowPlayingView({ active }: { active: boolean }) {
 
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
+  // With nothing playing, IdleNowPlaying takes the wheel instead.
+  const idle = !track && !speaker;
   useEffect(() => {
-    if (!active) return;
+    if (!active || idle) return;
     /** Moves the Shuffle or Repeat selector. False when neither is shown. */
     const choose = (d: number) => {
       const s = state.current;
@@ -123,7 +126,9 @@ export function NowPlayingView({ active }: { active: boolean }) {
       },
     });
     return () => registerInput(null);
-  }, [active]);
+  }, [active, idle]);
+
+  if (idle) return <IdleNowPlaying active={active} />;
 
   if (!track) {
     return <View style={styles.empty}><Text style={styles.muted}>{speaker && !error ? 'Loading…' : error ?? 'Nothing playing'}</Text></View>;

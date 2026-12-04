@@ -268,7 +268,7 @@ export const mainMenu: Page = {
     const nothingToPlay = !ctx.online && !Object.values(rowsOf(ctx.rows)).some((r) => r.status === 'done');
     return [
       // Dimmed while nothing is playing, but still opens (it says "Nothing playing").
-      { key: 'np', label: 'Now Playing', open: () => (ctx.currentTrackId ? nowPlayingPage : idlePage), dim: !ctx.currentTrackId },
+      { key: 'np', label: 'Now Playing', open: () => nowPlayingPage, dim: !ctx.currentTrackId },
       { key: 'music', label: 'Music', open: () => musicMenu },
       { key: 'playlists', label: 'Playlists', open: () => (ctx.online ? playlistsPage : offlinePlaylistsPage) },
       {
@@ -343,8 +343,8 @@ const musicMenu: Page = {
         { key: 'artists', label: 'Artists', open: () => offlineArtistsPage() },
         { key: 'songs', label: 'Songs', open: () => offlineSongsPage() },
         { key: 'genres', label: 'Genres', open: () => offlineGenresPage },
-        { key: 'favorites', label: 'Favorites', open: () => offlineFavoritesMenu },
         recent,
+        { key: 'favorites', label: 'Favorites', open: () => offlineFavoritesMenu },
         year,
         search,
       ];
@@ -356,7 +356,10 @@ const musicMenu: Page = {
       year,
     ];
     // With a single music library its sections are listed here directly.
-    if (libs.length === 1) return [...coverFlow, ...libraryItems(libs[0]), ...newest, recent, search];
+    if (libs.length === 1) {
+      const sections = libraryItems(libs[0]).flatMap((item) => (item.key === 'favorites' ? [recent, item] : [item]));
+      return [...coverFlow, ...sections, ...newest, search];
+    }
     return [...coverFlow, ...libs.map((l) => ({ key: l.id, label: l.name, open: () => libraryMenu(l) })), ...newest, recent, search];
   },
 };
@@ -465,31 +468,19 @@ const recentlyPlayedPage: Page = {
 const recentAlbums = (tracks: Track[]) => tracks.filter((t, i) => t.albumId && tracks.findIndex((o) => o.albumId === t.albumId) === i);
 
 const recentAlbumsPage: Page = {
-  kind: 'menu', id: 'recent-albums', title: 'Recent Albums', empty: 'Nothing played yet',
+  kind: 'menu', id: 'recent-albums', title: 'Recent Albums', empty: 'Nothing played yet', rich: true,
   load: () => getHistory(100),
   items: (tracks: Track[]) => recentAlbums(tracks).map((t) => ({
-    key: t.albumId!, label: t.albumName ?? 'Unknown album', albumId: t.albumId, open: () => albumPage(t.albumId!, t.albumName ?? 'Album'),
+    key: t.albumId!, label: t.albumName ?? 'Unknown album', subtitle: t.artist, albumId: t.albumId,
+    thumb: t.imageItemId ? imageUrl(authed().session, t.imageItemId, 160) : null,
+    open: () => albumPage(t.albumId!, t.albumName ?? 'Album'),
   })),
-};
-
-/** Instead of an empty Now Playing: pick up where you were. */
-const idlePage: Page = {
-  kind: 'menu', id: 'idle', title: 'Nothing Playing', empty: 'Nothing played yet',
-  load: () => getHistory(100),
-  items: (tracks: Track[]) => {
-    const [last] = tracks;
-    if (!last) return [];
-    const album = recentAlbums(tracks)[0];
-    return [
-      { key: 'last-song', label: 'Play Last Song', detail: last.name, chevron: false, action: async () => { pop(); await playAndShow([last], 0); } },
-      ...(album ? [{ key: 'last-album', label: 'Play Last Album', detail: album.albumName, chevron: false, action: () => { pop(); return playAlbumNow(album.albumId!); } }] : []),
-    ];
-  },
 };
 
 const brickPage: Page = { kind: 'brick', id: 'brick', title: 'Brick' };
 const snakePage: Page = { kind: 'snake', id: 'snake', title: 'Snake' };
 const solitairePage: Page = { kind: 'solitaire', id: 'solitaire', title: 'Solitaire' };
+const sudokuPage: Page = { kind: 'sudoku', id: 'sudoku', title: 'Sudoku' };
 
 const gamesMenu: Page = {
   kind: 'menu', id: 'games', title: 'Games',
@@ -505,6 +496,7 @@ const gamesMenu: Page = {
       { key: 'brick', label: 'Brick', open: () => brickPage },
       { key: 'snake', label: 'Snake', open: () => snakePage },
       { key: 'solitaire', label: 'Solitaire', open: () => solitairePage },
+      { key: 'sudoku', label: 'Sudoku', open: () => sudokuPage },
     ] : []),
   ],
 };

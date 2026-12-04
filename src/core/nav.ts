@@ -169,6 +169,7 @@ export type Page =
   | { kind: 'brick'; id: 'brick'; title: string }
   | { kind: 'snake'; id: 'snake'; title: string }
   | { kind: 'solitaire'; id: 'solitaire'; title: string }
+  | { kind: 'sudoku'; id: 'sudoku'; title: string }
   /** Search box with the on-screen keyboard; `results` builds the list page for a typed term. */
   | { kind: 'search'; id: 'search'; title: string; results: (term: string) => Extract<Page, { kind: 'menu' }> }
   /** A Music Quiz game on one theme (see quizFilter.ts). */
@@ -249,6 +250,8 @@ export interface InputHandler {
   adjust?: (dir: 1 | -1) => boolean;
   /** MENU (and a swipe from the left edge). Return true when the screen handled it itself (e.g. asked to confirm), otherwise it goes back. */
   back?: () => boolean;
+  /** The play/pause button. Return true when the screen used it itself. */
+  playPause?: () => boolean;
 }
 
 let handler: InputHandler | null = null;
@@ -266,6 +269,7 @@ export function registerOverlayInput(h: (InputHandler & { close: () => void }) |
 export const input = {
   scroll: (delta: number) => (overlayHandler ?? handler)?.scroll(delta),
   select: () => (overlayHandler ?? handler)?.select(),
+  playPause: () => (overlayHandler ? false : handler?.playPause?.() ?? false),
   adjust: (dir: 1 | -1) => (overlayHandler ?? handler)?.adjust?.(dir) ?? false,
   /** MENU closes an open popup first; otherwise goes back. */
   menu: () => {

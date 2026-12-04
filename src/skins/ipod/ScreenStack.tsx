@@ -4,6 +4,7 @@ import { ArtPane } from './ArtPane';
 import { BrickView } from './BrickView';
 import { SnakeView } from './SnakeView';
 import { SolitaireView } from './SolitaireView';
+import { SudokuView } from './SudokuView';
 import type { ColorKey } from './colors';
 import { ColorPickerView } from './ColorPickerView';
 import { CoverFlowView } from './CoverFlowView';
@@ -46,6 +47,7 @@ function PageView({ page, active }: { page: Page; active: boolean }) {
     case 'brick': return <BrickView active={active} />;
     case 'snake': return <SnakeView active={active} />;
     case 'solitaire': return <SolitaireView active={active} />;
+    case 'sudoku': return <SudokuView active={active} />;
     case 'search': return <SearchView page={page} active={active} />;
     case 'quiz': return <QuizView active={active} filter={page.filter} />;
     default: return <MenuView page={page} active={active} />;

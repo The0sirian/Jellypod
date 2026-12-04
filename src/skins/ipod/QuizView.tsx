@@ -339,7 +339,9 @@ function QuizGame({ active, filter, onRestart, onQuit }: { active: boolean; filt
       </View>
       <Text style={styles.prompt}>{answering ? PROMPT[filter.kind] ?? 'Which song is playing?' : picked === null ? 'Time is up!' : ' '}</Text>
       {filter.kind === 'cover' && getCurrent().session ? (
-        <Image source={{ uri: imageUrl(getCurrent().session!, question.correct.imageItemId!) }} style={styles.cover} contentFit="contain" />
+        <Image source={{ uri: imageUrl(getCurrent().session!, question.correct.imageItemId!) }} style={styles.cover} contentFit="contain"
+          // Blurred while you guess, sharp with the answer.
+          blurRadius={answering ? 18 : 0} />
       ) : null}
       <View style={styles.options}>
         {question.options.map((answer, i) => {

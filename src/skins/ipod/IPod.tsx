@@ -56,7 +56,7 @@ const wheelActions: WheelActions = {
     const kind = stack[stack.length - 1]?.kind;
     if (kind === 'quiz') return input.menu();
     // A slip of the thumb mustn't end a game.
-    if (kind === 'brick' || kind === 'snake' || kind === 'solitaire') return;
+    if (kind === 'brick' || kind === 'snake' || kind === 'solitaire' || kind === 'sudoku') return;
     closeQuickMenu();
     push(searchPage);
   },
@@ -70,14 +70,14 @@ const wheelActions: WheelActions = {
     const { stack } = navStore.get();
     const top = stack[stack.length - 1];
     // Not in the middle of a quiz.
-    if (top?.kind === 'quiz' || top?.kind === 'brick' || top?.kind === 'snake' || top?.kind === 'solitaire') return;
+    if (top?.kind === 'quiz' || top?.kind === 'brick' || top?.kind === 'snake' || top?.kind === 'solitaire' || top?.kind === 'sudoku') return;
     if (top?.kind === 'nowPlaying') {
       if (speakersConfigured()) toggleDevices();
       else pop();
     }
     else push(nowPlayingPage);
   },
-  playPause: () => (onSpeaker() ? speakerControls.playPause() : togglePlay()),
+  playPause: () => { if (!input.playPause()) void (onSpeaker() ? speakerControls.playPause() : togglePlay()); },
   // The left and right buttons change a highlighted setting when there is one (Settings rows, the quick menu);
   // otherwise they skip tracks.
   prev: () => { if (!input.adjust(-1)) void (onSpeaker() ? speakerControls.previous() : previous()); },

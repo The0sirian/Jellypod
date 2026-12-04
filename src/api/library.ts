@@ -247,7 +247,7 @@ export function toAlbum(i: BaseItemDto): Album {
 export async function getItemsByIds(api: Api, userId: string, ids: string[]): Promise<BaseItemDto[]> {
   if (!ids.length) return [];
   const res = await getLibraryApi(api).getItems({
-    userId, ids, fields: [ItemFields.Genres, ItemFields.DateCreated, ItemFields.MediaSources], limit: ids.length,
+    userId, ids, fields: [ItemFields.Genres, ItemFields.DateCreated, ItemFields.MediaSources, ItemFields.Etag], limit: ids.length,
   });
   return res.data.Items ?? [];
 }

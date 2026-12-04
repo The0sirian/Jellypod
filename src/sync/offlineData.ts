@@ -1,4 +1,5 @@
 import type { Api } from '@jellyfin/sdk';
+import type { Album } from '../api/types';
 import { getArtists, getItemsByIds, getPlaylists, getPlaylistTracks, toAlbum, toTrack } from '../api/library';
 import { getCurrent } from '../auth/SessionContext';
 import {
@@ -19,6 +20,12 @@ import { networkStore } from './sync';
  */
 
 const CHUNK = 50;
+
+/**
+ * What the last sync saw: each album's cover tag, and each song's change marker (Jellyfin's Etag). Covers and lyrics
+ * are only fetched again when these differ.
+ */
+type Seen = Record<string, string>;
 
 /** How far the running sync is, e.g. "Covers 3/20" (null when none is running). */
 export const syncProgressStore = createStore<{ text: string | null }>({ text: null });
@@ -48,13 +55,18 @@ export async function syncOfflineData(): Promise<string[]> {
     // Downloads without kept details are asked about too.
     const downloaded = (await getDownloads()).map((d) => d.item_id);
     const asked = [...new Set([...tracks.map((t) => t.id), ...downloaded])];
-    const found = await refreshItems(api, session.userId, albums.map((a) => a.id), asked, true);
-    await refreshAlbums(api, session.userId);
+    const tags = new Map<string, string>();
+    const found = await refreshItems(api, session.userId, albums.map((a) => a.id), asked, tags);
+    const covers = (await getKv<Seen>('coverTags')) ?? {};
+    await refreshAlbums(api, session.userId, covers);
+    const seen = (await getKv<Seen>('songTags')) ?? {};
 
-    const songs = (await getDownloads()).filter((d) => d.status === 'done' && found.has(d.item_id));
+    const songs = (await getDownloads())
+      .filter((d) => d.status === 'done' && found.has(d.item_id) && seen[d.item_id] !== tags.get(d.item_id));
     for (const [i, d] of songs.entries()) {
       progress('Lyrics', i + 1, songs.length);
       await refreshLyrics(d.item_id);
+      seen[d.item_id] = tags.get(d.item_id) ?? '';
     }
 
     const favoriteArtists = await getArtists(api, session.userId, undefined, true);
@@ -68,6 +80,10 @@ export async function syncOfflineData(): Promise<string[]> {
       kept.push({ id: p.id, name: p.name, added: p.added, favorite: p.favorite, trackIds: items.map((t) => t.id) });
     }
     await replaceCachedPlaylists(kept);
+
+    // Saved only now: after a failed sync everything that changed is tried again.
+    await setKv('coverTags', covers);
+    await setKv('songTags', seen);
 
     const at = Date.now();
     await setKv('lastSync', at);
@@ -92,36 +108,41 @@ export async function syncNewDownloads(albumIds: string[], trackIds: string[]) {
 }
 
 /** Fetches the albums and songs again, now with their genres, and keeps them. Returns the song ids that came back. */
-async function refreshItems(api: Api, userId: string, albumIds: string[], trackIds: string[], report = false) {
+async function refreshItems(api: Api, userId: string, albumIds: string[], trackIds: string[], tags?: Map<string, string>) {
   for (let i = 0; i < albumIds.length; i += CHUNK) {
     for (const dto of await getItemsByIds(api, userId, albumIds.slice(i, i + CHUNK))) await cacheAlbum(toAlbum(dto), null);
   }
   const found = new Set<string>();
   for (let i = 0; i < trackIds.length; i += CHUNK) {
-    if (report) progress('Songs', Math.min(i + CHUNK, trackIds.length), trackIds.length);
+    if (tags) progress('Songs', Math.min(i + CHUNK, trackIds.length), trackIds.length);
     for (const dto of await getItemsByIds(api, userId, trackIds.slice(i, i + CHUNK))) {
       await cacheTrack(toTrack(dto));
       found.add(dto.Id!);
+      tags?.set(dto.Id!, dto.Etag ?? '');
     }
   }
   return found;
 }
 
-/** Follows songs that moved to another album, then fetches every downloaded album's details and cover again. */
-async function refreshAlbums(api: Api, userId: string) {
+/** Follows songs that moved to another album, then refreshes the downloaded albums and changed covers. */
+async function refreshAlbums(api: Api, userId: string, covers: Seen) {
   const downloaded = new Set((await getDownloads()).map((d) => d.item_id));
   for (const t of await getCachedTracks()) {
     if (t.albumId && downloaded.has(t.id)) await moveDownload(t.id, t.albumId);
   }
   const ids = [...new Set((await getDownloads()).map((d) => d.album_id).filter((id): id is string => !!id))];
-  let done = 0;
+  const changed: { album: Album; tag: string }[] = [];
   for (let i = 0; i < ids.length; i += CHUNK) {
     for (const dto of await getItemsByIds(api, userId, ids.slice(i, i + CHUNK))) {
-      progress('Covers', ++done, ids.length);
       const album = toAlbum(dto);
       await cacheAlbum(album, null);
-      await refreshCover(album);
+      const tag = dto.ImageTags?.Primary;
+      if (tag && covers[album.id] !== tag) changed.push({ album, tag });
     }
+  }
+  for (const [i, { album, tag }] of changed.entries()) {
+    progress('Covers', i + 1, changed.length);
+    if (await refreshCover(album)) covers[album.id] = tag;
   }
   await pruneAlbums();
 }

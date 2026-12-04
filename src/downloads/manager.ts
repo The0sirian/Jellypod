@@ -271,19 +271,23 @@ export async function pruneAlbums() {
   for (const img of await pruneOrphans()) await FileSystem.deleteAsync(imageFileUri(img), { idempotent: true });
 }
 
-/** Fetches an album's cover again. The old one stays if that fails. */
-export async function refreshCover(album: Album) {
+/** Fetches an album's cover again. The old one stays if that fails (false). */
+export async function refreshCover(album: Album): Promise<boolean> {
   const { session } = getCurrent();
-  if (!session || !album.imageItemId) return;
+  if (!session || !album.imageItemId) return false;
   const name = `${album.id}.jpg`;
   const temp = imageFileUri(`${name}.new`);
   const result = await FileSystem.downloadAsync(imageUrl(session, album.imageItemId, 600), temp, {
     sessionType: FileSystem.FileSystemSessionType.FOREGROUND,
   });
-  if (result.status !== 200) return void (await FileSystem.deleteAsync(temp, { idempotent: true }));
+  if (result.status !== 200) {
+    await FileSystem.deleteAsync(temp, { idempotent: true });
+    return false;
+  }
   await FileSystem.deleteAsync(imageFileUri(name), { idempotent: true });
   await FileSystem.moveAsync({ from: temp, to: imageFileUri(name) });
   await cacheAlbum(album, name);
+  return true;
 }
 
 /** Local file URI if the track is fully downloaded. */

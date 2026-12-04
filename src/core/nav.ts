@@ -60,6 +60,8 @@ export interface QuickSetting {
   key: string;
   label: string;
   value: () => string;
+  /** A small cover in front of the label (null: no picture). */
+  thumb?: string | null;
   /** A speaker symbol in front of the label. */
   speaker?: boolean;
   next: () => void;
@@ -268,10 +270,12 @@ export const input = {
 // ---- quick settings popup (long-press centre) ----
 
 /** devices: the popup lists the devices of Now Playing instead of the screen's quick settings. */
-export const quickMenuStore = createStore({ open: false, devices: false });
-export const openQuickMenu = () => quickMenuStore.set({ open: true, devices: false });
-export const openDevices = () => quickMenuStore.set({ open: true, devices: true });
-export const closeQuickMenu = () => quickMenuStore.set({ open: false, devices: false });
+/** addTo: the popup lists the playlists this song can be added to. */
+export const quickMenuStore = createStore({ open: false, devices: false, addTo: null as Track | null });
+export const openQuickMenu = () => quickMenuStore.set({ open: true, devices: false, addTo: null });
+export const openDevices = () => quickMenuStore.set({ open: true, devices: true, addTo: null });
+export const openAddToPlaylist = (track: Track) => quickMenuStore.set({ open: true, devices: false, addTo: track });
+export const closeQuickMenu = () => quickMenuStore.set({ open: false, devices: false, addTo: null });
 
 // ---- feedback for the controls (the skin decides what it is) ----
 

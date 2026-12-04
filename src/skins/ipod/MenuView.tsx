@@ -200,16 +200,16 @@ export function MenuView({ page, active }: { page: MenuPage; active: boolean }) 
                   style={[
                     styles.row,
                     { height: rowHeight },
-                    rich && styles.richRow,
+                    rich && !item.header && styles.richRow,
                     item.header && styles.headerRow,
                     item.groupEnd && styles.groupEnd,
                     item.indent && styles.indent,
                   ]}
                 >
                   {hi ? <LinearGradient colors={palette.highlight} style={StyleSheet.absoluteFill} /> : null}
-                  {rich ? <Thumb uri={item.thumb} size={rowHeight} palette={palette} /> : null}
+                  {rich && !item.header ? <Thumb uri={item.thumb} size={rowHeight} palette={palette} /> : null}
                   {item.icon ? <Ionicons name={item.icon} size={17} color={color} style={styles.rowIcon} /> : null}
-                  {rich ? (
+                  {rich && !item.header ? (
                     <View style={styles.richText}>
                       <Text numberOfLines={1} style={[styles.label, styles.richLabel, { color }]}>{item.label}</Text>
                       {item.subtitle ? (

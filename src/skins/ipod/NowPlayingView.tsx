@@ -73,15 +73,27 @@ export function NowPlayingView({ active }: { active: boolean }) {
 
   useEffect(() => {
     if (!active) return;
+    /** Moves the Shuffle or Repeat selector. False when neither is shown. */
+    const choose = (d: number) => {
+      const s = state.current;
+      if (s.mode === 'shuffle') {
+        s.doShuffle(d > 0);
+      } else if (s.mode === 'repeat') {
+        const at = REPEAT_CHOICES.findIndex((c) => c.value === s.repeat);
+        s.doRepeat(REPEAT_CHOICES[Math.max(0, Math.min(2, at + Math.sign(d)))].value);
+      } else {
+        return false;
+      }
+      backToProgressLater();
+      return true;
+    };
     registerInput({
+      // The left and right buttons set Shuffle and Repeat too; only otherwise do they skip tracks.
+      adjust: choose,
       scroll: (d) => {
         const s = state.current;
-        if (s.mode === 'shuffle') {
-          s.doShuffle(d > 0);
-        } else if (s.mode === 'repeat') {
-          const at = REPEAT_CHOICES.findIndex((c) => c.value === s.repeat);
-          s.doRepeat(REPEAT_CHOICES[Math.max(0, Math.min(2, at + Math.sign(d)))].value);
-        } else if (s.mode === 'scrub') {
+        if (choose(d)) return;
+        if (s.mode === 'scrub') {
           const next = Math.max(0, Math.min(s.duration, (s.scrubPos ?? s.position) + d * SCRUB_STEP_S));
           setScrubPos(next);
           s.doSeek(next);
@@ -143,12 +155,12 @@ export function NowPlayingView({ active }: { active: boolean }) {
           </View>
         ) : null}
 
-        {/* Level with the upper part of the cover rather than centred, like the original. */}
-        <View style={[styles.info, { marginTop: room + cover * INFO_TOP }]}>
+        {/* Centred next to the cover (not its reflection). */}
+        <View style={[styles.info, { marginTop: room, height: cover }]}>
           <MarqueeText style={styles.title}>{track.name}</MarqueeText>
           <MarqueeText style={styles.line}>{track.artist}</MarqueeText>
           <MarqueeText style={styles.line}>{track.albumName}</MarqueeText>
-          <Text style={styles.counter}>{counter}</Text>
+          {counter ? <Text style={styles.counter}>{counter}</Text> : null}
           {error ? <Text numberOfLines={2} style={styles.error}>{error}</Text> : null}
         </View>
       </View>
@@ -187,7 +199,7 @@ function useShownDevice(active: boolean) {
   const localVolume = playerStore.use((s) => s.volume);
   const shuffle = playerStore.use((s) => s.shuffle);
   const repeat = playerStore.use((s) => s.repeat);
-  const localCounter = playerStore.use((s) => (s.queue.length ? `${s.index + 1} of ${s.queue.length}` : ''));
+  const localCounter = playerStore.use((s) => (s.numbered && s.queue.length ? `${s.index + 1} of ${s.queue.length}` : ''));
   const localError = playerStore.use((s) => s.error);
   const localArt = useArtwork(local?.imageItemId, local?.albumId, 500);
   const speaker = deviceStore.use((s) => s.speaker);
@@ -263,8 +275,6 @@ const REFLECTION = 0.22;
 /** Margin around the tilted cover, as a fraction of its size. */
 const TILT_ROOM = 0.05;
 const STATUS_ICON = 14;
-/** Where the song info starts, as a fraction of the cover height from its top. */
-const INFO_TOP = 0.14;
 /** Space between the bar row and the bottom of the screen. */
 const BOTTOM_GAP = 12;
 
@@ -274,7 +284,7 @@ const makeStyles = (p: Palette) => StyleSheet.create({
   muted: { color: p.muted },
   status: { position: 'absolute', top: 4, right: 8, flexDirection: 'row', gap: 4 },
   main: { flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  info: { flex: 1 },
+  info: { flex: 1, justifyContent: 'center' },
   title: { fontSize: 18, fontWeight: '700', color: p.strong },
   line: { fontSize: 13, fontWeight: '600', color: p.muted, marginTop: 3 },
   counter: { fontSize: 13, fontWeight: '600', color: p.faint, marginTop: 14 },

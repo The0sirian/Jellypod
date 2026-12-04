@@ -48,10 +48,10 @@ const TRACK_KEYS: Keys<Track> = {
 export const nowPlayingPage: Page = { kind: 'nowPlaying', id: 'now-playing', title: 'Now Playing' };
 
 /** Plays from index and opens Now Playing. shuffled: started shuffled (Play Shuffled, Random Shuffled), so shuffle turns on. */
-export async function playAndShow(tracks: Track[], index: number, shuffled = false) {
+export async function playAndShow(tracks: Track[], index: number, shuffled = false, playlistList = false) {
   // What is started here plays on the iPhone, so that is what Now Playing shows.
   selectDevice(null);
-  await playQueue(tracks, index, shuffled);
+  await playQueue(tracks, index, shuffled, playlistList);
   skinHooks().showNowPlaying();
 }
 
@@ -148,22 +148,20 @@ export async function goToArtist(track: Track) {
   }
 }
 
-export function addToPlaylistPage(track: Track): Page {
-  const id = 'add-to-playlist';
-  return {
-    kind: 'menu', id, title: 'Add to Playlist', empty: 'No playlists',
-    load: async () => { const { api, session } = authed(); return getPlaylists(api, session.userId); },
-    items: (playlists: Playlist[]) => playlists.map((p) => ({
-      key: p.id, label: busyLabel(`add:${p.id}`) ?? p.name, chevron: false,
-      action: () => withBusy(`add:${p.id}`, async () => {
-        const { api, session } = authed();
-        await addToPlaylist(api, session.userId, p.id, track.id);
-        const { stack } = navStore.get();
-        if (stack[stack.length - 1]?.id === id) pop();
-      }),
-    })),
-  };
+/** The playlists to add a song to, with their covers. */
+export async function playlistChoices() {
+  const { api, session } = authed();
+  return (await getPlaylists(api, session.userId)).map((p) => ({
+    id: p.id, name: p.name, thumb: p.imageItemId ? imageUrl(session, p.imageItemId, 80) : null,
+  }));
 }
+
+export const addTrackToPlaylist = (playlistId: string, trackId: string, done: () => void) =>
+  withBusy(`add:${playlistId}`, async () => {
+    const { api, session } = authed();
+    await addToPlaylist(api, session.userId, playlistId, trackId);
+    done();
+  });
 
 // ---------- main menu ----------
 
@@ -214,18 +212,30 @@ async function playRandomAlbum() {
   await playAndShow(tracks.filter((t) => t.albumId === albumId).sort(sortTracks), 0);
 }
 
+/**
+ * Shuffles the songs of the library, or of one artist or genre. The server picks in random order: a few songs start at
+ * once and the rest join the queue while they play.
+ */
+async function shuffleFromServer(of: { parentId?: string; artistId?: string; genreId?: string }) {
+  const { api, session } = authed();
+  const first = await getSongs(api, session.userId, { ...of, random: true, limit: 20 });
+  if (!first.length) throw new Error('No songs');
+  await playAndShow(first, 0, true);
+  const started = queueGeneration();
+  void getSongs(api, session.userId, { ...of, random: true })
+    .then((all) => extendQueue(started, all))
+    .catch((e) => console.warn('[shuffle all]', e instanceof Error ? e.message : e));
+}
+
+const shuffleAllRow = (key: string, action: () => Promise<void>): MenuItem => ({
+  key: 'shuffle-all', label: busyLabel(key) ?? 'Shuffle All', icon: 'shuffle', header: true, groupEnd: true, chevron: false,
+  action: () => withBusy(key, action),
+});
+
 /** Starts a random song and shuffles through the rest of the library. */
 async function playRandomShuffled() {
   if (networkStore.get().online) {
-    const { api, session } = authed();
-    // The server picks in random order. A few songs start at once; the rest join the queue while they play.
-    const first = await getSongs(api, session.userId, { random: true, limit: 20 });
-    if (!first.length) throw new Error('No songs');
-    await playAndShow(first, 0, true);
-    const started = queueGeneration();
-    void getSongs(api, session.userId, { random: true })
-      .then((all) => extendQueue(started, all))
-      .catch((e) => console.warn('[shuffle all]', e instanceof Error ? e.message : e));
+    await shuffleFromServer({});
     return;
   }
   const tracks = await downloadedTracks();
@@ -537,7 +547,7 @@ const albumsPage = (q: AlbumQuery, title: string): Page => ({
   items: (albums: Album[], ctx) => {
     const { session } = authed();
     const choice = choiceOf(ctx, ALBUM_SORT);
-    return sortBy(albums, choice, ALBUM_KEYS, (a) => a.name).map((a) => ({
+    const rows: MenuItem[] = sortBy(albums, choice, ALBUM_KEYS, (a) => a.name).map((a) => ({
       key: a.id,
       label: a.name,
       sortText: sortKeyText(ALBUM_SORT, choice, ALBUM_KEYS, a),
@@ -549,6 +559,10 @@ const albumsPage = (q: AlbumQuery, title: string): Page => ({
       thumb: a.imageItemId ? imageUrl(session, a.imageItemId, 160) : null,
       open: () => albumPage(a.id, a.name),
     }));
+    // An artist's or a genre's page can be shuffled as a whole.
+    if (!rows.length || !(q.artistId || q.genreId)) return rows;
+    const of = { parentId: q.parentId, artistId: q.artistId, genreId: q.genreId };
+    return [shuffleAllRow(`shuffle:${q.artistId ?? q.genreId}`, () => shuffleFromServer(of)), ...rows];
   },
 });
 
@@ -556,13 +570,13 @@ const albumsPage = (q: AlbumQuery, title: string): Page => ({
  * "Play Album" / "Play Playlist" / "Play All" and "Play Shuffled": set apart from the tracks below them
  * (tinted, with icons). `playLabel` says what is being played.
  */
-function playRows(tracks: Track[], opts: { playLabel: string; fav?: { id: string; favorite?: boolean } }): MenuItem[] {
+function playRows(tracks: Track[], opts: { playLabel: string; playlist?: boolean; fav?: { id: string; favorite?: boolean } }): MenuItem[] {
   const fav = opts.fav ? { favId: opts.fav.id, favorite: opts.fav.favorite } : {};
   return [
-    { key: 'play', label: opts.playLabel, icon: 'play', header: true, chevron: false, action: () => playAndShow(tracks, 0), ...fav },
+    { key: 'play', label: opts.playLabel, icon: 'play', header: true, chevron: false, action: () => playAndShow(tracks, 0, false, opts.playlist), ...fav },
     {
       key: 'play-shuffled', label: 'Play Shuffled', icon: 'shuffle', header: true, groupEnd: true, chevron: false,
-      action: () => playAndShow(tracks, randomIndex(tracks), true), ...fav,
+      action: () => playAndShow(tracks, randomIndex(tracks), true, opts.playlist), ...fav,
     },
   ];
 }
@@ -575,7 +589,7 @@ function trackItems(tracks: Track[], ctx: MenuContext, config: SortConfig, playL
   // Play follows the sorted order: what you see is what plays.
   const list = sortBy(tracks, choice, TRACK_KEYS, (t) => t.name);
   return [
-    ...playRows(list, { playLabel }),
+    ...playRows(list, { playLabel, playlist: playLabel === 'Play Playlist' }),
     ...list.map((t, i) => ({
       // Playlists can contain the same song twice, so the position is part of the key.
       key: `${t.id}:${i}`,
@@ -586,7 +600,7 @@ function trackItems(tracks: Track[], ctx: MenuContext, config: SortConfig, playL
       track: t,
       detail: rows[t.id]?.status === 'done' ? '✓' : undefined,
       playing: ctx.currentTrackId === t.id,
-      action: () => playAndShow(list, i),
+      action: () => playAndShow(list, i, false, playLabel === 'Play Playlist'),
     })),
   ];
 }
@@ -794,7 +808,7 @@ const offlineAlbumsPage = (filter: OfflineAlbumFilter = {}, title = 'Albums'): P
       && (filter.genre === undefined || genresOfAlbum(o, a).includes(filter.genre))
       && (!filter.favorite || a.favorite));
     const choice = choiceOf(ctx, ALBUM_SORT);
-    return sortBy(albums, choice, ALBUM_KEYS, (a) => a.name).map((a) => ({
+    const rows: MenuItem[] = sortBy(albums, choice, ALBUM_KEYS, (a) => a.name).map((a) => ({
       key: a.id,
       label: a.name,
       sortText: sortKeyText(ALBUM_SORT, choice, ALBUM_KEYS, a),
@@ -803,6 +817,10 @@ const offlineAlbumsPage = (filter: OfflineAlbumFilter = {}, title = 'Albums'): P
       thumb: a.imageFile ? imageFileUri(a.imageFile) : null,
       open: () => offlineAlbumPage(a.id, a.name),
     }));
+    if (!rows.length || (filter.artist === undefined && filter.genre === undefined)) return rows;
+    const shown = new Set(albums.map((a) => a.id));
+    const songs = o.tracks.filter((t) => t.albumId && shown.has(t.albumId));
+    return [shuffleAllRow(`shuffle:${filter.artist ?? filter.genre}`, () => playAndShow(songs, randomIndex(songs), true)), ...rows];
   },
 });
 

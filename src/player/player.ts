@@ -30,6 +30,8 @@ export interface PlayerState {
   volume: number;
   shuffle: boolean;
   repeat: RepeatMode;
+  /** Whether Now Playing counts "3 of 12": for albums and playlists. */
+  numbered: boolean;
 }
 
 export type RepeatMode = 'off' | 'all' | 'one';
@@ -37,7 +39,7 @@ export type RepeatMode = 'off' | 'all' | 'one';
 export const playerStore = createStore<PlayerState>({
   queue: [], index: -1, playing: false, buffering: false, position: 0, duration: 0, isLocal: false, error: null, volume: 1,
   // Repeat All is the default; shuffle is only on when something was started shuffled.
-  shuffle: false, repeat: 'all',
+  shuffle: false, repeat: 'all', numbered: false,
 });
 
 /** Queue in its original order, so turning shuffle off restores it. */
@@ -347,12 +349,14 @@ async function startAt(q: number, autoplay: boolean) {
  * Random Shuffled), off when started in order, so the shuffle icon always shows what is really happening.
  * With shuffle the song at startIndex plays first and the rest follow in random order.
  */
-export async function playQueue(tracks: Track[], startIndex = 0, shuffle = false) {
+export async function playQueue(tracks: Track[], startIndex = 0, shuffle = false, playlistList = false) {
   generation += 1;
   const prev = currentTrack();
   if (prev && playlist) void reportStop(prev, playlist.currentTime, false);
   originalQueue = tracks;
-  playerStore.set({ shuffle });
+  // A list of one album's songs counts as an album, wherever it was started from.
+  const oneAlbum = tracks.length > 1 && !!tracks[0].albumId && tracks.every((t) => t.albumId === tracks[0].albumId);
+  playerStore.set({ shuffle, numbered: playlistList || oneAlbum });
   if (shuffle) {
     const first = tracks[startIndex];
     const rest = shuffled(tracks.filter((_, i) => i !== startIndex));

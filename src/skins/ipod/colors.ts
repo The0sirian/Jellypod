@@ -17,6 +17,12 @@ export const presets: { name: string; color: string }[] = [
 
 export const DEFAULT_BODY = presets[0].color;
 
+/** For the wheel, centre button and wheel text: Auto ('') or any body colour. */
+export const partPresets = [{ name: 'Auto', color: '' }, ...presets];
+
+export type PartKey = 'wheelColor' | 'centerColor' | 'labelColor';
+export type ColorKey = 'bodyColor' | 'accentColor' | PartKey;
+
 export const CLASSIC_ACCENT = '#2d7fe0';
 export const accentPresets: { name: string; color: string }[] = [
   { name: 'Blue', color: '' },
@@ -83,6 +89,8 @@ export interface BodyTheme {
   wheel: [string, string];
   wheelBorder: string;
   center: [string, string];
+  /** The grain on the centre button, which is the same material as the body. */
+  centerTextureOpacity: number;
   centerBorder: string;
   label: string;
   /** Status bar text colour that reads on this body. */
@@ -91,36 +99,47 @@ export interface BodyTheme {
   textureOpacity: number;
 }
 
+/** The user's own choices for the parts; empty or missing follows the body. */
+export type Parts = Partial<Record<PartKey, string>>;
+
+const grain = (color: string) => (luminance(color) > 0.55 ? 0.7 : 1);
+
 /**
- * Everything is derived from one colour. Dark, grey bodies get a dark wheel (like the black
+ * Everything is derived from the body colour unless a part has its own. Dark, grey bodies get a dark wheel (like the black
  * iPod); light or colourful bodies get a white wheel (like the silver and coloured models).
  */
-export function makeBodyTheme(color: string): BodyTheme {
+export function makeBodyTheme(color: string, parts: Parts = {}): BodyTheme {
   const lum = luminance(color);
   const { s } = hexToHsl(color);
   const whiteWheel = lum > 0.55 || s > 0.3;
   const body: [string, string] = [mix(color, '#ffffff', 0.1), mix(color, '#000000', 0.22)];
 
-  if (whiteWheel) {
-    return {
-      body,
-      wheel: ['#ffffff', '#e9e9ec'],
-      wheelBorder: mix(color, '#000000', 0.25),
-      center: ['#e6e6ea', '#cfcfd4'],
-      centerBorder: '#b8b8be',
-      label: '#a2a6ad',
-      statusBar: lum > 0.55 ? 'dark' : 'light',
-      textureOpacity: lum > 0.55 ? 0.7 : 1,
-    };
-  }
+  const wheel: [string, string] = parts.wheelColor
+    ? [mix(parts.wheelColor, '#ffffff', 0.08), mix(parts.wheelColor, '#000000', 0.08)]
+    : whiteWheel ? ['#ffffff', '#e9e9ec'] : [mix(color, '#ffffff', 0.08), mix(color, '#000000', 0.08)];
+  // The centre is the body's own material: the stretch of the body's gradient that lies at the wheel's height.
+  const centerColor = parts.centerColor || color;
+  const top = mix(centerColor, '#ffffff', 0.1);
+  const bottom = mix(centerColor, '#000000', 0.22);
+  const lightWheel = parts.wheelColor ? luminance(parts.wheelColor) > 0.55 : whiteWheel;
+
   return {
     body,
-    wheel: [mix(color, '#ffffff', 0.08), mix(color, '#000000', 0.08)],
-    wheelBorder: mix(color, '#000000', 0.35),
-    center: [mix(color, '#ffffff', 0.1), mix(color, '#000000', 0.15)],
-    centerBorder: mix(color, '#000000', 0.4),
-    label: '#d8d8dc',
-    statusBar: 'light',
-    textureOpacity: 1,
+    wheel,
+    wheelBorder: mix(parts.wheelColor || color, '#000000', parts.wheelColor || whiteWheel ? 0.25 : 0.35),
+    center: [mix(top, bottom, 0.6), mix(top, bottom, 0.85)],
+    centerTextureOpacity: grain(centerColor),
+    centerBorder: mix(centerColor, '#000000', 0.35),
+    label: parts.labelColor || (lightWheel ? '#a2a6ad' : '#d8d8dc'),
+    statusBar: lum > 0.55 ? 'dark' : 'light',
+    textureOpacity: grain(color),
   };
+}
+
+/** What a colour setting looks like while it is empty (Auto, or the original blue). */
+export function autoColor(key: ColorKey, s: { bodyColor: string; wheelColor: string }): string {
+  if (key === 'accentColor') return CLASSIC_ACCENT;
+  const theme = makeBodyTheme(s.bodyColor, key === 'wheelColor' ? {} : { wheelColor: s.wheelColor });
+  if (key === 'wheelColor') return theme.wheel[1];
+  return key === 'labelColor' ? theme.label : s.bodyColor;
 }

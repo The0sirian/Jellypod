@@ -1,7 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { CLASSIC_ACCENT, hexToHsl, hslToHex, type Hsl } from './colors';
+import { autoColor, hexToHsl, hslToHex, type ColorKey, type Hsl } from './colors';
 import { registerInput } from '../../core/nav';
 import { ipodSettingsStore, updateIpodSettings } from './settings';
 import { useThemedStyles, type Palette } from './theme';
@@ -28,11 +28,10 @@ function trackColors(c: Channel, hsl: Hsl): [string, string, ...string[]] {
  * Custom body colour. Wheel picks Hue / Saturation / Brightness; the centre button starts and
  * stops adjusting the picked one, and the body changes live. Saved when you leave the screen.
  */
-export function ColorPickerView({ active, accent }: { active: boolean; accent?: boolean }) {
-  const key = accent ? 'accentColor' : 'bodyColor';
+export function ColorPickerView({ active, colorKey: key = 'bodyColor' }: { active: boolean; colorKey?: ColorKey }) {
   const { styles, palette } = useThemedStyles(makeStyles);
   // Kept as HSL (not re-derived from hex) so hue isn't lost when saturation is 0.
-  const [hsl, setHsl] = useState<Hsl>(() => hexToHsl(ipodSettingsStore.get()[key] || CLASSIC_ACCENT));
+  const [hsl, setHsl] = useState<Hsl>(() => hexToHsl(ipodSettingsStore.get()[key] || autoColor(key, ipodSettingsStore.get())));
   const [selected, setSelected] = useState(0);
   const [editing, setEditing] = useState(false);
   const color = hslToHex(hsl);

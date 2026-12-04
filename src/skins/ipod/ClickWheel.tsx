@@ -1,10 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRef, useState } from 'react';
-import { PanResponder, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
+import { Image, PanResponder, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { makeBodyTheme } from './colors';
 import { ipodSettingsStore } from './settings';
 import { click, tick } from '../../core/nav';
+
+/** Neutral grain tile (scripts/make-texture.ps1); @2x only, so a grain is 1.5 device pixels on 3x phones. */
+export const BODY_TEXTURE = require('../../../assets/ipod/body-texture.png');
 
 /** Degrees of rotation per scroll step (24 notches per full turn). */
 const STEP_DEG = 15;
@@ -35,11 +38,11 @@ export interface WheelActions {
   next: () => void;
   /** Holding the left (-1) or right (1) button: called again and again, `repeat` counting up from 0. */
   scrub: (dir: 1 | -1, repeat: number) => void;
-  /** Holding the bottom button: search, from anywhere. */
+  /** Holding MENU: search, from anywhere. */
   search: () => void;
   /** Holding the centre button. */
   longSelect: () => void;
-  /** Holding MENU: jump to Now Playing, and back again when held on Now Playing. */
+  /** Holding the bottom button: jump to Now Playing; held there, the device list (or back). */
   nowPlaying: () => void;
 }
 
@@ -96,9 +99,9 @@ function createWheelResponder(actions: WheelActions) {
         if (travelled > TAP_SLOP_DEG) return;
         held = true;
         click();
-        // MENU goes to Now Playing; the arrows scrub through the song.
-        if (isMenuZone(angle)) return actions.nowPlaying();
-        if (angle >= 45 && angle < 135) return actions.search();
+        // MENU searches, play/pause goes to Now Playing; the arrows scrub through the song.
+        if (isMenuZone(angle)) return actions.search();
+        if (angle >= 45 && angle < 135) return actions.nowPlaying();
         const dir = angle >= -45 && angle < 45 ? 1 : -1;
         let repeat = 0;
         actions.scrub(dir, repeat);
@@ -144,7 +147,8 @@ function createWheelResponder(actions: WheelActions) {
 }
 
 export function ClickWheel({ size, actions }: { size: number; actions: WheelActions }) {
-  const theme = makeBodyTheme(ipodSettingsStore.use((s) => s.bodyColor));
+  const settings = ipodSettingsStore.use((s) => s);
+  const theme = makeBodyTheme(settings.bodyColor, settings);
   const centerSize = size * 0.38;
   const wheelRef = useRef<React.ComponentRef<typeof View>>(null);
   const [responder] = useState(() => createWheelResponder(actions));
@@ -190,6 +194,11 @@ export function ClickWheel({ size, actions }: { size: number; actions: WheelActi
         ]}
       >
         <LinearGradient colors={theme.center} style={[StyleSheet.absoluteFill, { borderRadius: centerSize / 2 }]} />
+        <Image
+          source={BODY_TEXTURE}
+          resizeMode="repeat"
+          style={{ position: 'absolute', left: 0, top: 0, width: centerSize, height: centerSize, opacity: theme.centerTextureOpacity * settings.textureStrength }}
+        />
       </Pressable>
     </View>
   );

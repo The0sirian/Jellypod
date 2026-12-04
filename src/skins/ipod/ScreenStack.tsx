@@ -1,6 +1,7 @@
 import { useLayoutEffect, useState } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import { ArtPane } from './ArtPane';
+import type { ColorKey } from './colors';
 import { ColorPickerView } from './ColorPickerView';
 import { CoverFlowView } from './CoverFlowView';
 import { MenuView } from './MenuView';
@@ -37,8 +38,8 @@ function PageView({ page, active }: { page: Page; active: boolean }) {
   switch (page.kind) {
     case 'nowPlaying': return <ThemeKey.Provider value="nowPlayingTheme"><NowPlayingView active={active} /></ThemeKey.Provider>;
     case 'coverFlow': return <CoverFlowView page={page} active={active} />;
-    case 'colorPicker': return <ColorPickerView active={active} accent={page.accent} />;
-    case 'skinGrid': return <SkinGridView active={active} accent={page.accent} />;
+    case 'colorPicker': return <ColorPickerView active={active} colorKey={page.colorKey as ColorKey | undefined} />;
+    case 'skinGrid': return <SkinGridView active={active} colorKey={page.colorKey as ColorKey | undefined} />;
     case 'search': return <SearchView page={page} active={active} />;
     case 'quiz': return <QuizView active={active} filter={page.filter} />;
     default: return <MenuView page={page} active={active} />;

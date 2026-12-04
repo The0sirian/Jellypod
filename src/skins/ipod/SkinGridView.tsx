@@ -4,8 +4,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { push, registerInput } from '../../core/nav';
-import { accentPresets, CLASSIC_ACCENT, makeBodyTheme, presets } from './colors';
-import { accentPickerPage, colourPickerPage } from './pages';
+import { accentPresets, autoColor, makeBodyTheme, partPresets, presets, type ColorKey } from './colors';
+import { pickerPage } from './pages';
 import { ipodSettingsStore, updateIpodSettings } from './settings';
 import { useThemedStyles, type Palette } from './theme';
 
@@ -18,18 +18,18 @@ const changeTexture = (dir: number) => {
 };
 
 /**
- * Colours as previews in a grid: the body's (with a row for how strong the grain is) or, with `accent`, the screen's
- * accent colour. The last preview is Custom.
+ * Colours as previews in a grid: the body's (with a row for how strong the grain is) or, with `colorKey`, the accent
+ * colour or a part of the wheel. The last preview is Custom.
  */
-export function SkinGridView({ active, accent }: { active: boolean; accent?: boolean }) {
-  const list = accent ? accentPresets : presets;
-  const key = accent ? 'accentColor' : 'bodyColor';
+export function SkinGridView({ active, colorKey: key = 'bodyColor' }: { active: boolean; colorKey?: ColorKey }) {
+  const isBody = key === 'bodyColor';
+  const list = isBody ? presets : key === 'accentColor' ? accentPresets : partPresets;
   const CUSTOM = list.length;
   // One step of the wheel past Custom reaches the texture row (body only).
-  const TEXTURE_ROW = accent ? -1 : CUSTOM + 1;
-  const LAST = accent ? CUSTOM : TEXTURE_ROW;
+  const TEXTURE_ROW = isBody ? CUSTOM + 1 : -1;
+  const LAST = isBody ? TEXTURE_ROW : CUSTOM;
   const choose = (index: number) => {
-    if (index === CUSTOM) push(accent ? accentPickerPage : colourPickerPage);
+    if (index === CUSTOM) push(pickerPage(key));
     else updateIpodSettings({ [key]: list[index].color });
   };
   const { styles, palette } = useThemedStyles(makeStyles);
@@ -57,12 +57,12 @@ export function SkinGridView({ active, accent }: { active: boolean; accent?: boo
       },
     });
     return () => registerInput(null);
-  // `choose` and the row numbers only depend on `accent`.
+  // `choose` and the row numbers only depend on `key`.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, accent]);
+  }, [active, key]);
 
   const rows = Math.ceil((CUSTOM + 1) / COLUMNS);
-  const cell = Math.floor(Math.max(0, Math.min(size.w / COLUMNS, (size.h - (accent ? 0 : TEXTURE_HEIGHT)) / rows)));
+  const cell = Math.floor(Math.max(0, Math.min(size.w / COLUMNS, (size.h - (isBody ? TEXTURE_HEIGHT : 0)) / rows)));
   const onTexture = cursor === TEXTURE_ROW;
 
   return (
@@ -72,7 +72,7 @@ export function SkinGridView({ active, accent }: { active: boolean; accent?: boo
           {Array.from({ length: cell ? CUSTOM + 1 : 0 }, (_, i) => {
             const custom = i === CUSTOM;
             // The custom preview shows the chosen colour once there is one, dark until then.
-            const color = custom ? (current === CUSTOM ? body : '#26262a') : list[i].color || CLASSIC_ACCENT;
+            const color = custom ? (current === CUSTOM ? body : '#26262a') : list[i].color || autoColor(key, ipodSettingsStore.get());
             const theme = makeBodyTheme(color);
             const mark = theme.statusBar === 'dark' ? '#000' : '#fff';
             return (
@@ -97,7 +97,7 @@ export function SkinGridView({ active, accent }: { active: boolean; accent?: boo
           })}
         </View>
       </View>
-      {accent ? null : (
+      {!isBody ? null : (
       <Pressable style={styles.textureRow} onPress={() => setCursor(TEXTURE_ROW)}>
         {onTexture ? <LinearGradient colors={palette.highlight} style={StyleSheet.absoluteFill} /> : null}
         <Text style={[styles.label, onTexture && styles.hiText]}>Texture</Text>

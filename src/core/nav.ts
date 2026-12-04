@@ -137,7 +137,7 @@ export interface MenuContext {
 }
 
 export type Page =
-  | { kind: 'skinGrid'; id: string; title: string; accent?: boolean }
+  | { kind: 'skinGrid'; id: string; title: string; colorKey?: string }
   | {
       kind: 'menu';
       id: string;
@@ -165,7 +165,7 @@ export type Page =
   | { kind: 'search'; id: 'search'; title: string; results: (term: string) => Extract<Page, { kind: 'menu' }> }
   /** A Music Quiz game on one theme (see quizFilter.ts). */
   | { kind: 'quiz'; id: string; title: string; filter: QuizFilter }
-  | { kind: 'colorPicker'; accent?: boolean; id: string; title: string }
+  | { kind: 'colorPicker'; colorKey?: string; id: string; title: string }
   | {
       kind: 'coverFlow';
       id: string;

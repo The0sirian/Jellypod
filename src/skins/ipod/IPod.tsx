@@ -7,7 +7,7 @@ import { Battery, PauseIcon, PlayIcon, TitleBarBackground } from './drawn';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { next, playerStore, previous, seek, togglePlay } from '../../player/player';
-import { ClickWheel, type WheelActions } from './ClickWheel';
+import { BODY_TEXTURE, ClickWheel, type WheelActions } from './ClickWheel';
 import { counterStore, input, navStore, closeQuickMenu, openDevices, openQuickMenu, pop, push, quickMenuStore, resetNav } from '../../core/nav';
 import { QuickMenu, canOpenQuickMenu } from './QuickMenu';
 import { ScreenStack } from './ScreenStack';
@@ -19,9 +19,6 @@ import { useShortcuts } from '../../shortcuts/useShortcuts';
 import { makeBodyTheme } from './colors';
 import { ipodSettingsStore, loadIpodSettings } from './settings';
 import { usePalette } from './theme';
-
-/** Neutral grain tile (scripts/make-texture.ps1); @2x only, so a grain is 1.5 device pixels on 3x phones. */
-const TEXTURE = require('../../../assets/ipod/body-texture.png');
 
 /** Whether the wheel's playback buttons are for a speaker: only while Now Playing shows one. */
 const onSpeaker = () => {
@@ -52,8 +49,8 @@ const wheelActions: WheelActions = {
   scrub,
   search: () => {
     const { stack } = navStore.get();
-    // Not in the middle of a quiz.
-    if (stack[stack.length - 1]?.kind === 'quiz') return;
+    // In the Music Quiz, holding MENU is a back request (the game pauses and asks to quit), not search.
+    if (stack[stack.length - 1]?.kind === 'quiz') return input.menu();
     closeQuickMenu();
     push(searchPage);
   },
@@ -62,13 +59,13 @@ const wheelActions: WheelActions = {
   menu: input.menu,
   // Only opens where the current screen has quick settings.
   longSelect: () => { if (canOpenQuickMenu()) openQuickMenu(); },
-  // Hold MENU: straight to Now Playing from anywhere. Hold it there for the device list (without Music Assistant: back).
+  // Hold play/pause: straight to Now Playing from anywhere. Hold it there for the device list (without Music Assistant: back).
   nowPlaying: () => {
     const { stack } = navStore.get();
     const top = stack[stack.length - 1];
-    // In the Music Quiz, holding MENU is a back request (the game pauses and asks to quit), not Now Playing.
-    if (top?.kind === 'quiz') input.menu();
-    else if (top?.kind === 'nowPlaying') {
+    // Not in the middle of a quiz.
+    if (top?.kind === 'quiz') return;
+    if (top?.kind === 'nowPlaying') {
       if (speakersConfigured()) toggleDevices();
       else pop();
     }
@@ -159,7 +156,7 @@ export function IPod() {
       {/* Fine grain over the body colour, tiled. Explicit pixel sizes: percentage/fill sizing
           is what made React Native's Image draw sprites at their native size before. */}
       <Image
-        source={TEXTURE}
+        source={BODY_TEXTURE}
         resizeMode="repeat"
         pointerEvents="none"
         style={{ position: 'absolute', left: 0, top: 0, width: winW, height: winH, opacity: theme.textureOpacity * textureStrength }}

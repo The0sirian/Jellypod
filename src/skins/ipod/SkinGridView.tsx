@@ -38,8 +38,10 @@ export function SkinGridView({ active, colorKey }: { active: boolean; colorKey?:
   const list = key === 'bodyColor' ? presets : key === 'accentColor' ? accentPresets : partPresets;
   const CUSTOM = list.length;
   // One step of the wheel past Custom reaches the texture row (body only).
-  const TEXTURE_ROW = parts ? CUSTOM + 1 : -2;
-  const LAST = parts ? TEXTURE_ROW : CUSTOM;
+  // The grain belongs to the body (the button shares it), so only Body has the row.
+  const textured = key === 'bodyColor';
+  const TEXTURE_ROW = textured ? CUSTOM + 1 : -2;
+  const LAST = textured ? TEXTURE_ROW : CUSTOM;
   const FIRST = parts ? PART_ROW : 0;
   const changePart = (dir: number) => {
     setPart((part + dir + PARTS.length) % PARTS.length);
@@ -133,7 +135,7 @@ export function SkinGridView({ active, colorKey }: { active: boolean; colorKey?:
           })}
         </View>
       </View>
-      {!parts ? null : (
+      {!textured ? (parts ? <View style={styles.row} /> : null) : (
       <Pressable style={[styles.row, styles.textureRow]} onPress={() => setCursor(TEXTURE_ROW)}>
         {onTexture ? <LinearGradient colors={palette.highlight} style={StyleSheet.absoluteFill} /> : null}
         <Text style={[styles.label, onTexture && styles.hiText]}>Texture</Text>

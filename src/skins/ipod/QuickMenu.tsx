@@ -7,6 +7,7 @@ import type { Speaker } from '../../core/musicAssistant';
 import type { Track } from '../../api/types';
 import {
   addToQueue, clearUpNext, moveInQueue, playNext, playerStore, removeFromQueue, setRepeat, setShuffle,
+  next,
 } from '../../player/player';
 import { TitleBarBackground } from './drawn';
 import { downloadStore } from '../../downloads/manager';
@@ -160,9 +161,14 @@ function favoriteSettings(target: FavTarget | null): QuickSetting[] {
 }
 
 /** Ignore: the server's "dislike" (only online, and only on rows that stand for something that can be). */
-function ignoreSettings(id: string | null | undefined): QuickSetting[] {
+/** `playing`: this is the song on Now Playing, so ignoring it also skips it. */
+function ignoreSettings(id: string | null | undefined, playing = false): QuickSetting[] {
   if (!id || !networkStore.get().online) return [];
-  const toggle = () => void toggleIgnored(id);
+  const toggle = () => {
+    const skip = playing && settingsStore.get().skipIgnored && !ignoredStore.get().ids[id];
+    void toggleIgnored(id);
+    if (skip) void next();
+  };
   return [{ key: 'ignore', label: 'Ignore', value: () => (ignoredStore.get().ids[id] ? 'On' : 'Off'), next: toggle, change: toggle }];
 }
 
@@ -272,7 +278,7 @@ function contextFor(page: Page | undefined): QuickContext | null {
       id: `playback-${track?.id}${target ? '-fav' : ''}${haveLyrics ? '-lyrics' : ''}`,
       title: 'Quick Settings',
       settings: [
-        ...trackSettings(track), ...mixSettings(track?.id), ...playbackSettings, ...favoriteSettings(target), ...ignoreSettings(track?.id),
+        ...trackSettings(track), ...mixSettings(track?.id), ...playbackSettings, ...favoriteSettings(target), ...ignoreSettings(track?.id, true),
         // Timing only matters while the lyrics are on screen.
         ...(haveLyrics ? lyricsSettings.slice(0, settingsStore.get().showLyrics ? 2 : 1) : []),
         ...parallaxSettings,

@@ -2,6 +2,9 @@
 export type QuizFilter =
   | { kind: 'all' }
   | { kind: 'favorites' }
+  /** Guess the album from its cover, or the year from a clip; both use every song. */
+  | { kind: 'cover' }
+  | { kind: 'year' }
   | { kind: 'artist'; id: string; name: string }
   | { kind: 'album'; id: string; name: string }
   | { kind: 'genre'; id: string; name: string }
@@ -17,6 +20,8 @@ export const bestKey = (filter: QuizFilter, clip: 'random' | 'start') =>
 export function filterKey(filter: QuizFilter): string {
   switch (filter.kind) {
     case 'all':
+    case 'cover':
+    case 'year':
     case 'favorites': return filter.kind;
     case 'decade': return `decade-${filter.start}`;
     default: return `${filter.kind}-${filter.id}`;
@@ -28,6 +33,8 @@ export function filterTitle(filter: QuizFilter): string {
   switch (filter.kind) {
     case 'all': return 'All Songs';
     case 'favorites': return 'Favorites';
+    case 'cover': return 'Cover Quiz';
+    case 'year': return 'Year Quiz';
     case 'decade': return `${filter.start}s`;
     default: return filter.name;
   }

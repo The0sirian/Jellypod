@@ -7,6 +7,7 @@ import { getCachedAlbums, getCachedPlaylists, getCachedTracks } from '../db/data
 import { downloadStore } from '../downloads/manager';
 import { createStore } from '../lib/store';
 import { playAndShow } from '../core/pages';
+import { withoutIgnored } from '../core/skipIgnored';
 import { networkStore } from '../sync/sync';
 
 /**
@@ -129,6 +130,11 @@ export async function runShortcut(p: ShortcutParams): Promise<string> {
   if (!resolved || !resolved.tracks.length) {
     console.warn('[shortcut] nothing found for', JSON.stringify(p));
     return 'Nothing found';
+  }
+  // Shuffles leave ignored songs out; an album, playlist or song asked for by name plays as it is.
+  if (p.artist || p.genre || p.random || isOn(p.all)) {
+    const wanted = await withoutIgnored(resolved.tracks);
+    if (wanted.length) resolved.tracks = wanted;
   }
   const shuffle = p.shuffle === undefined ? resolved.shuffle : isOn(p.shuffle);
   const start = shuffle ? Math.floor(Math.random() * resolved.tracks.length) : 0;

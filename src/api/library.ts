@@ -269,6 +269,7 @@ export function toTrack(i: BaseItemDto): Track {
     name: i.Name ?? 'Unknown track',
     albumId: i.AlbumId ?? undefined,
     albumName: i.Album ?? undefined,
+    year: i.ProductionYear ?? undefined,
     artist: i.Artists?.join(', ') || i.AlbumArtist || 'Unknown artist',
     indexNumber: i.IndexNumber ?? undefined,
     discNumber: i.ParentIndexNumber ?? undefined,

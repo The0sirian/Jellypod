@@ -19,8 +19,8 @@ function distance(a: string, b: string): number {
   return Math.min(...one);
 }
 
-/** Short words must be right; longer ones may be a letter or two off. */
-const allowed = (word: string) => (word.length <= 3 ? 0 : word.length <= 6 ? 1 : 2);
+/** Short words must be right (a three-letter word may be off by one next to other words); longer ones may be a letter or two off. */
+const allowed = (word: string, several: boolean) => (word.length < 3 || (word.length === 3 && !several) ? 0 : word.length <= 6 ? 1 : 2);
 
 /** The items whose name has something close to every typed word, closest first. */
 export function fuzzyFind<T>(items: T[], name: (item: T) => string, term: string, limit: number): T[] {
@@ -33,12 +33,12 @@ export function fuzzyFind<T>(items: T[], name: (item: T) => string, term: string
     const all = typed.every((word) => {
       let best = Infinity;
       for (const part of parts) {
-        if (part.length < word.length - allowed(word)) continue;
+        if (part.length < word.length - allowed(word, typed.length > 1)) continue;
         best = Math.min(best, part.startsWith(word) ? 0 : distance(word, part));
         if (!best) break;
       }
       score += best;
-      return best <= allowed(word);
+      return best <= allowed(word, typed.length > 1);
     });
     if (all) found.push({ item, score });
   }

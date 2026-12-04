@@ -64,6 +64,8 @@ export interface Genre {
 
 export interface Track {
   id: string;
+  /** Release year (the Year Quiz). */
+  year?: number;
   name: string;
   albumId?: string;
   albumName?: string;

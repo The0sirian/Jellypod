@@ -71,6 +71,7 @@ export default function AppSettings() {
         <Row label="Repeat" value={REPEAT[repeat]} onPress={() => setRepeat(NEXT_REPEAT[repeat])} />
         <SwitchRow label="Gapless Engine" on={nativeGaplessAvailable && s.gaplessEngine} disabled={!nativeGaplessAvailable}
           onChange={(gaplessEngine) => updateSettings({ gaplessEngine })} />
+        <SwitchRow label="Skip Ignored" on={s.skipIgnored} onChange={(skipIgnored) => updateSettings({ skipIgnored })} />
       </Section>
       <Section title="LIBRARY">
         <SwitchRow label="Offline Mode" on={s.offlineMode} onChange={(offlineMode) => updateSettings({ offlineMode })} />

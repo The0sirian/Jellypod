@@ -2,6 +2,8 @@ import { useLayoutEffect, useState } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import { ArtPane } from './ArtPane';
 import { BrickView } from './BrickView';
+import { SnakeView } from './SnakeView';
+import { SolitaireView } from './SolitaireView';
 import type { ColorKey } from './colors';
 import { ColorPickerView } from './ColorPickerView';
 import { CoverFlowView } from './CoverFlowView';
@@ -42,6 +44,8 @@ function PageView({ page, active }: { page: Page; active: boolean }) {
     case 'colorPicker': return <ColorPickerView active={active} colorKey={page.colorKey as ColorKey | undefined} />;
     case 'skinGrid': return <SkinGridView active={active} colorKey={page.colorKey as ColorKey | undefined} />;
     case 'brick': return <BrickView active={active} />;
+    case 'snake': return <SnakeView active={active} />;
+    case 'solitaire': return <SolitaireView active={active} />;
     case 'search': return <SearchView page={page} active={active} />;
     case 'quiz': return <QuizView active={active} filter={page.filter} />;
     default: return <MenuView page={page} active={active} />;

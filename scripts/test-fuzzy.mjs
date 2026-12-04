@@ -11,4 +11,5 @@ assert.deepEqual(find('acces memory'), ['Random Access Memories'], 'several word
 assert.deepEqual(find('chrom'), ['Chromatica'], 'still typing');
 assert.deepEqual(find('xyz'), []);
 assert.deepEqual(find('aor'), [], 'short words must be right');
+assert.deepEqual(fuzzyFind(['De Gelaarsde Kat'], (n) => n, 'gelaarzde kar', 5), ['De Gelaarsde Kat']);
 console.log('fuzzy: ok');

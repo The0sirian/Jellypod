@@ -1,6 +1,8 @@
 import { router } from 'expo-router';
 import { getAlbum, getAlbums, getAllAlbums, getAlbumTracks, getArtists, getGenres, getLibraries, getPlaylists, getPlaylistTracks, getRandomAlbum, getSongs, searchLibrary, getTrackArtist, getInstantMix, getMostPlayed, addToPlaylist, type SearchResults } from '../api/library';
 import { fuzzyFind } from './fuzzy';
+import { ignoredStore } from './ignored';
+import { withoutIgnored } from './skipIgnored';
 import type { Album, Artist, Genre, Library, Playlist, Track } from '../api/types';
 import { getCurrent } from '../auth/SessionContext';
 import { getCachedAlbums, getCachedPlaylists, getCachedTracks, getHistory, getKv, getYearPlays, type CachedPlaylist, type DownloadRow } from '../db/database';
@@ -183,13 +185,15 @@ async function downloadedTracks(): Promise<Track[]> {
   return (await getCachedTracks()).filter((t) => rows[t.id]?.status === 'done');
 }
 
-async function randomAlbumTracks(): Promise<Track[]> {
+async function randomAlbumTracks(tries = 0): Promise<Track[]> {
   const { api, session } = authed();
   const album = await getRandomAlbum(api, session.userId);
   if (!album) throw new Error('No albums');
-  const tracks = await getAlbumTracks(api, session.userId, album.id);
-  if (!tracks.length) throw new Error('Empty album');
-  return tracks;
+  const wanted = await withoutIgnored(await getAlbumTracks(api, session.userId, album.id));
+  // Empty or ignored: pick another (a few tries, in case everything is).
+  if (!wanted.length && tries < 5) return randomAlbumTracks(tries + 1);
+  if (!wanted.length) throw new Error('Nothing to play');
+  return wanted;
 }
 
 /** The next random album, fetched ahead so a click on Random Album starts at once. */
@@ -205,11 +209,13 @@ async function playRandomAlbum() {
   if (networkStore.get().online) {
     const ready = readyAlbum?.token === getCurrent().session?.token ? await readyAlbum?.tracks : null;
     readyAlbum = null;
-    await playAndShow(ready ?? (await randomAlbumTracks()), 0);
+    // Something on it may have been ignored since it was fetched.
+    const still = ready ? await withoutIgnored(ready) : [];
+    await playAndShow(still.length ? still : await randomAlbumTracks(), 0);
     prepareRandomAlbum();
     return;
   }
-  const tracks = await downloadedTracks();
+  const tracks = await withoutIgnored(await downloadedTracks());
   const albumIds = [...new Set(tracks.map((t) => t.albumId).filter((id): id is string => !!id))];
   if (!albumIds.length) throw new Error('Nothing downloaded');
   const albumId = albumIds[Math.floor(Math.random() * albumIds.length)];
@@ -222,11 +228,16 @@ async function playRandomAlbum() {
  */
 async function shuffleFromServer(of: { parentId?: string; artistId?: string; genreId?: string }) {
   const { api, session } = authed();
-  const first = await getSongs(api, session.userId, { ...of, random: true, limit: 20 });
+  // Shuffling an ignored artist or genre yourself still plays it.
+  const picked = of.artistId ?? of.genreId;
+  const filter = picked && ignoredStore.get().ids[picked] ? async (list: Track[]) => list : withoutIgnored;
+  let first = await filter(await getSongs(api, session.userId, { ...of, random: true, limit: 20 }));
+  if (!first.length) first = await filter(await getSongs(api, session.userId, { ...of, random: true }));
   if (!first.length) throw new Error('No songs');
   await playAndShow(first, 0, true);
   const started = queueGeneration();
   void getSongs(api, session.userId, { ...of, random: true })
+    .then(filter)
     .then((all) => extendQueue(started, all))
     .catch((e) => console.warn('[shuffle all]', e instanceof Error ? e.message : e));
 }
@@ -242,7 +253,7 @@ async function playRandomShuffled() {
     await shuffleFromServer({});
     return;
   }
-  const tracks = await downloadedTracks();
+  const tracks = await withoutIgnored(await downloadedTracks());
   if (!tracks.length) throw new Error('Nothing downloaded');
   await playAndShow(tracks, randomIndex(tracks), true);
 }
@@ -257,7 +268,7 @@ export const mainMenu: Page = {
     const nothingToPlay = !ctx.online && !Object.values(rowsOf(ctx.rows)).some((r) => r.status === 'done');
     return [
       // Dimmed while nothing is playing, but still opens (it says "Nothing playing").
-      { key: 'np', label: 'Now Playing', open: () => nowPlayingPage, dim: !ctx.currentTrackId },
+      { key: 'np', label: 'Now Playing', open: () => (ctx.currentTrackId ? nowPlayingPage : idlePage), dim: !ctx.currentTrackId },
       { key: 'music', label: 'Music', open: () => musicMenu },
       { key: 'playlists', label: 'Playlists', open: () => (ctx.online ? playlistsPage : offlinePlaylistsPage) },
       {
@@ -381,7 +392,7 @@ const mostPlayedPage: Page = {
 export const instantMix = (itemId: string) =>
   withBusy(`mix:${itemId}`, async () => {
     const { api, session } = authed();
-    const tracks = await getInstantMix(api, session.userId, itemId);
+    const tracks = await withoutIgnored(await getInstantMix(api, session.userId, itemId));
     if (!tracks.length) throw new Error('No mix');
     await playAndShow(tracks, 0);
   });
@@ -442,20 +453,59 @@ const recentlyPlayedPage: Page = {
   kind: 'menu', id: 'recent', title: 'Recently Played', empty: 'Nothing played yet', counter: true,
   sort: RECENT_SORT,
   load: () => getHistory(100),
-  items: (tracks: Track[], ctx) =>
-    trackItems(tracks, ctx, RECENT_SORT, 'Play All').map((item) =>
+  items: (tracks: Track[], ctx) => !tracks.length ? [] : [
+    { key: 'recent-albums', label: 'Recent Albums', header: true, icon: 'disc', open: () => recentAlbumsPage },
+    ...trackItems(tracks, ctx, RECENT_SORT, 'Play All').map((item) =>
       !ctx.online && item.favId && !localTrackUri(item.favId) ? { ...item, dim: true } : item,
     ),
+  ],
+};
+
+/** One song of each album you played lately, most recent first. */
+const recentAlbums = (tracks: Track[]) => tracks.filter((t, i) => t.albumId && tracks.findIndex((o) => o.albumId === t.albumId) === i);
+
+const recentAlbumsPage: Page = {
+  kind: 'menu', id: 'recent-albums', title: 'Recent Albums', empty: 'Nothing played yet',
+  load: () => getHistory(100),
+  items: (tracks: Track[]) => recentAlbums(tracks).map((t) => ({
+    key: t.albumId!, label: t.albumName ?? 'Unknown album', albumId: t.albumId, open: () => albumPage(t.albumId!, t.albumName ?? 'Album'),
+  })),
+};
+
+/** Instead of an empty Now Playing: pick up where you were. */
+const idlePage: Page = {
+  kind: 'menu', id: 'idle', title: 'Nothing Playing', empty: 'Nothing played yet',
+  load: () => getHistory(100),
+  items: (tracks: Track[]) => {
+    const [last] = tracks;
+    if (!last) return [];
+    const album = recentAlbums(tracks)[0];
+    return [
+      { key: 'last-song', label: 'Play Last Song', detail: last.name, chevron: false, action: async () => { pop(); await playAndShow([last], 0); } },
+      ...(album ? [{ key: 'last-album', label: 'Play Last Album', detail: album.albumName, chevron: false, action: () => { pop(); return playAlbumNow(album.albumId!); } }] : []),
+    ];
+  },
 };
 
 const brickPage: Page = { kind: 'brick', id: 'brick', title: 'Brick' };
+const snakePage: Page = { kind: 'snake', id: 'snake', title: 'Snake' };
+const solitairePage: Page = { kind: 'solitaire', id: 'solitaire', title: 'Solitaire' };
 
 const gamesMenu: Page = {
   kind: 'menu', id: 'games', title: 'Games',
   items: () => [
     { key: 'quiz', label: 'Music Quiz', open: () => quizMenu },
-    // Only the iPod skin draws it.
-    ...(skinHooks().features.coverFlow ? [{ key: 'brick', label: 'Brick', open: () => brickPage }] : []),
+    // Both quizzes ask the server for their songs.
+    ...(networkStore.get().online ? [
+      { key: 'cover-quiz', label: 'Cover Quiz', open: () => quizPage({ kind: 'cover' }) },
+      { key: 'year-quiz', label: 'Year Quiz', open: () => quizPage({ kind: 'year' }) },
+    ] : []),
+    // Only the iPod skin draws these.
+    ...(skinHooks().features.coverFlow ? [
+      { key: 'brick', label: 'Brick', open: () => brickPage },
+      { key: 'snake', label: 'Snake', open: () => snakePage },
+      { key: 'solitaire', label: 'Solitaire', open: () => solitairePage },
+    ] : []),
   ],
 };
 
@@ -960,7 +1010,11 @@ const offlineAlbumsPage = (filter: OfflineAlbumFilter = {}, title = 'Albums'): P
     if (!rows.length || (filter.artist === undefined && filter.genre === undefined)) return rows;
     const shown = new Set(albums.map((a) => a.id));
     const songs = o.tracks.filter((t) => t.albumId && shown.has(t.albumId));
-    return [shuffleAllRow(`shuffle:${filter.artist ?? filter.genre}`, () => playAndShow(songs, randomIndex(songs), true)), ...rows];
+    return [shuffleAllRow(`shuffle:${filter.artist ?? filter.genre}`, async () => {
+      const wanted = await withoutIgnored(songs);
+      const list = wanted.length ? wanted : songs;
+      await playAndShow(list, randomIndex(list), true);
+    }), ...rows];
   },
 });
 

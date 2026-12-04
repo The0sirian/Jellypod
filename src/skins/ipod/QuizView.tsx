@@ -1,16 +1,18 @@
+import { Image } from 'expo-image';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { getAlbumTracks, getPlaylistTracks, getSongs } from '../../api/library';
 import type { Track } from '../../api/types';
-import { authHeaders, streamUrl } from '../../api/urls';
+import { authHeaders, imageUrl, streamUrl } from '../../api/urls';
 import { getCurrent } from '../../auth/SessionContext';
 import { getCachedAlbums, getCachedPlaylists, getCachedTracks } from '../../db/database';
 import { downloadStore, localTrackUri } from '../../downloads/manager';
 import { pauseMain } from '../../player/player';
 import { networkStore } from '../../sync/sync';
 import { pop, registerInput } from '../../core/nav';
+import { withoutIgnored } from '../../core/skipIgnored';
 import { decadeYears, bestKey, type QuizFilter } from '../../core/quizFilter';
 import { settingsStore, updateSettings } from '../../core/settings';
 import { useThemedStyles, type Palette } from './theme';
@@ -29,9 +31,13 @@ const MAX_POINTS = 100;
 
 interface Question {
   correct: Track;
-  /** The correct song and wrong answers, in random order. */
-  options: Track[];
+  /** The correct answer and wrong ones, in random order. */
+  options: Answer[];
 }
+
+interface Answer { id: string; title: string; detail: string; right: boolean }
+
+const PROMPT: Partial<Record<QuizFilter['kind'], string>> = { cover: 'Which album is this?', year: 'What year is this from?' };
 
 type Phase = 'loading' | 'error' | 'playing' | 'result' | 'done';
 
@@ -88,13 +94,25 @@ async function loadPool(filter: QuizFilter): Promise<Track[]> {
   } else {
     songs = await offlinePool(filter);
   }
-  return songs.filter((t) => t.duration >= MIN_SONG_S);
+  return withoutIgnored(songs.filter((t) => t.duration >= MIN_SONG_S));
 }
-function buildQuestions(pool: Track[]): Question[] {
+/** Years near the right one, so the wrong answers are believable. */
+function yearOptions(year: number): Answer[] {
+  const near = shuffle([-8, -6, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 6, 8])
+    .map((d) => year + d).filter((y) => y <= new Date().getFullYear()).slice(0, OPTIONS - 1);
+  return [year, ...near].sort((a, b) => a - b).map((y) => ({ id: String(y), title: String(y), detail: '', right: y === year }));
+}
+
+function buildQuestions(all: Track[], kind: QuizFilter['kind']): Question[] {
+  if (kind === 'year') {
+    return shuffle(all.filter((t) => t.year)).slice(0, ROUNDS).map((correct) => ({ correct, options: yearOptions(correct.year!) }));
+  }
+  const covers = kind === 'cover';
+  const pool = covers ? shuffle(all).filter((t) => t.albumId && t.albumName && t.imageItemId) : all;
   // One song per title, so two copies of the same song can't be both the answer and a wrong answer.
   const seen = new Set<string>();
   const unique = pool.filter((t) => {
-    const key = t.name.toLowerCase();
+    const key = (covers ? t.albumName! : t.name).toLowerCase();
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -102,7 +120,10 @@ function buildQuestions(pool: Track[]): Question[] {
   if (unique.length < OPTIONS) return [];
   return shuffle(unique).slice(0, ROUNDS).map((correct) => {
     const wrong = shuffle(unique.filter((t) => t.id !== correct.id)).slice(0, OPTIONS - 1);
-    return { correct, options: shuffle([correct, ...wrong]) };
+    const options = shuffle([correct, ...wrong]).map((t) => ({
+      id: t.id, title: covers ? t.albumName! : t.name, detail: t.artist, right: t.id === correct.id,
+    }));
+    return { correct, options };
   });
 }
 
@@ -177,11 +198,11 @@ function QuizGame({ active, filter, onRestart, onQuit }: { active: boolean; filt
   // Load songs and build the questions. The music that was playing is paused first.
   useEffect(() => {
     let alive = true;
-    pauseMain();
+    if (filter.kind !== 'cover') pauseMain();
     loadPool(filter)
       .then((pool) => {
         if (!alive) return;
-        const built = buildQuestions(pool);
+        const built = buildQuestions(pool, filter.kind);
         if (!built.length) {
           setMessage(networkStore.get().online ? 'Not enough songs for a quiz' : 'Not enough downloaded songs for this quiz');
           setPhase('error');
@@ -203,7 +224,7 @@ function QuizGame({ active, filter, onRestart, onQuit }: { active: boolean; filt
     const { phase: current, round: r, remaining: left } = latest.current;
     if (current !== 'playing') return;
     const question = questions[r];
-    const correctIndex = question.options.findIndex((o) => o.id === question.correct.id);
+    const correctIndex = question.options.findIndex((o) => o.right);
     const right = index === correctIndex;
     const points = right ? Math.round((left / TIME_MS) * MAX_POINTS) : 0;
     latest.current = { ...latest.current, phase: 'result' };
@@ -217,7 +238,8 @@ function QuizGame({ active, filter, onRestart, onQuit }: { active: boolean; filt
   // The question: play the clip and count down. Leaving this phase stops both.
   useEffect(() => {
     if (phase !== 'playing' || confirming) return;
-    startClip(questions[round].correct);
+    // The Cover Quiz is all looking, no clip.
+    if (filter.kind !== 'cover') startClip(questions[round].correct);
     const startedAt = Date.now();
     const timer = setInterval(() => {
       const left = Math.max(0, TIME_MS - (Date.now() - startedAt));
@@ -226,7 +248,7 @@ function QuizGame({ active, filter, onRestart, onQuit }: { active: boolean; filt
       if (left <= 0) finishRound(null);
     }, 100);
     return () => { clearInterval(timer); stopAllClips(); };
-  }, [phase, round, questions, finishRound, confirming]);
+  }, [phase, round, questions, finishRound, confirming, filter.kind]);
 
   // Leaving the quiz (or restarting it) silences any clip that is still playing.
   useEffect(() => stopAllClips, []);
@@ -315,23 +337,26 @@ function QuizGame({ active, filter, onRestart, onQuit }: { active: boolean; filt
       <View style={styles.timerTrack}>
         <View style={[styles.timerFill, { width: `${fraction * 100}%`, backgroundColor: fraction < 0.3 ? palette.bad : palette.fill[0] }]} />
       </View>
-      <Text style={styles.prompt}>{answering ? 'Which song is playing?' : picked === null ? 'Time is up!' : ' '}</Text>
+      <Text style={styles.prompt}>{answering ? PROMPT[filter.kind] ?? 'Which song is playing?' : picked === null ? 'Time is up!' : ' '}</Text>
+      {filter.kind === 'cover' && getCurrent().session ? (
+        <Image source={{ uri: imageUrl(getCurrent().session!, question.correct.imageItemId!) }} style={styles.cover} contentFit="contain" />
+      ) : null}
       <View style={styles.options}>
-        {question.options.map((track, i) => {
-          const isCorrect = track.id === question.correct.id;
+        {question.options.map((answer, i) => {
+          const isCorrect = answer.right;
           const hi = answering && i === selected;
           // After answering: the right song turns green, a wrong pick turns red.
           const background = !answering ? (isCorrect ? palette.good : picked === i ? palette.bad : undefined) : undefined;
           const light = hi || !!background;
           return (
             <Pressable
-              key={track.id}
+              key={answer.id}
               style={[styles.option, background ? { backgroundColor: background } : null]}
               onPress={() => { if (answering) { setSelected(i); finishRound(i); } }}
             >
               {hi ? <LinearGradient colors={palette.highlight} style={StyleSheet.absoluteFill} /> : null}
-              <Text numberOfLines={1} style={[styles.optionTitle, light && styles.light]}>{track.name}</Text>
-              <Text numberOfLines={1} style={[styles.optionArtist, light && styles.light]}>{track.artist}</Text>
+              <Text numberOfLines={1} style={[styles.optionTitle, light && styles.light]}>{answer.title}</Text>
+              {answer.detail && filter.kind !== 'cover' ? <Text numberOfLines={1} style={[styles.optionArtist, light && styles.light]}>{answer.detail}</Text> : null}
             </Pressable>
           );
         })}
@@ -362,6 +387,7 @@ const makeStyles = (p: Palette) => StyleSheet.create({
   timerFill: { height: '100%' },
   prompt: { fontSize: 14, fontWeight: '700', color: p.text, paddingHorizontal: 8, paddingTop: 4, paddingBottom: 2 },
   options: { flex: 1 },
+  cover: { flex: 1.1 },
   option: { flex: 1, justifyContent: 'center', paddingHorizontal: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: p.separator },
   optionTitle: { fontSize: 16, fontWeight: '700', color: p.text },
   optionArtist: { fontSize: 13, fontWeight: '500', color: p.subtitle },

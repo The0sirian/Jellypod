@@ -2,7 +2,7 @@ import type { Api } from '@jellyfin/sdk';
 import { getArtists, getItemsByIds, getPlaylists, getPlaylistTracks, toAlbum, toTrack } from '../api/library';
 import { getCurrent } from '../auth/SessionContext';
 import {
-  cacheAlbum, cacheTrack, getCachedAlbums, getCachedTracks, getKv, replaceCachedPlaylists, setKv, type CachedPlaylist,
+  cacheAlbum, cacheTrack, getCachedAlbums, getCachedTracks, getDownloads, getKv, replaceCachedPlaylists, setKv, type CachedPlaylist,
 } from '../db/database';
 import { createStore } from '../lib/store';
 import { networkStore } from './sync';
@@ -27,16 +27,22 @@ export async function loadLastSync() {
 
 let syncing = false;
 
-/** The full sync, started from Settings. Throws when it can't run, so the row can say "Failed". */
-export async function syncOfflineData() {
+/**
+ * The full sync, started from Settings. Throws when it can't run, so the row can say "Failed". Returns the downloaded
+ * songs the server no longer has; nothing is removed here.
+ */
+export async function syncOfflineData(): Promise<string[]> {
   const { api, session } = getCurrent();
   if (!api || !session) throw new Error('Not signed in');
   if (!networkStore.get().online) throw new Error('Offline');
-  if (syncing) return;
+  if (syncing) return [];
   syncing = true;
   try {
     const [albums, tracks] = await Promise.all([getCachedAlbums(), getCachedTracks()]);
-    await refreshItems(api, session.userId, albums.map((a) => a.id), tracks.map((t) => t.id));
+    // Downloads without kept details are asked about too.
+    const downloaded = (await getDownloads()).map((d) => d.item_id);
+    const asked = [...new Set([...tracks.map((t) => t.id), ...downloaded])];
+    const found = await refreshItems(api, session.userId, albums.map((a) => a.id), asked);
 
     const favoriteArtists = await getArtists(api, session.userId, undefined, true);
     await setKv('favoriteArtists', favoriteArtists.map((a) => a.name));
@@ -51,6 +57,8 @@ export async function syncOfflineData() {
     const at = Date.now();
     await setKv('lastSync', at);
     lastSyncStore.set({ at });
+    // Only reached when every request succeeded, so a missing song really wasn't in the server's answer.
+    return downloaded.filter((id) => !found.has(id));
   } finally {
     syncing = false;
   }
@@ -67,12 +75,17 @@ export async function syncNewDownloads(albumIds: string[], trackIds: string[]) {
   }
 }
 
-/** Fetches the albums and songs again, now with their genres, and keeps them. */
+/** Fetches the albums and songs again, now with their genres, and keeps them. Returns the song ids that came back. */
 async function refreshItems(api: Api, userId: string, albumIds: string[], trackIds: string[]) {
   for (let i = 0; i < albumIds.length; i += CHUNK) {
     for (const dto of await getItemsByIds(api, userId, albumIds.slice(i, i + CHUNK))) await cacheAlbum(toAlbum(dto), null);
   }
+  const found = new Set<string>();
   for (let i = 0; i < trackIds.length; i += CHUNK) {
-    for (const dto of await getItemsByIds(api, userId, trackIds.slice(i, i + CHUNK))) await cacheTrack(toTrack(dto));
+    for (const dto of await getItemsByIds(api, userId, trackIds.slice(i, i + CHUNK))) {
+      await cacheTrack(toTrack(dto));
+      found.add(dto.Id!);
+    }
   }
+  return found;
 }

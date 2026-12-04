@@ -6,7 +6,7 @@ import { getCurrent, sessionActions } from '../../src/auth/SessionContext';
 import { iconLabel } from '../../src/core/appIcon';
 import { clearPageData } from '../../src/core/nav';
 import { settingsStore, updateSettings } from '../../src/core/settings';
-import { downloadBlock, downloadStore, removeAllDownloads } from '../../src/downloads/manager';
+import { downloadBlock, downloadStore, removeAllDownloads, removeDownload } from '../../src/downloads/manager';
 import { formatBytes } from '../../src/lib/store';
 import { appIconNames, nativeGaplessAvailable } from '../../src/player/nativeGapless';
 import { playerStore, setRepeat, setShuffle, type RepeatMode } from '../../src/player/player';
@@ -45,8 +45,16 @@ export default function AppSettings() {
 
   const syncNow = () => {
     setSync('busy');
-    syncOfflineData().then(() => setSync('idle'), () => setSync('failed'));
+    syncOfflineData().then((gone) => { setSync('idle'); if (gone.length) offerRemoval(gone); }, () => setSync('failed'));
   };
+  const offerRemoval = (ids: string[]) => Alert.alert(
+    `${ids.length} downloaded ${ids.length === 1 ? 'song is' : 'songs are'} no longer on the server`,
+    undefined,
+    [
+      { text: 'Keep', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: () => void (async () => { for (const id of ids) await removeDownload(id); })() },
+    ],
+  );
   const confirmDeleteAll = () => Alert.alert('Delete All Downloads?', undefined, [
     { text: 'Cancel', style: 'cancel' },
     { text: 'Delete All', style: 'destructive', onPress: () => void removeAllDownloads() },

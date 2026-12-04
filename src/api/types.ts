@@ -64,6 +64,8 @@ export interface Genre {
 
 export interface Track {
   id: string;
+  /** This song's place in the playlist it was loaded from (removing needs it). */
+  entryId?: string;
   /** Release year (the Year Quiz). */
   year?: number;
   name: string;

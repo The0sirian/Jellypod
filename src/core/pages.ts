@@ -1,6 +1,6 @@
 import { Alert } from 'react-native';
 import { router } from 'expo-router';
-import { getAlbum, getAlbums, getAllAlbums, getAlbumTracks, getArtists, getGenres, getLibraries, getPlaylists, getPlaylistTracks, getRandomAlbum, getSongs, searchLibrary, getTrackArtist, getInstantMix, getMostPlayed, addToPlaylist, type SearchResults } from '../api/library';
+import { getAlbum, getAlbums, getAllAlbums, getAlbumTracks, getArtists, getGenres, getLibraries, getPlaylists, getPlaylistTracks, getRandomAlbum, getSongs, searchLibrary, getTrackArtist, getInstantMix, getMostPlayed, addToPlaylist, createPlaylist, removeFromPlaylist, type SearchResults } from '../api/library';
 import { fuzzyFind } from './fuzzy';
 import { ignoredStore } from './ignored';
 import { withoutIgnored } from './skipIgnored';
@@ -12,8 +12,8 @@ import { imageUrl } from '../api/urls';
 import { networkStore } from '../sync/sync';
 import { formatTime } from '../lib/store';
 import { playerStore, seek, playQueue, playQueueIndex, playNext, addToQueue, queueGeneration, extendQueue } from '../player/player';
-import { busyStore, closeQuickMenu, navStore, pop, push, withBusy, type MenuContext, type MenuItem, type Page, type Playable } from './nav';
-import { groupStore, loadGroup, toggleMember } from './speakerGroup';
+import { busyStore, closeQuickMenu, getPageData, navStore, pop, push, reloadStore, setScroll, setSelection, withBusy, type PlaylistEntry, type MenuContext, type MenuItem, type Page, type Playable } from './nav';
+import { groupStore, loadGroup, saveGroup, toggleMember } from './speakerGroup';
 import { deviceStore, selectDevice, speakerControls } from './devices';
 import { listSpeakers, playOnSpeaker, type Speaker, callMusicAssistant, queueOnSpeaker } from './musicAssistant';
 import { settingsStore, updateSettings } from './settings';
@@ -22,7 +22,7 @@ import { filterKey, filterTitle, type QuizFilter } from './quizFilter';
 import { loadResume, resumeStore } from './resume';
 import { summarise, type Play } from './yearStats';
 import { recentlyAdded } from './offlineFilter';
-import { currentSort, ALBUM_SORT, ALBUM_TRACK_SORT, ARTIST_SORT, GENRE_SORT, PLAYLIST_SORT, PLAYLIST_TRACK_SORT, RECENT_SORT, SONG_SORT, sortBy, sortKeyText, sortableName, type SortChoice, type SortConfig } from './sorting';
+import { currentSort, indexChar, ALBUM_SORT, ALBUM_TRACK_SORT, ARTIST_SORT, GENRE_SORT, PLAYLIST_SORT, PLAYLIST_TRACK_SORT, RECENT_SORT, SONG_SORT, sortBy, sortKeyText, sortableName, type SortChoice, type SortConfig } from './sorting';
 
 const authed = () => {
   const { api, session } = getCurrent();
@@ -205,18 +205,29 @@ export function onSpeakerPage(songs: () => Promise<Track[]>): Page {
   };
 }
 
+function askGroupName(leader: Speaker) {
+  Alert.prompt('Save Group', 'It then shows in the device list.', (name) => {
+    if (name.trim()) void saveGroup(name.trim(), leader.player_id);
+  });
+}
+
 /** Add speakers to the one that is playing, or take them out again. */
 export function groupPage(leader: Speaker): Page {
   return {
     kind: 'menu', id: 'group', title: 'Group Speakers', empty: 'No speakers can join this one',
     load: () => loadGroup(leader.player_id),
-    items: (speakers: Speaker[]) => speakers.map((s) => ({
-      key: s.player_id,
-      label: busyLabel(`group:${s.player_id}`) ?? s.name,
-      detail: groupStore.get().members.includes(s.player_id) ? '✓' : undefined,
-      chevron: false,
-      action: () => withBusy(`group:${s.player_id}`, () => toggleMember(leader.player_id, s.player_id)),
-    })),
+    items: (speakers: Speaker[]) => [
+      ...speakers.map((s): MenuItem => ({
+        key: s.player_id,
+        label: busyLabel(`group:${s.player_id}`) ?? s.name,
+        detail: groupStore.get().members.includes(s.player_id) ? '✓' : undefined,
+        chevron: false,
+        action: () => withBusy(`group:${s.player_id}`, () => toggleMember(leader.player_id, s.player_id)),
+      })),
+      ...(groupStore.get().members.some((id) => id !== leader.player_id) ? [{
+        key: 'save', label: 'Save This Group…', header: true, chevron: false, action: () => askGroupName(leader),
+      }] : []),
+    ],
   };
 }
 
@@ -253,6 +264,50 @@ export const addTrackToPlaylist = (playlistId: string, trackId: string, done: ()
     await addToPlaylist(api, session.userId, playlistId, trackId);
     done();
   });
+
+/** Asks first, then takes the song out of the playlist (the song itself stays). */
+export const removeEntryPage = (entry: PlaylistEntry): Page => confirmPage(`remove-${entry.entryId}`, entry.name, 'Remove from Playlist', async () => {
+  try {
+    const { api } = authed();
+    await removeFromPlaylist(api, entry.playlistId, entry.entryId);
+    reloadStore.set((s) => ({ n: s.n + 1 }));
+  } catch (e) {
+    Alert.alert('Couldn’t remove the song', e instanceof Error ? e.message : undefined);
+  }
+});
+
+/** Asks for a name, then makes a playlist with this song in it. */
+export function newPlaylist(trackId: string, done: () => void) {
+  Alert.prompt('New Playlist', undefined, async (name) => {
+    if (!name.trim()) return;
+    try {
+      const { api, session } = authed();
+      await createPlaylist(api, session.userId, name.trim(), trackId);
+      reloadStore.set((s) => ({ n: s.n + 1 }));
+      done();
+    } catch (e) {
+      Alert.alert('Couldn’t create the playlist', e instanceof Error ? e.message : undefined);
+    }
+  });
+}
+
+/** The letters of a list sorted by a name; picking one moves the highlight to its first row. */
+export function letterPage(list: Extract<Page, { kind: 'menu' }>): Page {
+  const sort = list.sort ? currentSort(list.sort, settingsStore.get().sorts) : undefined;
+  const rows = list.items(getPageData(list.id), { rows: downloadStore.get().rows, online: networkStore.get().online, sort });
+  const first = new Map<string, number>();
+  rows.forEach((row, i) => {
+    const name = row.header ? undefined : list.sort ? row.sortText : row.label;
+    if (name !== undefined && !first.has(indexChar(name))) first.set(indexChar(name), i);
+  });
+  return {
+    kind: 'menu', id: `letters-${list.id}`, title: 'Jump to Letter', empty: 'Nothing to jump to',
+    items: () => [...first].map(([letter, i]) => ({
+      key: letter, label: letter, chevron: false,
+      action: () => { setSelection(list.id, i); setScroll(list.id, i); pop(); },
+    })),
+  };
+}
 
 // ---------- main menu ----------
 
@@ -941,7 +996,8 @@ const playlistPage = (p: Playlist): Page => ({
   kind: 'menu', id: `playlist-${p.id}`, title: p.name, empty: 'This playlist is empty', letters: true,
   sort: PLAYLIST_TRACK_SORT,
   load: async () => { const { api, session } = authed(); return getPlaylistTracks(api, session.userId, p.id); },
-  items: (tracks: Track[], ctx) => trackItems(tracks, ctx, PLAYLIST_TRACK_SORT, 'Play Playlist'),
+  items: (tracks: Track[], ctx) => trackItems(tracks, ctx, PLAYLIST_TRACK_SORT, 'Play Playlist')
+    .map((row) => (row.track?.entryId ? { ...row, entry: { playlistId: p.id, entryId: row.track.entryId, name: row.label } } : row)),
 });
 
 const albumPage = (albumId: string, title: string): Page => ({

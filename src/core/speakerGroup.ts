@@ -1,5 +1,5 @@
 import { createStore } from '../lib/store';
-import { callMusicAssistant, listAllSpeakers, maStore, type Speaker } from './musicAssistant';
+import { callMusicAssistant, listAllSpeakers, maStore, saveMusicAssistant, type SavedGroup, type Speaker } from './musicAssistant';
 
 /** The speakers that can join this one, and which already have. */
 export const groupStore = createStore<{ members: string[] }>({ members: [] });
@@ -36,4 +36,25 @@ export async function groupVolumes(leaderId: string): Promise<MemberVolume[]> {
     const s = all.find((x) => x.player_id === id);
     return s ? [{ id, name: s.name, volume: (s.volume_level ?? 0) / 100 }] : [];
   });
+}
+
+/** Keeps the group as it is now, under this name (the same name replaces it). */
+export const saveGroup = (name: string, leader: string) => saveMusicAssistant({
+  groups: [...maStore.get().groups.filter((g) => g.name !== name), { name, leader, members: groupStore.get().members.filter((m) => m !== leader) }],
+});
+
+export const deleteGroup = (name: string) => saveMusicAssistant({ groups: maStore.get().groups.filter((g) => g.name !== name) });
+
+/** Makes the leader's group exactly the saved one and returns the leader. Speakers that are away are left out. */
+export async function applyGroup(group: SavedGroup): Promise<Speaker> {
+  const all = await listAllSpeakers();
+  const leader = all.find((s) => s.player_id === group.leader);
+  if (!leader) throw new Error('Speaker not available');
+  const now = (leader.group_members ?? []).filter((id) => id !== group.leader);
+  const add = group.members.filter((id) => !now.includes(id) && all.some((s) => s.player_id === id));
+  const remove = now.filter((id) => !group.members.includes(id));
+  if (add.length || remove.length) {
+    await callMusicAssistant('players/cmd/set_members', { target_player: group.leader, player_ids_to_add: add, player_ids_to_remove: remove });
+  }
+  return leader;
 }

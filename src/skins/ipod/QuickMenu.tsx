@@ -2,8 +2,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Speaker } from '../../core/musicAssistant';
+import { applyGroup } from '../../core/speakerGroup';
 import type { Track } from '../../api/types';
 import {
   clearUpNext, moveInQueue, playerStore, removeFromQueue, setRepeat, setShuffle,
@@ -15,9 +16,9 @@ import { ignoredStore, loadIgnored, toggleIgnored } from '../../core/ignored';
 import { effectiveFavorite, favoriteStore, toggleFavorite } from '../../core/favorites';
 import {
   busyStore, closeQuickMenu, getPageData, openAddToPlaylist, highlightStore, navStore, push, quickMenuStore, registerOverlayInput, setScroll, setSelection,
-  type FavTarget, type Page, type Playable, type QuickSetting,
+  type FavTarget, type Page, type PlaylistEntry, type Playable, type QuickSetting,
 } from '../../core/nav';
-import { addTrackToPlaylist, albumPlayable, goToAlbum, goToArtist, groupPage, instantMix, onSpeakerPage, playlistChoices, queueSong, UP_NEXT_ID, upNextPage } from '../../core/pages';
+import { addTrackToPlaylist, albumPlayable, goToAlbum, goToArtist, groupPage, instantMix, letterPage, newPlaylist, onSpeakerPage, removeEntryPage, playlistChoices, queueSong, UP_NEXT_ID, upNextPage } from '../../core/pages';
 import { deviceStore, refreshSpeakers, selectDevice, speakerControls } from '../../core/devices';
 import { maStore, speakersConfigured } from '../../core/musicAssistant';
 import { lyricsStore } from '../../lyrics/lyrics';
@@ -147,6 +148,17 @@ function listSortSettings(page: Extract<Page, { kind: 'menu' }>): QuickSetting[]
   return settings;
 }
 
+/** Only on lists with letters that are sorted by a name right now. */
+function jumpSettings(page: Extract<Page, { kind: 'menu' }>): QuickSetting[] {
+  if (!page.letters || (page.sort && !sortOption(page.sort, currentSort(page.sort, settingsStore.get().sorts)).alpha)) return [];
+  return [{ key: 'jump', label: 'Jump to Letter', value: () => '', next: () => { closeQuickMenu(); push(letterPage(page)); } }];
+}
+
+function entrySettings(entry: PlaylistEntry | null): QuickSetting[] {
+  if (!entry || !networkStore.get().online) return [];
+  return [{ key: 'unlist', label: 'Remove from Playlist', value: () => '', next: () => { closeQuickMenu(); push(removeEntryPage(entry)); } }];
+}
+
 /** Favorite: toggles the favourite mark of the highlighted album, song, artist or playlist (none when nothing favouritable is highlighted). */
 function favoriteSettings(target: FavTarget | null): QuickSetting[] {
   if (!target) return [];
@@ -260,7 +272,7 @@ function openUpNext() {
  */
 function contextFor(page: Page | undefined): QuickContext | null {
   if (!page) return null;
-  const { target: highlighted, track: highlightedTrack, queueIndex, albumId, ignoreId, play: rowPlay } = highlightStore.get();
+  const { target: highlighted, track: highlightedTrack, queueIndex, albumId, ignoreId, play: rowPlay, entry } = highlightStore.get();
   const play = albumId ? albumPlayable(albumId) : rowPlay;
 
   if (page.kind === 'nowPlaying') {
@@ -300,9 +312,9 @@ function contextFor(page: Page | undefined): QuickContext | null {
   const extra = page.quick && data !== undefined ? page.quick(data) : [];
   const onUpNext = page.id === UP_NEXT_ID;
   const queueRows = onUpNext ? upNextSettings(queueIndex) : highlightedTrack ? songQueueSettings(highlightedTrack) : [];
-  const settings = [...(play ? playSettings(play) : []), ...listSortSettings(page), ...favoriteSettings(highlighted), ...ignoreSettings(ignoreId), ...mixSettings(highlighted && highlighted.id === ignoreId ? ignoreId : null), ...queueRows, ...extra];
+  const settings = [...(play ? playSettings(play) : []), ...listSortSettings(page), ...jumpSettings(page), ...favoriteSettings(highlighted), ...ignoreSettings(ignoreId), ...mixSettings(highlighted && highlighted.id === ignoreId ? ignoreId : null), ...queueRows, ...entrySettings(entry), ...extra];
   if (!settings.length) return null;
-  const kind = `${ignoreId ?? ''}${play ? `-play-${play.id}` : ''}${highlighted ? '-fav' : ''}${onUpNext ? `-up${queueIndex !== null && queueIndex !== playerStore.get().index ? '-row' : ''}` : highlightedTrack ? '-song' : ''}`;
+  const kind = `${ignoreId ?? ''}${play ? `-play-${play.id}` : ''}${highlighted ? '-fav' : ''}${onUpNext ? `-up${queueIndex !== null && queueIndex !== playerStore.get().index ? '-row' : ''}` : highlightedTrack ? '-song' : ''}${entry ? '-entry' : ''}`;
   return { id: `list-${page.id}${kind}`, title: 'Quick Settings', settings };
 }
 
@@ -317,8 +329,18 @@ function devicesContext(page: Page | undefined): QuickContext | null {
     value: () => (s?.player_id === deviceStore.get().speaker?.player_id ? '✓' : s?.playback_state === 'playing' ? 'Playing' : ''),
     next: () => { selectDevice(s); closeQuickMenu(); },
   });
+  const groups: QuickSetting[] = maStore.get().groups.map((g) => ({
+    key: `group-${g.name}`,
+    label: g.name,
+    speaker: true,
+    value: () => 'Group',
+    next: () => {
+      closeQuickMenu();
+      applyGroup(g).then(selectDevice, (e) => Alert.alert(`Couldn’t start ${g.name}`, e instanceof Error ? e.message : undefined));
+    },
+  }));
   return {
-    id: `devices-${speakers.length}`, title: 'Devices', settings: [row(null), ...speakers.map(row)],
+    id: `devices-${speakers.length}-${groups.length}`, title: 'Devices', settings: [row(null), ...speakers.map(row), ...groups],
     start: speakers.findIndex((s) => s.player_id === speaker?.player_id) + 1,
   };
 }
@@ -328,15 +350,16 @@ type Choices = Awaited<ReturnType<typeof playlistChoices>> | 'failed' | null;
 /** The Add to Playlist popup. */
 function playlistContext(track: Track, choices: Choices): QuickContext {
   const note = (label: string): QuickSetting[] => [{ key: 'note', label, value: () => '', next: () => {} }];
-  const settings = choices === null ? note('Loading…') : choices === 'failed' ? note('Can’t load playlists') : !choices.length ? note('No playlists')
-    : choices.map((p) => ({
+  const create: QuickSetting = { key: 'new', label: 'New Playlist…', thumb: null, value: () => '', next: () => newPlaylist(track.id, closeQuickMenu) };
+  const settings = choices === null ? note('Loading…') : choices === 'failed' ? note('Can’t load playlists')
+    : [create, ...choices.map((p) => ({
       key: p.id, label: p.name, thumb: p.thumb,
       value: () => {
         const busy = busyStore.get().key;
         return busy === `add:${p.id}` ? 'Adding…' : busy === `add:${p.id}:failed` ? 'Failed' : '';
       },
       next: () => void addTrackToPlaylist(p.id, track.id, closeQuickMenu),
-    }));
+    }))];
   return { id: `add-${track.id}-${Array.isArray(choices) ? choices.length : choices}`, title: 'Add to Playlist', settings };
 }
 
@@ -357,7 +380,7 @@ export function QuickMenu() {
   useEffect(() => { if (devices) void refreshSpeakers(); }, [devices]);
   const page = navStore.use((s) => s.stack[s.stack.length - 1]);
   // Rebuild the entries when the highlighted row (or the queue under the Now Playing / Up Next rows) changes.
-  highlightStore.use((s) => `${s.queueIndex}-${s.track?.id}-${s.target?.id}-${s.albumId}-${s.ignoreId}-${s.play?.id}`);
+  highlightStore.use((s) => `${s.queueIndex}-${s.track?.id}-${s.target?.id}-${s.albumId}-${s.ignoreId}-${s.play?.id}-${s.entry?.entryId}`);
   maStore.use((s) => s.token);
   deviceStore.use((s) => `${s.speaker?.player_id}-${s.state?.shuffle}-${s.state?.repeat}`);
   playerStore.use((s) => `${s.queue.length}-${s.index}`);

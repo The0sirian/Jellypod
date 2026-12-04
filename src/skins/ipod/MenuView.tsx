@@ -8,7 +8,7 @@ import { downloadStore } from '../../downloads/manager';
 import { playerStore } from '../../player/player';
 import { networkStore } from '../../sync/sync';
 import { effectiveFavorite, favoriteStore } from '../../core/favorites';
-import { busyStore, counterStore, getPageData, highlightStore, navStore, push, registerInput, setPageData, setScroll, setSelection, type MenuItem, type Page } from '../../core/nav';
+import { busyStore, counterStore, getPageData, highlightStore, navStore, push, registerInput, reloadStore, setPageData, setScroll, setSelection, type MenuItem, type Page } from '../../core/nav';
 import { effectiveIgnored, ignoredStore } from '../../core/ignored';
 import { resumeStore } from '../../core/resume';
 import { LetterBadge, indexChar, useFastScroll } from './LetterBadge';
@@ -45,6 +45,7 @@ export function MenuView({ page, active }: { page: MenuPage; active: boolean }) 
   playerStore.use((s) => `${s.shuffle}-${s.repeat}`);
   playerStore.use((s) => s.queue); // the Up Next screen follows queue changes
 
+  const reload = reloadStore.use((s) => s.n);
   useEffect(() => {
     if (!page.load) return;
     let alive = true;
@@ -57,7 +58,7 @@ export function MenuView({ page, active }: { page: MenuPage; active: boolean }) 
     return () => { alive = false; };
     // `cached` is what was there when the page opened; a change to it must not load again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page]);
+  }, [page, reload]);
 
   // The saved sort choice for this kind of list (Quick Settings), handed to the page so it can sort its rows.
   const sorts = settingsStore.use((s) => s.sorts);
@@ -115,13 +116,14 @@ export function MenuView({ page, active }: { page: MenuPage; active: boolean }) 
   const rowAlbum = items[selected]?.albumId ?? null;
   const rowIgnore = items[selected]?.ignoreId ?? null;
   const rowPlay = items[selected]?.play ?? null;
+  const rowEntry = items[selected]?.entry ?? null;
   useEffect(() => {
     if (!active) return;
-    highlightStore.set({ ignoreId: rowIgnore, target: favId ? { id: favId, base: favBase } : null, track: rowTrack, queueIndex: rowQueueIndex, albumId: rowAlbum, play: rowPlay });
-    return () => highlightStore.set({ ignoreId: null, target: null, track: null, queueIndex: null, albumId: null, play: null });
+    highlightStore.set({ ignoreId: rowIgnore, target: favId ? { id: favId, base: favBase } : null, track: rowTrack, queueIndex: rowQueueIndex, albumId: rowAlbum, play: rowPlay, entry: rowEntry });
+    return () => highlightStore.set({ ignoreId: null, target: null, track: null, queueIndex: null, albumId: null, play: null, entry: null });
     // rowPlay is a new object on every render; its id says when it changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, favId, favBase, rowTrack, rowQueueIndex, rowAlbum, rowIgnore, rowPlay?.id]);
+  }, [active, favId, favBase, rowTrack, rowQueueIndex, rowAlbum, rowIgnore, rowPlay?.id, rowEntry?.entryId]);
 
   /** Scrolls the list so 	arget is the first visible row (touch scrolling). The highlight stays inside the visible rows. */
   const scrollTo = (target: number) => {

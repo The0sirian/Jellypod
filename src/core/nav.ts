@@ -48,6 +48,8 @@ export interface MenuItem {
   play?: Playable;
   /** The song this row stands for: Quick Settings can then offer Play Next and Add to Queue. */
   track?: Track;
+  /** A song in a playlist: Quick Settings can then offer Remove from Playlist. */
+  entry?: PlaylistEntry;
   /** Set on the rows of the Up Next screen: the song's position in the queue (Quick Settings: move, remove). */
   queueIndex?: number;
   /** A setting row: the left and right wheel buttons call this (-1 and +1) instead of skipping tracks. */
@@ -55,6 +57,11 @@ export interface MenuItem {
   open?: () => Page;
   action?: () => void | Promise<void>;
 }
+
+export interface PlaylistEntry { playlistId: string; entryId: string; name: string }
+
+/** Bumped after a change on the server, so the open list loads again. */
+export const reloadStore = createStore({ n: 0 });
 
 /** `now` plays on the iPhone; `songs` is what Play On sends to a speaker. */
 export interface Playable { id: string; now: () => void; songs: () => Promise<Track[]> }
@@ -115,7 +122,8 @@ export interface FavTarget {
   /** What the server said when the list was loaded. */
   base?: boolean;
 }
-export const highlightStore = createStore<{ target: FavTarget | null; track: Track | null; queueIndex: number | null; albumId: string | null; ignoreId: string | null; play: Playable | null }>({
+export const highlightStore = createStore<{ target: FavTarget | null; track: Track | null; queueIndex: number | null; albumId: string | null; ignoreId: string | null; play: Playable | null; entry: PlaylistEntry | null }>({
+  entry: null,
   ignoreId: null, target: null, track: null, queueIndex: null, albumId: null, play: null,
 });
 

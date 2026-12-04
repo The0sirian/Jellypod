@@ -104,6 +104,7 @@ export default function AppSettings() {
         <Row label="Music Assistant" link onPress={() => router.push('/settings/music-assistant')} />
       </Section>
       <Section title="ACCOUNT">
+        <Row label="Connection Check" link onPress={() => router.push('/settings/connection')} />
         <Row label="About" link onPress={() => router.push('/settings/about')} />
         <Row label="Sign Out" tone="destructive" value={getCurrent().session?.userName} onPress={confirmSignOut} />
       </Section>

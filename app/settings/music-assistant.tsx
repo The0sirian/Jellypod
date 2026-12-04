@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, TextInput } from 'react-native';
+import { Alert, StyleSheet, Text, TextInput } from 'react-native';
 import { List, Row, Section, SwitchRow, useColors } from '../../src/appSettings/List';
 import { forgetMusicAssistant, listAllSpeakers, loadMusicAssistant, maStore, saveMusicAssistant, setSpeakerShown, speakersConfigured, type Speaker } from '../../src/core/musicAssistant';
+import { deleteGroup } from '../../src/core/speakerGroup';
 
 export default function MusicAssistantSettings() {
   const c = useColors();
@@ -23,6 +24,11 @@ export default function MusicAssistantSettings() {
     }).catch((e) => setStatus(e instanceof Error ? e.message : String(e)));
   }, []);
 
+  const groups = maStore.use((s) => s.groups);
+  const confirmDelete = (name: string) => Alert.alert(`Delete ${name}?`, undefined, [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Delete', style: 'destructive', onPress: () => void deleteGroup(name) },
+  ]);
   const connect = async () => {
     setBusy(true);
     setStatus('Connecting…');
@@ -56,6 +62,11 @@ export default function MusicAssistantSettings() {
         {saved ? <Row label="Forget" tone="destructive" onPress={forget} /> : null}
       </Section>
       <Text style={[styles.status, { color: c.muted }]}>{status}</Text>
+      {groups.length ? (
+        <Section title="SAVED GROUPS">
+          {groups.map((g) => <Row key={g.name} label={g.name} value="Delete" onPress={() => confirmDelete(g.name)} />)}
+        </Section>
+      ) : null}
       {speakers.length ? (
         <Section title="SHOWN SPEAKERS">
           {speakers.map((s) => (

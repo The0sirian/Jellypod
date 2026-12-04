@@ -217,6 +217,14 @@ export async function addToPlaylist(api: Api, userId: string, playlistId: string
   await getPlaylistApi(api).addItemToPlaylist({ playlistId, userId, ids: [trackId] });
 }
 
+export async function removeFromPlaylist(api: Api, playlistId: string, entryId: string) {
+  await getPlaylistApi(api).removeItemFromPlaylist({ playlistId, entryIds: [entryId] });
+}
+
+export async function createPlaylist(api: Api, userId: string, name: string, trackId: string) {
+  await getPlaylistApi(api).createPlaylist({ createPlaylistDto: { Name: name, Ids: [trackId], UserId: userId, MediaType: MediaType.Audio } });
+}
+
 /** Genres that have albums in the library. */
 export async function getGenres(api: Api, userId: string, parentId?: string): Promise<Genre[]> {
   const res = await getGenreApi(api).getGenres({
@@ -270,6 +278,7 @@ export function toTrack(i: BaseItemDto): Track {
     albumId: i.AlbumId ?? undefined,
     albumName: i.Album ?? undefined,
     year: i.ProductionYear ?? undefined,
+    entryId: i.PlaylistItemId ?? undefined,
     artist: i.Artists?.join(', ') || i.AlbumArtist || 'Unknown artist',
     indexNumber: i.IndexNumber ?? undefined,
     discNumber: i.ParentIndexNumber ?? undefined,

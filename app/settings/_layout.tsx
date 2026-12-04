@@ -22,6 +22,7 @@ export default function SettingsLayout() {
       <Stack.Screen name="app-icon" options={{ title: 'App Icon' }} />
       <Stack.Screen name="skin" options={{ title: 'Skin' }} />
       <Stack.Screen name="music-assistant" options={{ title: 'Music Assistant' }} />
+      <Stack.Screen name="connection" options={{ title: 'Connection Check' }} />
       <Stack.Screen name="about" options={{ title: 'About' }} />
     </Stack>
   );

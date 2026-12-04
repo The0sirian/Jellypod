@@ -353,7 +353,7 @@ export const UP_NEXT_ID = 'up-next';
 
 /** What is queued: the songs already played (dimmed), the playing one, and what comes next. Select plays that song. */
 export const upNextPage: Page = {
-  kind: 'menu', id: UP_NEXT_ID, title: 'Up Next', empty: 'Nothing queued', counter: true,
+  kind: 'menu', id: UP_NEXT_ID, title: 'Queue', empty: 'Nothing queued', counter: true,
   items: () => {
     const { queue, index } = playerStore.get();
     return queue.map((t, i) => ({

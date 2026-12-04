@@ -196,7 +196,7 @@ function upNextSettings(queueIndex: number | null): QuickSetting[] {
       { key: 'remove', label: 'Remove', value: () => '', next: () => { removeFromQueue(queueIndex); closeQuickMenu(); } },
     );
   }
-  settings.push({ key: 'clear', label: 'Clear Up Next', value: () => '', next: () => { clearUpNext(); closeQuickMenu(); } });
+  settings.push({ key: 'clear', label: 'Clear Queue', value: () => '', next: () => { clearUpNext(); closeQuickMenu(); } });
   return settings;
 }
 
@@ -248,7 +248,7 @@ function contextFor(page: Page | undefined): QuickContext | null {
         ...trackSettings(track), ...playbackSettings, ...favoriteSettings(target),
         // Timing only matters while the lyrics are on screen.
         ...(haveLyrics ? lyricsSettings.slice(0, settingsStore.get().showLyrics ? 2 : 1) : []),
-        { key: 'up-next', label: 'Up Next', value: () => `${Math.max(0, queue.length - 1 - index)}`, next: openUpNext },
+        { key: 'up-next', label: 'Queue', value: () => `${Math.max(0, queue.length - 1 - index)}`, next: openUpNext },
       ],
     };
   }

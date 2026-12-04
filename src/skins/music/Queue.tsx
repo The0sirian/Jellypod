@@ -28,7 +28,7 @@ export function Queue() {
         {mode(shuffle, 'Shuffle', () => setShuffle(!shuffle))}
         {mode(repeat !== 'off', repeat === 'one' ? 'Repeat One' : 'Repeat', () => setRepeat(NEXT_REPEAT[repeat]))}
       </View>
-      <Text style={styles.heading}>Up Next</Text>
+      <Text style={styles.heading}>Queue</Text>
       <FlatList
         data={queue.slice(index + 1)}
         keyExtractor={(t, i) => `${t.id}-${i}`}

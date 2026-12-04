@@ -1,5 +1,5 @@
 import { click, type MenuItem, type Page } from '../../core/nav';
-import { accentPresets, partPresets, presets, type ColorKey, type PartKey } from './colors';
+import { accentPresets, type ColorKey } from './colors';
 import { ipodSettingsStore, updateIpodSettings, type ThemeChoice } from './settings';
 
 /** The iPod's own rows of the Settings menu. */
@@ -8,9 +8,9 @@ export function ipodSettingsRows(): MenuItem[] {
   const themes = THEME_KEYS.map((k) => s[k.key]);
   const common = themes.every((t) => t === themes[0]) ? themes[0] : null;
   return [
-    colourRow('bodyColor', 'Body Colour', presets),
-    ...PART_ROWS.map(([key, label]) => colourRow(key, label, partPresets)),
-    colourRow('accentColor', 'Accent Colour', accentPresets),
+    { key: 'ipod-colours', label: 'iPod Colours', open: () => coloursPage },
+    { key: 'accent', label: 'Accent Colour', detail: accentPresets.find((p) => p.color === s.accentColor)?.name ?? 'Custom',
+      open: () => accentPage, adjust: cycleAccent },
     { key: 'clicker', label: 'Clicker', detail: CLICKER_LABEL[s.clicker], chevron: false,
       action: () => cycleClicker(1), adjust: cycleClicker },
     { key: 'text-scroll', label: 'Text Scrolling', detail: s.textScroll === 'loop' ? 'Repeat' : 'Back and Forth', chevron: false,
@@ -39,19 +39,11 @@ function cycleClicker(dir: 1 | -1) {
   if (clicker !== 'off') click();
 }
 
-const PART_ROWS: [PartKey, string][] = [['wheelColor', 'Wheel Colour'], ['centerColor', 'Button Colour'], ['labelColor', 'Wheel Text']];
-
-/** A colour setting: opens its previews; left and right step through the presets. */
-function colourRow(key: ColorKey, label: string, list: { name: string; color: string }[]): MenuItem {
-  const index = list.findIndex((p) => p.color === ipodSettingsStore.get()[key]);
-  return {
-    key, label, detail: list[index]?.name ?? 'Custom',
-    open: () => ({ kind: 'skinGrid', id: `ipod-${key}`, title: label, colorKey: key }),
-    adjust: (dir) => {
-      const next = index < 0 ? (dir > 0 ? 0 : list.length - 1) : (index + dir + list.length) % list.length;
-      updateIpodSettings({ [key]: list[next].color });
-    },
-  };
+/** Left and right wheel buttons step through the accent colours. */
+function cycleAccent(dir: 1 | -1) {
+  const index = accentPresets.findIndex((p) => p.color === ipodSettingsStore.get().accentColor);
+  const next = index < 0 ? (dir > 0 ? 0 : accentPresets.length - 1) : (index + dir + accentPresets.length) % accentPresets.length;
+  updateIpodSettings({ accentColor: accentPresets[next].color });
 }
 
 const THEME_ORDER = ['system', 'light', 'dark'] as const;
@@ -76,4 +68,7 @@ function cycleAllThemes(dir: 1 | -1) {
   updateIpodSettings({ uiTheme: next, nowPlayingTheme: next, coverFlowTheme: next });
 }
 
+/** Body, wheel, button and wheel text colours, and the grain's strength. */
+const coloursPage: Page = { kind: 'skinGrid', id: 'ipod-colours', title: 'iPod Colours' };
+const accentPage: Page = { kind: 'skinGrid', id: 'ipod-accent', title: 'Accent Colour', colorKey: 'accentColor' };
 export const pickerPage = (key: ColorKey): Page => ({ kind: 'colorPicker', id: `picker-${key}`, title: 'Custom Colour', colorKey: key });

@@ -153,7 +153,7 @@ export function NowPlayingView({ active }: { active: boolean }) {
           ] }}>
             <View>
               <Art uri={art} size={cover} />
-              <Sheen strength={0.28} width={0.12} />
+              <Sheen />
             </View>
             {/* Reflection fading into the screen. */}
             <View style={{ height: cover * REFLECTION, overflow: 'hidden' }}>

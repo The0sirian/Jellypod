@@ -19,7 +19,7 @@ import { useShortcuts } from '../../shortcuts/useShortcuts';
 import { makeBodyTheme } from './colors';
 import { ipodSettingsStore, loadIpodSettings } from './settings';
 import { usePalette } from './theme';
-import { Sheen, useTiltSensor } from './tilt';
+import { useTiltSensor } from './tilt';
 
 /** Whether the wheel's playback buttons are for a speaker: only while Now Playing shows one. */
 const onSpeaker = () => {
@@ -173,8 +173,6 @@ export function IPod() {
                 <TitleBar title={page.title} device={page.kind === 'nowPlaying'} />
                 <ScreenStack />
                 <QuickMenu />
-                {/* The glass over the display. */}
-                <Sheen strength={0.2} width={0.09} />
               </View>
             </View>
             <View style={styles.wheelArea}>

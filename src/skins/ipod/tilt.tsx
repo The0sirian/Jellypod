@@ -34,17 +34,13 @@ export function useTiltSensor() {
   }, [on]);
 }
 
-/**
- * A band of light across whatever it is laid over, sliding with the tilt. `strength` is how white its middle is,
- * `width` how broad it is (0..0.5 of the gradient). Draws nothing while Tilt Effects is off.
- */
-export function Sheen({ strength, width }: { strength: number; width: number }) {
+/** A soft band of light across whatever it is laid over, sliding with the tilt. Nothing while Tilt Effects is off. */
+export function Sheen() {
   const on = ipodSettingsStore.use((s) => s.parallax);
   const [size, setSize] = useState({ w: 0, h: 0 });
   if (!on) return null;
   // Three times the area, so its edges never come into view; at rest the light sits towards the top left.
   const slide = (value: Animated.Value, length: number) => value.interpolate({ inputRange: [-1, 1], outputRange: [-length * 0.85, length * 0.35] });
-  const white = (alpha: number) => `rgba(255,255,255,${alpha})`;
   return (
     <Animated.View
       pointerEvents="none"
@@ -54,8 +50,8 @@ export function Sheen({ strength, width }: { strength: number; width: number }) 
       <Animated.View style={{ position: 'absolute', left: -size.w, top: -size.h, width: size.w * 3, height: size.h * 3,
         transform: [{ translateX: slide(tilt.x, size.w) }, { translateY: slide(tilt.y, size.h) }] }}>
         <LinearGradient
-          colors={[white(0), white(strength / 4), white(strength), white(strength / 4), white(0)]}
-          locations={[0.5 - width, 0.5 - width / 2, 0.5, 0.5 + width / 2, 0.5 + width]}
+          colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.07)', 'rgba(255,255,255,0.28)', 'rgba(255,255,255,0.07)', 'rgba(255,255,255,0)']}
+          locations={[0.38, 0.45, 0.5, 0.55, 0.62]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={StyleSheet.absoluteFill}

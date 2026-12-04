@@ -27,7 +27,7 @@ export interface IpodSettings {
   nowPlayingTheme: ThemeChoice;
   coverFlowTheme: ThemeChoice;
   textScroll: TextScroll;
-  /** The cover, and the light on the screen, react to how the phone is tilted. */
+  /** The Now Playing cover and its sheen react to how the phone is tilted. */
   parallax: boolean;
   /** Body grain, 0 (smooth) to 1 (full). */
   textureStrength: number;

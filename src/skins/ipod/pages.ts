@@ -15,7 +15,7 @@ export function ipodSettingsRows(): MenuItem[] {
       action: () => cycleClicker(1), adjust: cycleClicker },
     { key: 'text-scroll', label: 'Text Scrolling', detail: s.textScroll === 'loop' ? 'Repeat' : 'Back and Forth', chevron: false,
       action: toggleTextScroll, adjust: toggleTextScroll },
-    { key: 'parallax', label: 'Cover Parallax', detail: s.parallax ? 'On' : 'Off', chevron: false,
+    { key: 'parallax', label: 'Tilt Effects', detail: s.parallax ? 'On' : 'Off', chevron: false,
       action: toggleParallax, adjust: toggleParallax },
     // Theme sets all three below at once; setting one of them afterwards changes that screen only.
     { key: 'theme', label: 'Theme', detail: common ? THEME_LABEL[common] : 'Mixed', chevron: false, header: true,

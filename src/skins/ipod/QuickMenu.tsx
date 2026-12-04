@@ -82,7 +82,7 @@ const lyricsSettings: QuickSetting[] = [{
 const toggleParallax = () => updateIpodSettings({ parallax: !ipodSettingsStore.get().parallax });
 const parallaxSettings: QuickSetting[] = [{
   key: 'parallax',
-  label: 'Cover Parallax',
+  label: 'Tilt Effects',
   value: () => (ipodSettingsStore.get().parallax ? 'On' : 'Off'),
   next: toggleParallax,
   change: toggleParallax,

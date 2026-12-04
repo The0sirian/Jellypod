@@ -1,7 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image as ExpoImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Accelerometer } from 'expo-sensors';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { ProgressBar, RepeatIcon, ShuffleIcon } from './drawn';
@@ -15,7 +14,7 @@ import { playerStore, refreshVolume, seek, setRepeat, setShuffle, setVolume } fr
 import { registerInput } from '../../core/nav';
 import { deviceStore, refreshSpeakers, speakerControls, watchSpeaker } from '../../core/devices';
 import { speakerPosition } from '../../core/speakerState';
-import { ipodSettingsStore } from './settings';
+import { Sheen, tilt } from './tilt';
 import { usePalette, useThemedStyles, type Palette } from './theme';
 
 type Mode = 'progress' | 'volume' | 'scrub' | 'shuffle' | 'repeat';
@@ -57,9 +56,6 @@ export function NowPlayingView({ active }: { active: boolean }) {
       tap.current.time = now;
     }
   };
-
-  const parallax = ipodSettingsStore.use((s) => s.parallax);
-  const tilt = useParallax(active && !haveLyrics);
 
   const [mode, setMode] = useState<Mode>('progress');
   const [scrubPos, setScrubPos] = useState<number | null>(null);
@@ -151,13 +147,13 @@ export function NowPlayingView({ active }: { active: boolean }) {
             { perspective: 600 },
             { rotateY: tilt.x.interpolate({ inputRange: [-1, 1], outputRange: [`${TILT_DEG - PARALLAX_DEG}deg`, `${TILT_DEG + PARALLAX_DEG}deg`] }) },
             { rotateX: tilt.y.interpolate({ inputRange: [-1, 1], outputRange: [`${-PARALLAX_DEG}deg`, `${PARALLAX_DEG}deg`] }) },
-            { translateX: Animated.multiply(tilt.x, room / 2) },
-            { translateY: Animated.multiply(tilt.y, room / 2) },
+            { translateX: Animated.multiply(tilt.x, room * 0.3) },
+            { translateY: Animated.multiply(tilt.y, room * 0.3) },
             { scale: 0.97 },
           ] }}>
             <View>
               <Art uri={art} size={cover} />
-              {parallax ? <Sheen tilt={tilt} size={cover} /> : null}
+              <Sheen strength={0.28} width={0.12} />
             </View>
             {/* Reflection fading into the screen. */}
             <View style={{ height: cover * REFLECTION, overflow: 'hidden' }}>
@@ -203,55 +199,6 @@ export function NowPlayingView({ active }: { active: boolean }) {
         )}
       </View>
     </View>
-  );
-}
-
-/** How far the phone is turned (x) and tipped (y), each -1..1, while Cover Parallax is on. */
-function useParallax(active: boolean) {
-  const on = ipodSettingsStore.use((s) => s.parallax) && active;
-  const [tilt] = useState(() => ({ x: new Animated.Value(0), y: new Animated.Value(0), glow: new Animated.Value(0) }));
-  useEffect(() => {
-    if (!on) return;
-    // Measured against a slowly following baseline, so however the phone is held becomes the middle.
-    let base: { x: number; y: number } | null = null;
-    const now = { x: 0, y: 0 };
-    Accelerometer.setUpdateInterval(33);
-    const sub = Accelerometer.addListener((g) => {
-      base ??= { x: g.x, y: g.y };
-      for (const axis of ['x', 'y'] as const) {
-        base[axis] += (g[axis] - base[axis]) * 0.02;
-        // Negative: the cover turns against the phone, as if it wants to stay where it was.
-        const raw = Math.max(-1, Math.min(1, (base[axis] - g[axis]) * 3.5));
-        // Small movements count for much less than big ones, so an unsteady hand doesn't stir the cover.
-        const target = raw * (0.25 + 0.75 * Math.abs(raw));
-        now[axis] += (target - now[axis]) * 0.25;
-        tilt[axis].setValue(now[axis]);
-      }
-      // The light shows only while the cover is turned.
-      tilt.glow.setValue(Math.min(1, Math.hypot(now.x, now.y) * 4));
-    });
-    return () => { sub.remove(); tilt.x.setValue(0); tilt.y.setValue(0); tilt.glow.setValue(0); };
-  }, [on, tilt]);
-  return tilt;
-}
-
-/** A soft band of light across the cover that slides as it turns. */
-function Sheen({ tilt, size }: { tilt: ReturnType<typeof useParallax>; size: number }) {
-  // Three covers wide, so its edges never come into view; at rest the light sits towards the top left.
-  const slide = (value: Animated.Value) => value.interpolate({ inputRange: [-1, 1], outputRange: [-size * 0.85, size * 0.35] });
-  return (
-    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden', opacity: tilt.glow }]}>
-      <Animated.View style={{ position: 'absolute', left: -size, top: -size, width: size * 3, height: size * 3,
-        transform: [{ translateX: slide(tilt.x) }, { translateY: slide(tilt.y) }] }}>
-        <LinearGradient
-          colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.07)', 'rgba(255,255,255,0.28)', 'rgba(255,255,255,0.07)', 'rgba(255,255,255,0)']}
-          locations={[0.38, 0.45, 0.5, 0.55, 0.62]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
-      </Animated.View>
-    </Animated.View>
   );
 }
 
@@ -336,8 +283,8 @@ const DOUBLE_TAP_MS = 320;
 /** Cover turned slightly away on its right edge, like the original. */
 const TILT_DEG = 18;
 const REFLECTION = 0.22;
-/** The most Cover Parallax turns the cover either way. */
-const PARALLAX_DEG = 10;
+/** The most Tilt Effects turns the cover either way. */
+const PARALLAX_DEG = 6;
 /** Margin around the tilted cover, as a fraction of its size. */
 const TILT_ROOM = 0.05;
 const STATUS_ICON = 14;

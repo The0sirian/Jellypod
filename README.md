@@ -89,7 +89,7 @@ src/
 Set the server address and a long-lived access token under App Settings → Music Assistant. In the iPod skin, hold the
 centre button on an album in an album list for **Play Now** (on the iPhone) or **Play On** (a speaker). Cover Flow has both too, and so do playlists, **Random Album** and **Shuffle All Songs**.
 
-The device Now Playing shows is the active player: what you start (and Play Next / Add to Queue) goes there, and menu titles show its name. Siri always plays on the iPhone. On Now Playing, swipe left or right to change player, down for the device list, up for search (up and down scroll the lyrics instead while they show). You can also drag the progress bar and tap the shuffle and repeat icons. What the iPhone is
+The device Now Playing shows is the active player: what you start (and Play Next / Add to Queue) goes there, and menu titles show its name. Siri always plays on the iPhone. Hold the centre button on a speaker's Now Playing for **Group Speakers**. Hold (the switch) turns the screen into a dark, drifting cover to spare the display. On Now Playing, swipe left or right to change player, down for the device list, up for search (up and down scroll the lyrics instead while they show). You can also drag the progress bar and tap the shuffle and repeat icons. What the iPhone is
 playing is never moved to a speaker. 
 Now Playing's title is the device shown (iPhone or a speaker): tap it, or hold **▶❚❚** there, for the list of devices. Speakers can be switched off under App Settings → Music Assistant. The wheel and its buttons then control that speaker; switching starts or stops nothing.
 

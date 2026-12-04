@@ -13,11 +13,15 @@ export interface SpeakerState {
   volume: number;
   shuffle: boolean;
   repeat: 'off' | 'one' | 'all';
+  /** How many other speakers play along. */
+  others: number;
 }
 
 interface Timed { elapsed_time?: number | null; elapsed_time_last_updated?: number | null }
 export interface MaPlayer extends Timed {
   playback_state?: string;
+  player_id?: string;
+  group_members?: string[];
   volume_level?: number | null;
   current_media?: (Timed & { title?: string | null; artist?: string | null; album?: string | null; image_url?: string | null; duration?: number | null }) | null;
 }
@@ -44,6 +48,7 @@ export function readSpeaker(player: MaPlayer, queue: MaQueue | null, now: number
     elapsed: (clock?.elapsed_time ?? 0) + age,
     at: now,
     volume: Math.max(0, Math.min(1, (player.volume_level ?? 0) / 100)),
+    others: (player.group_members ?? []).filter((m) => m !== player.player_id).length,
     shuffle: !!queue?.shuffle_enabled,
     repeat: queue?.repeat_mode === 'one' || queue?.repeat_mode === 'all' ? queue.repeat_mode : 'off',
   };

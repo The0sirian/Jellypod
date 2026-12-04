@@ -10,6 +10,7 @@ import { next, playerStore, previous, seek, togglePlay } from '../../player/play
 import { BODY_TEXTURE, ClickWheel, type WheelActions } from './ClickWheel';
 import { counterStore, input, navStore, closeQuickMenu, openDevices, openQuickMenu, pop, push, quickMenuStore, resetNav } from '../../core/nav';
 import { BootScreen } from './BootScreen';
+import { HoldScreen } from './HoldScreen';
 import { HoldSwitch } from './HoldSwitch';
 import { QuickMenu, canOpenQuickMenu } from './QuickMenu';
 import { ScreenStack } from './ScreenStack';
@@ -97,6 +98,7 @@ function TitleBar({ title, device, locked }: { title: string; device: boolean; l
   maStore.use((s) => s.token);
   const speaker = deviceStore.use((s) => s.speaker);
   const speakerState = deviceStore.use((s) => s.state);
+  const name = speaker && `${speaker.name}${speakerState?.others ? ` +${speakerState.others}` : ''}`;
   const switcher = device && speakersConfigured();
   const localPlaying = playerStore.use((s) => s.playing);
   const localTrack = playerStore.use((s) => s.index >= 0);
@@ -114,10 +116,10 @@ function TitleBar({ title, device, locked }: { title: string; device: boolean; l
         <Pressable style={styles.switcher} onPress={toggleDevices} hitSlop={8} accessibilityRole="button" accessibilityLabel="Devices">
           {/* The icon says this isn't the iPhone playing. */}
           {speaker ? <Ionicons name="volume-medium" size={14} color={palette.titleText} style={styles.speakerIcon} /> : null}
-          <Text numberOfLines={1} style={[styles.title, { color: palette.titleText }]}>{speaker?.name ?? 'iPhone'}</Text>
+          <Text numberOfLines={1} style={[styles.title, { color: palette.titleText }]}>{name ?? 'iPhone'}</Text>
         </Pressable>
       ) : (
-        <Text numberOfLines={1} style={[styles.title, { color: palette.titleText }]}>{speaker ? `${title} - ${speaker.name}` : title}</Text>
+        <Text numberOfLines={1} style={[styles.title, { color: palette.titleText }]}>{name ? `${title} - ${name}` : title}</Text>
       )}
       {/* Which item of the list is highlighted, e.g. "12 / 340". */}
       {counter ? <Text numberOfLines={1} style={[styles.counter, { color: palette.titleText }]}>{counter}</Text> : null}
@@ -191,6 +193,7 @@ export function IPod() {
           </>
         ) : null}
       </View>
+      {held ? <HoldScreen onRelease={() => setHeld(false)} bottom={insets.bottom + 8} /> : null}
     </View>
   );
 }

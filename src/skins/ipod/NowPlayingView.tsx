@@ -17,7 +17,7 @@ import { playerStore, refreshVolume, seek, setRepeat, setShuffle, setVolume } fr
 import { openDevices, push, registerInput } from '../../core/nav';
 import { searchPage } from '../../core/pages';
 import { speakersConfigured } from '../../core/musicAssistant';
-import { cycleDevice, deviceStore, refreshSpeakers, speakerControls, watchSpeaker } from '../../core/devices';
+import { cycleDevice, deviceStore, preloadNeighbours, refreshSpeakers, speakerControls, watchSpeaker } from '../../core/devices';
 import { speakerPosition } from '../../core/speakerState';
 import { tilt } from './tilt';
 import { usePalette, useThemedStyles, type Palette } from './theme';
@@ -306,6 +306,14 @@ function useShownDevice(active: boolean) {
   // The list for tapping the title, and the speaker's state while it is on screen.
   useEffect(() => { if (active) void refreshSpeakers(); }, [active]);
   useEffect(() => (active && id ? watchSpeaker(id) : undefined), [active, id]);
+  const speakers = deviceStore.use((s) => s.speakers);
+  useEffect(() => {
+    if (!active || !speakers.length) return;
+    const load = () => preloadNeighbours((url) => void ExpoImage.prefetch(url));
+    load();
+    const timer = setInterval(load, 8000);
+    return () => clearInterval(timer);
+  }, [active, id, speakers]);
   // The bar moves on between two readings.
   useEffect(() => {
     if (!active || !id) return;

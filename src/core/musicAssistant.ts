@@ -21,6 +21,9 @@ export interface Speaker {
   enabled?: boolean;
   hide_in_ui?: boolean;
   playback_state?: string;
+  provider?: string;
+  group_members?: string[];
+  can_group_with?: string[];
 }
 
 /** hidden: speakers switched off in App Settings, left out of the device list and Play On. */

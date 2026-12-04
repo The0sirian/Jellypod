@@ -17,7 +17,22 @@ let touched = 0;
 
 export function selectDevice(speaker: Speaker | null) {
   if (speaker?.player_id === deviceStore.get().speaker?.player_id) return;
-  deviceStore.set({ speaker, state: null });
+  // What was last read of it shows at once; the next reading corrects it.
+  deviceStore.set({ speaker, state: (speaker && seen[speaker.player_id]) || null });
+}
+
+const seen: Record<string, SpeakerState> = {};
+
+/** Reads the players a swipe leads to next, so their cards are there already. */
+export function preloadNeighbours(onImage: (url: string) => void) {
+  const { speakers, speaker } = deviceStore.get();
+  const all = [null, ...speakers];
+  const at = Math.max(0, all.findIndex((s) => s?.player_id === speaker?.player_id));
+  for (const dir of [-1, 1]) {
+    const next = all[(at + dir + all.length) % all.length];
+    if (!next || next.player_id === speaker?.player_id) continue;
+    read(next.player_id).then(() => { const image = seen[next.player_id]?.image; if (image) onImage(image); }, () => {});
+  }
 }
 
 /** The next (1) or previous (-1) player: the iPhone, then the speakers, round and round. */
@@ -47,9 +62,11 @@ async function read(id: string) {
     callMusicAssistant<MaPlayer>('players/get', { player_id: id }),
     callMusicAssistant<MaQueue | null>('player_queues/get', { queue_id: id }),
   ]);
-  if (deviceStore.get().speaker?.player_id === id && Date.now() - touched > SETTLE_MS) {
-    deviceStore.set({ state: readSpeaker(player, queue, Date.now()) });
-  }
+  const state = readSpeaker(player, queue, Date.now());
+  const shown = deviceStore.get().speaker?.player_id === id;
+  if (shown && Date.now() - touched <= SETTLE_MS) return;
+  seen[id] = state;
+  if (shown) deviceStore.set({ state });
 }
 
 /** Keeps reading the selected speaker until the returned function is called. Two failures in a row: back to iPhone. */

@@ -13,6 +13,7 @@ import { networkStore } from '../sync/sync';
 import { formatTime } from '../lib/store';
 import { playerStore, seek, playQueue, playQueueIndex, playNext, addToQueue, queueGeneration, extendQueue } from '../player/player';
 import { busyStore, closeQuickMenu, navStore, pop, push, withBusy, type MenuContext, type MenuItem, type Page, type Playable } from './nav';
+import { groupStore, loadGroup, toggleMember } from './speakerGroup';
 import { deviceStore, selectDevice, speakerControls } from './devices';
 import { listSpeakers, playOnSpeaker, type Speaker, callMusicAssistant, queueOnSpeaker } from './musicAssistant';
 import { settingsStore, updateSettings } from './settings';
@@ -200,6 +201,21 @@ export function onSpeakerPage(songs: () => Promise<Track[]>): Page {
         const under = navStore.get().stack;
         if (under[under.length - 1]?.kind !== 'nowPlaying') push(nowPlayingPage);
       }),
+    })),
+  };
+}
+
+/** Add speakers to the one that is playing, or take them out again. */
+export function groupPage(leader: Speaker): Page {
+  return {
+    kind: 'menu', id: 'group', title: 'Group Speakers', empty: 'No speakers can join this one',
+    load: () => loadGroup(leader.player_id),
+    items: (speakers: Speaker[]) => speakers.map((s) => ({
+      key: s.player_id,
+      label: busyLabel(`group:${s.player_id}`) ?? s.name,
+      detail: groupStore.get().members.includes(s.player_id) ? '✓' : undefined,
+      chevron: false,
+      action: () => withBusy(`group:${s.player_id}`, () => toggleMember(leader.player_id, s.player_id)),
     })),
   };
 }

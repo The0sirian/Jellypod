@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Image, PanResponder, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { makeBodyTheme } from './colors';
 import { ipodSettingsStore } from './settings';
@@ -146,9 +146,14 @@ function createWheelResponder(actions: WheelActions) {
   });
 }
 
-export function ClickWheel({ size, actions }: { size: number; actions: WheelActions }) {
+type WheelColors = Pick<ReturnType<typeof makeBodyTheme>, 'wheel' | 'wheelBorder' | 'label' | 'center' | 'centerBorder' | 'centerTextureOpacity'>;
+
+/** For another skin: its own `colors`, `plain` leaves out the printed labels, `children` are drawn on the ring. */
+export function ClickWheel({ size, actions, colors, plain, children }: {
+  size: number; actions: WheelActions; colors?: WheelColors; plain?: boolean; children?: ReactNode;
+}) {
   const settings = ipodSettingsStore.use((s) => s);
-  const theme = makeBodyTheme(settings.bodyColor, settings);
+  const theme = { ...makeBodyTheme(settings.bodyColor, settings), ...colors };
   const centerSize = size * 0.38;
   const wheelRef = useRef<React.ComponentRef<typeof View>>(null);
   const [responder] = useState(() => createWheelResponder(actions));
@@ -170,6 +175,8 @@ export function ClickWheel({ size, actions }: { size: number; actions: WheelActi
       {...responder.panHandlers}
     >
       <LinearGradient colors={theme.wheel} style={[StyleSheet.absoluteFill, { borderRadius: size / 2 }]} />
+      {children}
+      {plain ? null : (<>
       <Text style={[styles.menu, labelStyle, { top: size * 0.09 }]}>MENU</Text>
       <View style={[styles.side, { left: size * 0.08 }]}>
         <Ionicons name="play-back" size={size * 0.07} color={theme.label} />
@@ -181,6 +188,7 @@ export function ClickWheel({ size, actions }: { size: number; actions: WheelActi
         <Ionicons name="play" size={size * 0.05} color={theme.label} />
         <Ionicons name="pause" size={size * 0.05} color={theme.label} />
       </View>
+      </>)}
       <Pressable
         onPress={() => { click(); onSelect(); }}
         onLongPress={() => { click(); actions.longSelect(); }}

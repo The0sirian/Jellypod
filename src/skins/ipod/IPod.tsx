@@ -44,7 +44,7 @@ function scrub(dir: 1 | -1, repeat: number) {
   else void seek(scrubAt);
 }
 
-const wheelActions: WheelActions = {
+export const wheelActions: WheelActions = {
   scrub,
   search: () => {
     const { stack } = navStore.get();
@@ -85,13 +85,13 @@ const wheelActions: WheelActions = {
  * screen listens, not the body or the wheel. EDGE_PX is measured from the phone's edge (the screen starts 25 in).
  */
 const EDGE_PX = 70;
-const swipeBack = PanResponder.create({
+export const swipeBack = PanResponder.create({
   // (x0 isn't set yet while deciding: where the finger started is its position now minus how far it moved.)
   onMoveShouldSetPanResponderCapture: (_e, g) => g.moveX - g.dx < EDGE_PX && g.dx > 14 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
   onPanResponderRelease: (_e, g) => { if (g.dx > 60 || g.vx > 0.5) input.menu(); },
 });
 
-function TitleBar({ title, device }: { title: string; device: boolean }) {
+export function TitleBar({ title, device }: { title: string; device: boolean }) {
   // On Now Playing with Music Assistant set up, the title is the device shown; tapping it opens the list.
   maStore.use((s) => s.token);
   const speaker = deviceStore.use((s) => s.speaker);
@@ -117,7 +117,7 @@ function TitleBar({ title, device }: { title: string; device: boolean }) {
           <Text numberOfLines={1} style={[styles.title, { color: palette.titleText }]}>{name ?? 'iPhone'}</Text>
         </Pressable>
       ) : (
-        <Text numberOfLines={1} style={[styles.title, { color: palette.titleText }]}>{name ? `${title} - ${name}` : title}</Text>
+        <Text numberOfLines={1} style={[styles.title, { color: palette.titleText }, palette.font]}>{name ? `${title} - ${name}` : title}</Text>
       )}
       {/* Which item of the list is highlighted, e.g. "12 / 340". */}
       {counter ? <Text numberOfLines={1} style={[styles.counter, { color: palette.titleText }]}>{counter}</Text> : null}

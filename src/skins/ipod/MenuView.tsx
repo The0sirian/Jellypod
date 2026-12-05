@@ -226,7 +226,7 @@ export function MenuView({ page, active }: { page: MenuPage; active: boolean }) 
                   {item.icon ? <Ionicons name={item.icon} size={17} color={color} style={styles.rowIcon} /> : null}
                   {rich && !item.header ? (
                     <View style={styles.richText}>
-                      <Text numberOfLines={1} style={[styles.label, styles.richLabel, { color }]}>{item.label}</Text>
+                      <Text numberOfLines={1} style={[styles.label, styles.richLabel, { color }, palette.font]}>{hi ? palette.marker : null}{item.label}</Text>
                       {item.subtitle ? (
                         <View style={styles.subtitleRow}>
                           {item.kind ? (
@@ -237,7 +237,7 @@ export function MenuView({ page, active }: { page: MenuPage; active: boolean }) 
                       ) : null}
                     </View>
                   ) : (
-                    <Text numberOfLines={1} style={[styles.label, { color }]}>{item.label}</Text>
+                    <Text numberOfLines={1} style={[styles.label, { color }, palette.font]}>{hi ? palette.marker : null}{item.label}</Text>
                   )}
                   {item.detail ? <Text style={[styles.detail, { color: hi ? palette.highlightText : palette.muted }]}>{item.detail}</Text> : null}
                   {ignored ? <Ionicons name="ban" size={13} color={color} accessibilityLabel="Ignored" style={{ marginLeft: 5 }} /> : null}

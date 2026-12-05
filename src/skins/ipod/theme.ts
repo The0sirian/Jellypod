@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo } from 'react';
-import { useColorScheme } from 'react-native';
+import { useColorScheme, type TextStyle } from 'react-native';
 import { luminance, mix } from './colors';
 import { ipodSettingsStore, type ThemeChoice } from './settings';
 
@@ -64,6 +64,9 @@ export interface Palette {
   spinner: string;
   /** Progress bar fill, from top to bottom. */
   fill: [string, string, string];
+  /** Lettering of menu rows and the title, and what goes before the picked row (other skins' displays). */
+  font?: TextStyle;
+  marker?: string;
 }
 
 const CLASSIC_FILL: [string, string, string] = ['#2784e6', '#2786e6', '#3dcffc'];
@@ -192,14 +195,19 @@ const resolve = (choice: ThemeChoice, system: 'light' | 'dark' | null | undefine
 /** Which theme setting the screens below follow: the menus', unless a provider says Now Playing. */
 export const ThemeKey = createContext<'uiTheme' | 'nowPlayingTheme'>('uiTheme');
 
+/** A skin with a display of its own sets its colours here; the iPod's theme settings then don't apply. */
+export const PaletteOverride = createContext<Palette | null>(null);
+
 export function usePalette(): Palette {
+  const own = useContext(PaletteOverride);
   const key = useContext(ThemeKey);
   const choice = ipodSettingsStore.use((s) => s[key]);
   const system = useColorScheme();
   const accent = ipodSettingsStore.use((s) => s.accentColor);
   const base = resolve(choice, system) === 'dark' ? darkPalette : lightPalette;
   // Memoised: styles are rebuilt only when the palette is a new object.
-  return useMemo(() => (accent ? withAccent(base, accent) : base), [base, accent]);
+  const chosen = useMemo(() => (accent ? withAccent(base, accent) : base), [base, accent]);
+  return own ?? chosen;
 }
 
 /** The palette with the chosen colour wherever the original is blue. */

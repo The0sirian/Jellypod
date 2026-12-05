@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from 'react';
+import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import { ArtPane } from './ArtPane';
 import { BrickView } from './BrickView';
@@ -38,9 +38,13 @@ interface State {
 
 type Range = [number, number];
 
+/** Another skin's own Now Playing, shown in place of the iPod's. */
+export const NowPlayingScreen = createContext<((active: boolean) => ReactNode) | null>(null);
+
 function PageView({ page, active }: { page: Page; active: boolean }) {
+  const own = useContext(NowPlayingScreen);
   switch (page.kind) {
-    case 'nowPlaying': return <ThemeKey.Provider value="nowPlayingTheme"><NowPlayingView active={active} /></ThemeKey.Provider>;
+    case 'nowPlaying': return own ? own(active) : <ThemeKey.Provider value="nowPlayingTheme"><NowPlayingView active={active} /></ThemeKey.Provider>;
     case 'coverFlow': return <CoverFlowView page={page} active={active} />;
     case 'colorPicker': return <ColorPickerView active={active} colorKey={page.colorKey as ColorKey | undefined} />;
     case 'skinGrid': return <SkinGridView active={active} colorKey={page.colorKey as ColorKey | undefined} />;

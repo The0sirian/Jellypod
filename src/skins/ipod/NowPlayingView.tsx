@@ -338,7 +338,7 @@ function PlayerCard({ active, pinned, onSwipe }: { active: boolean; pinned?: Spe
 }
 
 /** What Now Playing draws: the iPhone's player, or the selected speaker's. */
-function useShownDevice(active: boolean, pinned?: Speaker | null) {
+export function useShownDevice(active: boolean, pinned?: Speaker | null) {
   const local = playerStore.use((s) => s.queue[s.index]);
   const localPosition = playerStore.use((s) => s.position);
   const localDuration = playerStore.use((s) => s.duration);

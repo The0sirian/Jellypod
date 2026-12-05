@@ -97,6 +97,10 @@ Now Playing's title is the device shown (iPhone or a speaker): tap it, or hold *
 
 ## Skins and settings
 
+**Tape Deck** (App Settings → Skin): Now Playing is a cassette with the cover on its label; other screens are black with
+orange lettering. Below are a knob (turn, press, hold for quick settings) and five piano keys. SELECT on Now Playing
+switches the knob between volume and seeking.
+
 - `src/core/`: app settings, what the menus contain, navigation and sorting. It never imports a skin (lint enforces this).
 - `src/skins/ipod/`: the iPod Classic skin (click wheel, screens, colours, its own settings).
 - `app/settings/`: App Settings, an iOS-style screen shared by every skin: playback, library, downloads, app icon, account.

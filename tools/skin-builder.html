@@ -104,7 +104,7 @@ function persist() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); }
   catch { alert('Too big to keep automatically (large pictures). Use "Save skin file" so nothing is lost.'); }
 }
-function change(fn) { remember(); fn(); persist(); draw(); }
+function change(fn) { remember(); fn(); squareCover(); persist(); draw(); }
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, css, text) => { const e = document.createElement(tag); if (css) e.style.cssText = css; if (text != null) e.textContent = text; return e; };
@@ -140,6 +140,14 @@ function partView(p) {
     e.textContent = 'choose a picture →';
   }
   return e;
+}
+
+/** Size of the display under its title bar, in points. */
+const area = () => ({ w: state.screen.w - state.screen.frame * 2, h: state.screen.h - state.screen.frame * 2 - 22 });
+/** The cover stays square, also when the screen changes shape. */
+function squareCover() {
+  const c = state.nowPlaying.cover, a = area();
+  c.h = c.w * a.w / a.h;
 }
 
 const SAMPLE = { title: 'Song Title', artist: 'Artist Name', album: 'Album Name', counter: '3 of 12' };
@@ -195,6 +203,7 @@ function mark(node) {
 }
 
 function draw(skipProps) {
+  squareCover();
   const phone = $('phone');
   const b = state.body;
   phone.style.background = b.picture ? `url("${b.picture}") center/cover` : `linear-gradient(${b.color1}, ${b.color2})`;
@@ -225,7 +234,8 @@ const NAMES = { x: 'From left', y: 'From top', w: 'Width', h: 'Height', radius: 
 
 function field(obj, key) {
   const row = el('label', '', NAMES[key] || key);
-  const value = obj[key];
+  const unit = selected.startsWith('np:') && obj === target() && 'xywh'.includes(key) ? area()['xw'.includes(key) ? 'w' : 'h'] : 0;
+  const value = unit ? Math.round(obj[key] * unit) : obj[key];
   let input;
   if (key === 'font' || key === 'action') {
     input = el('select');
@@ -243,11 +253,13 @@ function field(obj, key) {
   } else {
     input = el('input');
     if (typeof value === 'boolean') { input.type = 'checkbox'; input.checked = value; }
-    else if (typeof value === 'number') { input.type = 'number'; input.value = Math.round(value * 1000) / 1000; if (selected.startsWith('np:')) input.step = .01; }
+    else if (typeof value === 'number') { input.type = 'number'; input.value = Math.round(value * 1000) / 1000; }
     else { input.type = /^#[0-9a-f]{6}$/i.test(value) ? 'color' : 'text'; input.value = value; }
   }
   input.onchange = () => change(() => {
-    obj[key] = typeof value === 'boolean' ? input.checked : typeof value === 'number' ? Number(input.value) || 0 : input.value;
+    obj[key] = typeof value === 'boolean' ? input.checked : typeof value === 'number' ? (Number(input.value) || 0) / (unit || 1) : input.value;
+    // A new cover height sets the width to match.
+    if (key === 'h' && obj === state.nowPlaying.cover) obj.w = (Number(input.value) || 0) / area().w;
   });
   row.append(input);
   return row;
@@ -350,8 +362,9 @@ addEventListener('keydown', (e) => {
   const obj = target();
   if (!step || !obj || obj.x === undefined) return;
   e.preventDefault();
-  const n = (e.shiftKey ? 10 : 1) * (selected.startsWith('np:') ? .005 : 1);
-  change(() => { obj.x += step[0] * n; obj.y += step[1] * n; });
+  const n = e.shiftKey ? 10 : 1;
+  const a = selected.startsWith('np:') ? area() : { w: 1, h: 1 };
+  change(() => { obj.x += step[0] * n / a.w; obj.y += step[1] * n / a.h; });
 });
 
 for (const name of Object.keys(NEW)) {

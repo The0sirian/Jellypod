@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image as ExpoImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent } from 'react-native';
 import { ProgressBar, RepeatIcon, ShuffleIcon } from './drawn';
 import { MarqueeText } from './MarqueeText';
@@ -42,6 +42,9 @@ const OVERLAY_MS = 2500;
 /** The width the cards were last laid out at, so a new card draws its cover from the first frame. */
 let lastBox = { w: 0, h: 0 };
 
+/** A skin that draws Now Playing as the full cover, with everything else on top of it. */
+export const CoverLayout = createContext(false);
+
 /** While swiping to another player both cards are drawn, side by side, and move together. */
 export function NowPlayingView({ active }: { active: boolean }) {
   const { width } = useWindowDimensions();
@@ -81,6 +84,7 @@ export function NowPlayingView({ active }: { active: boolean }) {
 /** `pinned`: the player this card keeps showing while it slides out (otherwise the active one). */
 function PlayerCard({ active, pinned, onSwipe }: { active: boolean; pinned?: Speaker | null; onSwipe: (dir: 1 | -1) => void }) {
   const { styles, palette } = useThemedStyles(makeStyles);
+  const full = useContext(CoverLayout);
   const { track, position, duration, volume, shuffle, repeat, counter, error, art, speaker, doSeek, doVolume, doShuffle, doRepeat } = useShownDevice(active, pinned);
   // Synced lyrics replace the cover and song info while on (Quick Settings > Lyrics), for songs that have them.
   const showLyrics = settingsStore.use((s) => s.showLyrics);
@@ -252,9 +256,8 @@ function PlayerCard({ active, pinned, onSwipe }: { active: boolean; pinned?: Spe
   // The tilted cover's near edge grows a little in perspective; this margin keeps it from being clipped.
   const room = cover * TILT_ROOM;
 
-  return (
-    <View style={styles.container} onLayout={(e) => { lastBox = { w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height }; setBox(lastBox); }} {...swipes}>
-      <View style={[styles.status, haveLyrics && { opacity: 0 }]}>
+  const icons = (
+    <>
         {/* Always shown, dimmed when off. */}
         <Pressable onTouchStart={claim} onPress={() => doShuffle(!shuffle)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Shuffle">
           <ShuffleIcon height={STATUS_ICON} color={shuffle ? palette.iconOn : palette.iconOff} />
@@ -262,6 +265,82 @@ function PlayerCard({ active, pinned, onSwipe }: { active: boolean; pinned?: Spe
         <Pressable onTouchStart={claim} onPress={() => doRepeat(NEXT_REPEAT[repeat])} hitSlop={8} accessibilityRole="button" accessibilityLabel="Repeat">
           <RepeatIcon height={STATUS_ICON} one={repeat === 'one'} color={repeat === 'off' ? palette.iconOff : palette.iconOn} />
         </Pressable>
+    </>
+  );
+  const barRow = (
+    <View style={styles.barRow}>
+      {mode === 'shuffle' ? (
+        <Choices icon={<ShuffleIcon height={STATUS_ICON} />} choices={SHUFFLE_CHOICES} value={shuffle} onPick={doShuffle} />
+      ) : mode === 'repeat' ? (
+        <Choices icon={<RepeatIcon height={STATUS_ICON} />} choices={REPEAT_CHOICES} value={repeat} onPick={doRepeat} />
+      ) : (
+      <>
+      {mode === 'volume' ? (
+        <Ionicons name="volume-low" size={14} color={palette.muted} style={styles.timeLeft} />
+      ) : (
+        <Text style={[styles.time, styles.timeLeft]}>{formatTime(shown)}</Text>
+      )}
+      <View style={styles.barTouch} onLayout={(e) => { barWidth.current = e.nativeEvent.layout.width; }} onTouchStart={claim}
+        onStartShouldSetResponder={() => duration > 0} onResponderTerminationRequest={() => false}
+        onResponderGrant={drag} onResponderMove={drag} onResponderRelease={drop}>
+        {/* Not touchable itself, so the finger's position is measured from the box's left edge. */}
+        <View pointerEvents="none"><ProgressBar fraction={fraction} knob={mode === 'scrub'} /></View>
+      </View>
+      {mode === 'volume' ? (
+        <Text style={[styles.time, styles.timeRight]}>{Math.round(volume * 100)}%</Text>
+      ) : (
+        <Text style={[styles.time, styles.timeRight]}>-{formatTime(Math.floor(duration) - Math.floor(shown))}</Text>
+      )}
+      </>
+      )}
+    </View>
+  );
+  const group = mode === 'group' ? <GroupVolume members={members} selected={row} onSelect={(r) => { setRow(r); backToProgressLater(GROUP_MS); }} /> : null;
+
+  if (full) {
+    return (
+      <View style={styles.fill} {...swipes}>
+        {art ? <ExpoImage source={{ uri: art }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} />
+          : <View style={styles.noArt}><Ionicons name="musical-notes" size={90} color={palette.placeholderIcon} /></View>}
+        {haveLyrics && lyrics ? (
+          <View style={styles.lyricsShade}><LyricsView lines={lyrics} position={shown} lead={lyricsOffset} onSeek={doSeek} /></View>
+        ) : (
+          <>
+            <LinearGradient colors={['rgba(0,0,0,0.6)', 'transparent']} style={styles.topShade} pointerEvents="none" />
+            <View style={styles.topRow}>
+              <Text style={styles.overText}>{counter}</Text>
+              {speakersConfigured() ? (
+                <Pressable onTouchStart={claim} onPress={openDevices} hitSlop={8} accessibilityRole="button" accessibilityLabel="Devices">
+                  <Text numberOfLines={1} style={styles.overText}>{speaker?.name ?? 'iPhone'}</Text>
+                </Pressable>
+              ) : null}
+              <View style={styles.topIcons}>{icons}</View>
+            </View>
+          </>
+        )}
+        <LinearGradient colors={['transparent', 'rgba(0,0,0,0.88)']} style={[styles.bottomShade, haveLyrics && { paddingTop: 0 }]}>
+          {haveLyrics ? null : (
+            <View style={styles.overInfo}>
+              <View style={styles.titleRow}>
+                <View style={styles.titleText}><MarqueeText style={[styles.title, styles.shadow]}>{track.name}</MarqueeText></View>
+                {ignored ? <Ionicons name="ban" size={16} color="#fff" accessibilityLabel="Ignored" /> : null}
+                {loved ? <Ionicons name="heart" size={16} color={palette.accent} accessibilityLabel="Favorite" /> : null}
+              </View>
+              <MarqueeText style={[styles.line, styles.shadow]}>{[track.artist, track.albumName].filter(Boolean).join(' · ')}</MarqueeText>
+              {error ? <Text numberOfLines={2} style={styles.error}>{error}</Text> : null}
+            </View>
+          )}
+          {barRow}
+          {group}
+        </LinearGradient>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.container} onLayout={(e) => { lastBox = { w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height }; setBox(lastBox); }} {...swipes}>
+      <View style={[styles.status, haveLyrics && { opacity: 0 }]}>
+        {icons}
       </View>
 
       {haveLyrics && lyrics ? (
@@ -306,33 +385,8 @@ function PlayerCard({ active, pinned, onSwipe }: { active: boolean; pinned?: Spe
       </View>
       )}
 
-      <View style={styles.barRow}>
-        {mode === 'shuffle' ? (
-          <Choices icon={<ShuffleIcon height={STATUS_ICON} />} choices={SHUFFLE_CHOICES} value={shuffle} onPick={doShuffle} />
-        ) : mode === 'repeat' ? (
-          <Choices icon={<RepeatIcon height={STATUS_ICON} />} choices={REPEAT_CHOICES} value={repeat} onPick={doRepeat} />
-        ) : (
-        <>
-        {mode === 'volume' ? (
-          <Ionicons name="volume-low" size={14} color={palette.muted} style={styles.timeLeft} />
-        ) : (
-          <Text style={[styles.time, styles.timeLeft]}>{formatTime(shown)}</Text>
-        )}
-        <View style={styles.barTouch} onLayout={(e) => { barWidth.current = e.nativeEvent.layout.width; }} onTouchStart={claim}
-          onStartShouldSetResponder={() => duration > 0} onResponderTerminationRequest={() => false}
-          onResponderGrant={drag} onResponderMove={drag} onResponderRelease={drop}>
-          {/* Not touchable itself, so the finger's position is measured from the box's left edge. */}
-          <View pointerEvents="none"><ProgressBar fraction={fraction} knob={mode === 'scrub'} /></View>
-        </View>
-        {mode === 'volume' ? (
-          <Text style={[styles.time, styles.timeRight]}>{Math.round(volume * 100)}%</Text>
-        ) : (
-          <Text style={[styles.time, styles.timeRight]}>-{formatTime(Math.floor(duration) - Math.floor(shown))}</Text>
-        )}
-        </>
-        )}
-      </View>
-      {mode === 'group' ? <GroupVolume members={members} selected={row} onSelect={(r) => { setRow(r); backToProgressLater(GROUP_MS); }} /> : null}
+      {barRow}
+      {group}
     </View>
   );
 }
@@ -461,6 +515,15 @@ const makeStyles = (p: Palette) => StyleSheet.create({
   timeRight: { width: 50, textAlign: 'right' },
   barTouch: { flex: 1, marginHorizontal: 6, paddingVertical: 8, justifyContent: 'center' },
   fill: { flex: 1 },
+  noArt: { ...StyleSheet.absoluteFill, backgroundColor: p.placeholderBg, alignItems: 'center', justifyContent: 'center' },
+  lyricsShade: { flex: 1, paddingBottom: 40, backgroundColor: 'rgba(0,0,0,0.75)' },
+  topShade: { position: 'absolute', top: 0, left: 0, right: 0, height: 64 },
+  topRow: { position: 'absolute', top: 12, left: 16, right: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  topIcons: { flexDirection: 'row', gap: 10 },
+  overText: { fontSize: 13, fontWeight: '700', color: '#fff', minWidth: 48, textAlign: 'center' },
+  bottomShade: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 48, paddingHorizontal: 8, paddingBottom: 10 },
+  overInfo: { paddingHorizontal: 8 },
+  shadow: { textShadowColor: 'rgba(0,0,0,0.8)', textShadowRadius: 6, color: '#fff' },
   choices: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   segments: { flexDirection: 'row', borderWidth: 1, borderColor: p.separator, borderRadius: 4, overflow: 'hidden' },
   segment: { paddingHorizontal: 14, paddingVertical: 3 },

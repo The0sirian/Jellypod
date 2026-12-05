@@ -98,6 +98,9 @@ Now Playing's title is the device shown (iPhone or a speaker): tap it, or hold *
 
 ## Skins and settings
 
+**Design your own:** open `tools/skin-builder.html` in a browser, arrange it, and save the `.jellyskin.json` file. The app
+does not load these itself; a skin is built from the file.
+
 **Tape Deck** (App Settings → Skin): Now Playing is a cassette with the cover on its label; other screens are black with
 orange lettering. Below are a knob (turn, press, hold for quick settings) and five piano keys. SELECT on Now Playing
 switches the knob between volume and seeking.

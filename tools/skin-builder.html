@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Jellypod skin builder</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px system-ui, sans-serif; background: #17171a; color: #eee; display: grid; grid-template-columns: 210px 1fr 290px; grid-template-rows: 100vh; height: 100vh; overflow: hidden; }
+  aside { background: #222226; padding: 14px; overflow-y: auto; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: #9a9aa2; margin: 18px 0 8px; }
+  h2:first-child { margin-top: 0; }
+  button, select, input, textarea { font: inherit; color: inherit; background: #33333a; border: 1px solid #4a4a52; border-radius: 6px; padding: 5px 8px; }
+  button { cursor: pointer; }
+  button.on { background: #2d7fe0; border-color: #6eb4f5; }
+  aside > button, .list button { display: block; width: 100%; margin-bottom: 6px; text-align: left; }
+  label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+  label input, label select { width: 140px; }
+  input[type=color] { padding: 0 2px; height: 30px; }
+  textarea { width: 100%; height: 90px; resize: vertical; }
+  main { display: flex; flex-direction: column; align-items: center; overflow: auto; padding: 10px; }
+  main > div:first-child { margin-bottom: 8px; display: flex; gap: 6px; }
+  #stage { flex: none; }
+  #phone { flex: none; width: 393px; height: 852px; position: relative; overflow: hidden; border-radius: 48px; outline: 8px solid #000; transform-origin: top center; user-select: none; touch-action: none; }
+  .el { position: absolute; cursor: move; display: flex; align-items: center; justify-content: center; overflow: hidden; white-space: nowrap; }
+  .sel { outline: 2px dashed #ff9a1f; outline-offset: 1px; }
+  .grip { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; background: #ff9a1f; cursor: nwse-resize; border-radius: 4px 0 0 0; z-index: 5; }
+  .island { position: absolute; left: 134px; top: 11px; width: 125px; height: 36px; border-radius: 20px; background: #000; pointer-events: none; }
+  .home { position: absolute; left: 127px; bottom: 8px; width: 139px; height: 5px; border-radius: 3px; background: #fff6; pointer-events: none; }
+</style>
+</head>
+<body>
+<aside>
+  <h2>Add a part</h2>
+  <div class="list" id="add"></div>
+  <h2>Edit</h2>
+  <div class="list">
+    <button data-pick="body">Body (the phone)</button>
+    <button data-pick="screen">Screen</button>
+    <button data-pick="look">Inside the screen</button>
+    <button id="undo">Undo (Ctrl+Z)</button>
+  </div>
+  <h2>My file</h2>
+  <div class="list">
+    <button id="save">Save skin file</button>
+    <button id="open">Open skin file</button>
+    <button id="reset">Start again</button>
+  </div>
+  <input type="file" id="file" accept=".json" hidden>
+</aside>
+<main>
+  <div><button id="tabNow" class="on">Now Playing</button><button id="tabMenu">Menu</button></div>
+  <div id="stage"><div id="phone"></div></div>
+</main>
+<aside id="props"></aside>
+
+<script>
+const KEY = 'jellypod-skin';
+const FONTS = { 'System (like now)': 'system-ui, sans-serif', Rounded: '"Arial Rounded MT Bold", ui-rounded, sans-serif', Serif: 'Georgia, serif', Mono: 'Menlo, Consolas, monospace' };
+const ACTIONS = ['Nothing (decoration)', 'Menu / back', 'Play / pause', 'Next', 'Previous', 'Select', 'Scroll up', 'Scroll down', 'Search', 'Now Playing', 'Quick settings', 'Speakers'];
+
+// Roughly the current iPod, in iPhone points (393 x 852).
+const start = () => ({
+  jellypodSkin: 1,
+  name: 'My skin',
+  notes: '',
+  body: { color1: '#4a4a4e', color2: '#2a2a2d', picture: '' },
+  screen: { x: 18, y: 71, w: 357, h: 271, radius: 10, frame: 7, frameColor: '#111111' },
+  look: { bg: '#ffffff', text: '#000000', muted: '#555555', highlight: '#2d7fe0', highlightText: '#ffffff', titleBg: '#cfcfcf', titleText: '#4a4a4a', font: 'System (like now)', fontSize: 15, rowHeight: 27 },
+  // Positions inside the display, as shares of its size (so resizing the screen keeps the layout).
+  nowPlaying: {
+    shuffle: { x: .80, y: .03, w: .06, h: .09, show: true },
+    repeat: { x: .90, y: .03, w: .06, h: .09, show: true },
+    cover: { x: .04, y: .14, w: .42, h: .62, show: true },
+    title: { x: .50, y: .24, w: .47, h: .11, show: true },
+    artist: { x: .50, y: .37, w: .47, h: .09, show: true },
+    album: { x: .50, y: .48, w: .47, h: .09, show: true },
+    counter: { x: .50, y: .60, w: .47, h: .08, show: true },
+    progress: { x: .04, y: .86, w: .92, h: .09, show: true },
+  },
+  parts: [{ type: 'wheel', x: 54, y: 433, w: 286, h: 286, color: '#3c3c40', color2: '#333336', textColor: '#d8d8dc', flat: false }],
+});
+
+const NEW = {
+  'Click wheel': { type: 'wheel', w: 260, h: 260, color: '#3c3c40', color2: '#333336', textColor: '#d8d8dc', flat: false },
+  'Turning knob': { type: 'knob', w: 150, h: 150, color: '#c9cace', color2: '#77787e', textColor: '#ff9a1f', flat: false },
+  'Button': { type: 'button', w: 90, h: 56, color: '#e9eaee', color2: '#a9aab1', textColor: '#222226', radius: 10, text: '▶❚❚', action: 'Play / pause', flat: false },
+  'Speaker holes': { type: 'holes', w: 260, h: 60, color: '#0c0c0e' },
+  'Text': { type: 'text', w: 220, h: 30, textColor: '#b9b9c0', text: 'JELLYPOD', size: 14 },
+  'Box / line': { type: 'box', w: 200, h: 60, color: '#222226', color2: '#222226', radius: 8 },
+  'My picture': { type: 'picture', w: 120, h: 120, src: '' },
+};
+
+let state = load();
+let selected = 'screen';
+let view = 'now';
+let history = [];
+
+function load() {
+  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.jellypodSkin) return s; } catch {}
+  return start();
+}
+function remember() { history.push(JSON.stringify(state)); if (history.length > 100) history.shift(); }
+function persist() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); }
+  catch { alert('Too big to keep automatically (large pictures). Use "Save skin file" so nothing is lost.'); }
+}
+function change(fn) { remember(); fn(); persist(); draw(); }
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, css, text) => { const e = document.createElement(tag); if (css) e.style.cssText = css; if (text != null) e.textContent = text; return e; };
+const place = (x, y, w, h) => `left:${x}px;top:${y}px;width:${w}px;height:${h}px;`;
+const fill = (p) => (p.flat ? p.color : `linear-gradient(${p.color}, ${p.color2})`);
+
+function partView(p) {
+  const e = el('div', place(p.x, p.y, p.w, p.h));
+  e.className = 'el';
+  if (p.type === 'wheel') {
+    e.style.cssText += `border-radius:50%;background:${fill(p)};color:${p.textColor};font-weight:800;`;
+    const s = Math.min(p.w, p.h);
+    const at = (t, css) => e.append(el('span', `position:absolute;font-size:${s * .055}px;${css}`, t));
+    at('MENU', 'top:9%'); at('◀◀', 'left:8%'); at('▶▶', 'right:8%'); at('▶❚❚', 'bottom:8%');
+    e.append(el('div', `width:38%;height:38%;border-radius:50%;background:${state.body.color2};box-shadow:inset 0 0 0 1px #0006`));
+  } else if (p.type === 'knob') {
+    e.style.cssText += `border-radius:50%;background:${fill(p)};border:6px ${p.flat ? 'solid' : 'dotted'} #1118;`;
+    e.append(el('div', `position:absolute;top:14%;width:10px;height:10px;border-radius:50%;background:${p.textColor}`));
+  } else if (p.type === 'button') {
+    e.style.cssText += `border-radius:${p.radius}px;background:${fill(p)};color:${p.textColor};font-weight:700;${p.flat ? '' : 'box-shadow:0 4px 0 #0007;'}`;
+    e.textContent = p.text;
+  } else if (p.type === 'holes') {
+    e.style.cssText += `background:radial-gradient(circle, ${p.color} 3.5px, transparent 4px) 0 0/14px 14px;`;
+  } else if (p.type === 'text') {
+    e.style.cssText += `color:${p.textColor};font-size:${p.size}px;font-weight:700;letter-spacing:3px;`;
+    e.textContent = p.text;
+  } else if (p.type === 'box') {
+    e.style.cssText += `border-radius:${p.radius}px;background:linear-gradient(${p.color}, ${p.color2});`;
+  } else if (p.src) {
+    e.style.cssText += `background:url("${p.src}") center/contain no-repeat;`;
+  } else {
+    e.style.cssText += 'border:1px dashed #888;';
+    e.textContent = 'choose a picture →';
+  }
+  return e;
+}
+
+const SAMPLE = { title: 'Song Title', artist: 'Artist Name', album: 'Album Name', counter: '3 of 12' };
+
+function screenView() {
+  const s = state.screen, k = state.look;
+  const frame = el('div', place(s.x, s.y, s.w, s.h) + `background:${s.frameColor};border-radius:${s.radius}px;padding:${s.frame}px;display:block;`);
+  frame.className = 'el';
+  const inner = el('div', `width:100%;height:100%;overflow:hidden;position:relative;background:${k.bg};color:${k.text};font-family:${FONTS[k.font]};border-radius:${Math.max(0, s.radius - s.frame)}px;`);
+  inner.append(el('div', `height:22px;background:${k.titleBg};color:${k.titleText};font-weight:600;font-size:14px;padding:2px 8px;`, view === 'now' ? 'Now Playing' : 'Music'));
+  const w = s.w - s.frame * 2, h = s.h - s.frame * 2 - 22;
+  const area = el('div', place(0, 22, w, h) + 'position:absolute;');
+  if (view === 'menu') {
+    ['Cover Flow', 'Albums', 'Artists', 'Songs', 'Genres', 'Favorites', 'Search', 'Playlists', 'Games', 'Settings', 'Shuffle Songs', 'Music Quiz'].forEach((name, i) => {
+      area.append(el('div', `height:${k.rowHeight}px;line-height:${k.rowHeight}px;padding:0 8px;font-size:${k.fontSize}px;font-weight:600;display:flex;justify-content:space-between;` +
+        (i === 1 ? `background:${k.highlight};color:${k.highlightText};` : ''), name));
+      area.lastChild.append(el('span', '', '›'));
+    });
+    area.style.overflow = 'hidden';
+  } else {
+    for (const [name, b] of Object.entries(state.nowPlaying)) {
+      if (!b.show) continue;
+      const box = el('div', place(b.x * w, b.y * h, b.w * w, b.h * h));
+      box.className = 'el';
+      box.dataset.id = 'np:' + name;
+      if (name === 'cover') box.style.cssText += 'background:linear-gradient(135deg,#8d5a68,#3d6fb8);color:#fff;';
+      if (name === 'cover') box.textContent = 'Cover';
+      else if (name === 'progress') {
+        box.style.cssText += `gap:6px;font-size:11px;color:${k.muted};`;
+        box.append(el('span', '', '1:12'), el('div', `flex:1;height:8px;background:linear-gradient(90deg, ${k.highlight} 40%, #8886 40%);`), el('span', '', '-2:30'));
+      } else if (name === 'shuffle' || name === 'repeat') {
+        box.style.cssText += `color:${k.highlight};font-size:${b.h * h * .8}px;`;
+        box.textContent = name === 'shuffle' ? '⇄' : '↻';
+      } else {
+        box.style.cssText += `justify-content:flex-start;font-size:${b.h * h * .65}px;color:${name === 'title' ? k.text : k.muted};font-weight:${name === 'title' ? 700 : 500};`;
+        box.textContent = SAMPLE[name];
+      }
+      mark(box);
+      area.append(box);
+    }
+  }
+  inner.append(area);
+  frame.append(inner);
+  return frame;
+}
+
+function mark(node) {
+  if (node.dataset.id !== selected) return;
+  node.classList.add('sel');
+  const grip = el('div');
+  grip.className = 'grip';
+  node.append(grip);
+}
+
+function draw(skipProps) {
+  const phone = $('phone');
+  const b = state.body;
+  phone.style.background = b.picture ? `url("${b.picture}") center/cover` : `linear-gradient(${b.color1}, ${b.color2})`;
+  phone.replaceChildren();
+  const screen = screenView();
+  screen.dataset.id = 'screen';
+  mark(screen);
+  phone.append(screen);
+  state.parts.forEach((p, i) => { const v = partView(p); v.dataset.id = 'part:' + i; mark(v); phone.append(v); });
+  for (const c of ['island', 'home']) { const d = el('div'); d.className = c; phone.append(d); }
+  document.querySelectorAll('[data-pick]').forEach((btn) => btn.classList.toggle('on', btn.dataset.pick === selected));
+  $('tabNow').classList.toggle('on', view === 'now');
+  $('tabMenu').classList.toggle('on', view === 'menu');
+  if (!skipProps) props();
+}
+
+/** The thing the right-hand panel edits. */
+function target() {
+  if (selected.startsWith('part:')) return state.parts[+selected.slice(5)];
+  if (selected.startsWith('np:')) return state.nowPlaying[selected.slice(3)];
+  return state[selected];
+}
+
+const NAMES = { x: 'From left', y: 'From top', w: 'Width', h: 'Height', radius: 'Round corners', frame: 'Frame thickness', frameColor: 'Frame colour',
+  color: 'Colour', color2: 'Colour (bottom)', color1: 'Colour (top)', textColor: 'Text / mark colour', flat: 'Flat (no depth)', text: 'Text', size: 'Text size',
+  action: 'Button does', bg: 'Background', muted: 'Second text', highlight: 'Highlight', highlightText: 'Highlight text', titleBg: 'Title bar',
+  titleText: 'Title bar text', font: 'Font', fontSize: 'Menu text size', rowHeight: 'Row height', show: 'Show', picture: 'Picture', src: 'Picture' };
+
+function field(obj, key) {
+  const row = el('label', '', NAMES[key] || key);
+  const value = obj[key];
+  let input;
+  if (key === 'font' || key === 'action') {
+    input = el('select');
+    for (const o of key === 'font' ? Object.keys(FONTS) : ACTIONS) input.add(new Option(o, o));
+    input.value = value;
+  } else if (key === 'picture' || key === 'src') {
+    input = el('input'); input.type = 'file'; input.accept = 'image/*';
+    input.onchange = () => {
+      const reader = new FileReader();
+      reader.onload = () => change(() => { obj[key] = reader.result; });
+      if (input.files[0]) reader.readAsDataURL(input.files[0]);
+    };
+    row.append(input);
+    return row;
+  } else {
+    input = el('input');
+    if (typeof value === 'boolean') { input.type = 'checkbox'; input.checked = value; }
+    else if (typeof value === 'number') { input.type = 'number'; input.value = Math.round(value * 1000) / 1000; if (selected.startsWith('np:')) input.step = .01; }
+    else { input.type = /^#[0-9a-f]{6}$/i.test(value) ? 'color' : 'text'; input.value = value; }
+  }
+  input.onchange = () => change(() => {
+    obj[key] = typeof value === 'boolean' ? input.checked : typeof value === 'number' ? Number(input.value) || 0 : input.value;
+  });
+  row.append(input);
+  return row;
+}
+
+function props() {
+  const box = $('props');
+  box.replaceChildren();
+  const obj = target();
+  if (obj) {
+    const title = selected === 'body' ? 'Body' : selected === 'screen' ? 'Screen' : selected === 'look' ? 'Inside the screen'
+      : selected.startsWith('np:') ? 'Now Playing: ' + selected.slice(3) : obj.type;
+    box.append(el('h2', '', title));
+    for (const key of Object.keys(obj)) if (key !== 'type') box.append(field(obj, key));
+    if (selected === 'body' && obj.picture) box.append(button('Remove picture', () => change(() => { obj.picture = ''; })));
+    if (selected.startsWith('part:')) {
+      const i = +selected.slice(5);
+      box.append(
+        button('Copy this part', () => change(() => { state.parts.push({ ...obj, x: obj.x + 12, y: obj.y + 12 }); selected = 'part:' + (state.parts.length - 1); })),
+        button('Bring to front', () => change(() => { state.parts.push(...state.parts.splice(i, 1)); selected = 'part:' + (state.parts.length - 1); })),
+        button('Delete (Del)', remove));
+    }
+  }
+  box.append(el('h2', '', 'Now Playing items'));
+  for (const [name, b] of Object.entries(state.nowPlaying)) {
+    box.append(button((b.show ? '✓ ' : '✗ ') + name, () => { view = 'now'; selected = 'np:' + name; draw(); }));
+  }
+  box.append(el('h2', '', 'Name'), field(state, 'name'), el('h2', '', 'Notes for Claude'));
+  const notes = el('textarea');
+  notes.placeholder = 'What should spin, light up or slide? Anything the builder can’t show.';
+  notes.value = state.notes;
+  notes.onchange = () => change(() => { state.notes = notes.value; });
+  box.append(notes);
+}
+
+function button(text, onclick) {
+  const b = el('button', 'display:block;width:100%;margin-bottom:6px;text-align:left', text);
+  b.onclick = onclick;
+  return b;
+}
+
+function remove() {
+  if (!selected.startsWith('part:')) return;
+  change(() => { state.parts.splice(+selected.slice(5), 1); selected = 'screen'; });
+}
+
+function undo() {
+  if (!history.length) return;
+  state = JSON.parse(history.pop());
+  if (!target()) selected = 'screen';
+  persist(); draw();
+}
+
+// Dragging moves; the orange corner resizes.
+let scale = 1;
+$('phone').addEventListener('pointerdown', (e) => {
+  const node = e.target.closest('[data-id]');
+  const resizing = e.target.classList.contains('grip');
+  selected = node ? node.dataset.id : 'body';
+  draw();
+  if (!node) return;
+  const obj = target();
+  const np = selected.startsWith('np:');
+  const s = state.screen;
+  const ux = np ? s.w - s.frame * 2 : 1, uy = np ? s.h - s.frame * 2 - 22 : 1;
+  const from = { ...obj };
+  const before = JSON.stringify(state);
+  let moved = false;
+  const move = (m) => {
+    const dx = (m.clientX - e.clientX) / scale, dy = (m.clientY - e.clientY) / scale;
+    if (!moved && Math.abs(dx) + Math.abs(dy) < 3) return;
+    moved = true;
+    const snap = (v, unit) => (np ? Math.round(v * unit) / unit : Math.round(v));
+    if (resizing) {
+      obj.w = snap(Math.max(10 / ux, from.w + dx / ux), ux);
+      obj.h = snap(Math.max(6 / uy, from.h + dy / uy), uy);
+      if (obj.type === 'wheel' || obj.type === 'knob') obj.h = obj.w;
+    } else {
+      obj.x = snap(from.x + dx / ux, ux);
+      obj.y = snap(from.y + dy / uy, uy);
+      // The middle of the phone pulls a little.
+      if (!np && Math.abs(obj.x + obj.w / 2 - 196.5) < 6) obj.x = Math.round(196.5 - obj.w / 2);
+    }
+    draw(true);
+  };
+  const up = () => {
+    removeEventListener('pointermove', move);
+    removeEventListener('pointerup', up);
+    if (moved) { history.push(before); persist(); props(); }
+  };
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', up);
+});
+
+addEventListener('keydown', (e) => {
+  if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  if ((e.ctrlKey || e.metaKey) && e.key === 'z') return undo();
+  if (e.key === 'Delete' || e.key === 'Backspace') return remove();
+  const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  const obj = target();
+  if (!step || !obj || obj.x === undefined) return;
+  e.preventDefault();
+  const n = (e.shiftKey ? 10 : 1) * (selected.startsWith('np:') ? .005 : 1);
+  change(() => { obj.x += step[0] * n; obj.y += step[1] * n; });
+});
+
+for (const name of Object.keys(NEW)) {
+  $('add').append(button(name, () => change(() => {
+    const p = { ...NEW[name] };
+    p.x = Math.round((393 - p.w) / 2); p.y = 380;
+    state.parts.push(p);
+    selected = 'part:' + (state.parts.length - 1);
+  })));
+}
+document.querySelectorAll('[data-pick]').forEach((b) => { b.onclick = () => { selected = b.dataset.pick; if (selected === 'look') view = 'menu'; draw(); }; });
+$('tabNow').onclick = () => { view = 'now'; draw(); };
+$('tabMenu').onclick = () => { view = 'menu'; if (selected.startsWith('np:')) selected = 'look'; draw(); };
+$('undo').onclick = undo;
+$('reset').onclick = () => { if (confirm('Go back to the current iPod? (Undo brings your design back.)')) change(() => { state = start(); selected = 'screen'; }); };
+$('save').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
+  a.download = (state.name.replace(/[^\w -]/g, '').trim() || 'my-skin') + '.jellyskin.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+$('open').onclick = () => $('file').click();
+$('file').onchange = async () => {
+  try {
+    const s = JSON.parse(await $('file').files[0].text());
+    if (!s.jellypodSkin) throw new Error();
+    change(() => { state = s; selected = 'screen'; });
+  } catch { alert('That isn’t a skin file.'); }
+  $('file').value = '';
+};
+
+function fit() {
+  scale = Math.min(1, (innerHeight - 80) / 868);
+  $('phone').style.transform = `scale(${scale})`;
+  $('phone').style.marginTop = '8px';
+  $('stage').style.cssText = `width:${409 * scale}px;height:${868 * scale}px;display:flex;justify-content:center;`;
+}
+addEventListener('resize', fit);
+fit();
+draw();
+</script>
+</body>
+</html>

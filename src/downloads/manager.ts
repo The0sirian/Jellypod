@@ -271,6 +271,28 @@ export async function pruneAlbums() {
   for (const img of await pruneOrphans()) await FileSystem.deleteAsync(imageFileUri(img), { idempotent: true });
 }
 
+export const removeImage = (name: string) => FileSystem.deleteAsync(imageFileUri(name), { idempotent: true });
+
+/** Keeps a playlist's own cover for offline browsing; returns its file name. */
+export async function savePlaylistCover(id: string, tag: string): Promise<string | undefined> {
+  const { session } = getCurrent();
+  if (!session) return undefined;
+  // The tag is in the name, so a changed cover isn't hidden by the cached old one.
+  const name = `playlist-${id}-${tag}.jpg`;
+  if ((await FileSystem.getInfoAsync(imageFileUri(name))).exists) return name;
+  await FileSystem.makeDirectoryAsync(IMAGE_DIR, { intermediates: true }).catch(() => {});
+  const temp = imageFileUri(`${name}.new`);
+  const result = await FileSystem.downloadAsync(imageUrl(session, id, 600), temp, {
+    sessionType: FileSystem.FileSystemSessionType.FOREGROUND,
+  }).catch(() => null);
+  if (result?.status !== 200) {
+    await FileSystem.deleteAsync(temp, { idempotent: true });
+    return undefined;
+  }
+  await FileSystem.moveAsync({ from: temp, to: imageFileUri(name) });
+  return name;
+}
+
 /** Fetches an album's cover again. The old one stays if that fails (false). */
 export async function refreshCover(album: Album): Promise<boolean> {
   const { session } = getCurrent();

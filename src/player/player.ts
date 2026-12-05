@@ -5,8 +5,8 @@ import { reportProgress, reportStart, reportStopped } from '../api/playback';
 import type { Track } from '../api/types';
 import { authHeaders, imageUrl, streamUrl } from '../api/urls';
 import { getCurrent } from '../auth/SessionContext';
-import { addHistory, addYearPlay, logPendingPlay, savePendingProgress, setLocalPosition } from '../db/database';
-import { localTrackUri } from '../downloads/manager';
+import { addHistory, addYearPlay, logPendingPlay, savePendingProgress, readAlbumImage, setLocalPosition } from '../db/database';
+import { imageFileUri, localTrackUri } from '../downloads/manager';
 import { createStore } from '../lib/store';
 import { albumInOrder, clearSpot, noteSpot } from '../core/resume';
 import { rememberCover, settingsStore, updateSettings } from '../core/settings';
@@ -190,7 +190,7 @@ function refill() {
 function beginTrack(q: number, resumeAt = 0) {
   const t = playerStore.get().queue[q];
   if (!t) return;
-  const { session, api } = getCurrent();
+  const { api } = getCurrent();
   const local = !!localTrackUri(t.id);
   playerStore.set({ index: q, isLocal: local, error: null, position: resumeAt, duration: t.duration });
   rememberCover(t.albumId, t.imageItemId);
@@ -203,10 +203,18 @@ function beginTrack(q: number, resumeAt = 0) {
       title: t.name,
       artist: t.artist,
       albumTitle: t.albumName,
-      artworkUrl: session && t.imageItemId ? imageUrl(session, t.imageItemId, 600) : undefined,
+      artworkUrl: lockScreenArt(t),
     });
   } catch { /* not available in Expo Go */ }
   if (api && networkStore.get().online) reportStart(api, t.id, resumeAt, local).catch(() => {});
+}
+
+/** The downloaded cover where there is one, so it also shows without a connection to the server. */
+function lockScreenArt(t: Track): string | undefined {
+  const file = t.albumId ? readAlbumImage(t.albumId) : null;
+  if (file) return imageFileUri(file);
+  const { session } = getCurrent();
+  return session && t.imageItemId ? imageUrl(session, t.imageItemId, 600) : undefined;
 }
 
 /** The native playlist moved to another item: the song changed (it ended and the next one began, or it was skipped). */
@@ -336,14 +344,13 @@ async function startAt(q: number, autoplay: boolean) {
     beginTrack(q, 0);
     // isLiveStream must be said explicitly: the song isn't loaded yet, so its length is still unknown, and without
     // this iOS treats it as a live stream ("LIVE" and no progress bar on the lock screen / Control Centre).
-    const { session } = getCurrent();
     p.setActiveForLockScreen(
       true,
       {
         title: t.name,
         artist: t.artist,
         albumTitle: t.albumName,
-        artworkUrl: session && t.imageItemId ? imageUrl(session, t.imageItemId, 600) : undefined,
+        artworkUrl: lockScreenArt(t),
       },
       { isLiveStream: false, showNextTrack: true, showPreviousTrack: true },
     );

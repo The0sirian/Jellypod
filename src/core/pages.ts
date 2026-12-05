@@ -11,7 +11,7 @@ import { downloadBlock, downloadStore, downloadTracks, imageFileUri, localTrackU
 import { imageUrl } from '../api/urls';
 import { networkStore } from '../sync/sync';
 import { formatTime } from '../lib/store';
-import { playerStore, seek, playQueue, playQueueIndex, playNext, addToQueue, queueGeneration, extendQueue } from '../player/player';
+import { playerStore, seek, playQueue, playQueueIndex, playNext, addToQueue, queueGeneration, extendQueue, pauseMain } from '../player/player';
 import { busyStore, closeQuickMenu, getPageData, navStore, pop, push, reloadStore, setScroll, setSelection, withBusy, type PlaylistEntry, type MenuContext, type MenuItem, type Page, type Playable } from './nav';
 import { groupStore, loadGroup, toggleMember } from './speakerGroup';
 import { deviceStore, selectDevice, speakerControls } from './devices';
@@ -182,7 +182,7 @@ export const playAlbumNow = (albumId: string) =>
   withBusy(`play-album:${albumId}`, async () => playAndShow(await songsOfAlbum(albumId), 0));
 
 /** The device list of Play On; `songs` fetches what the chosen speaker gets. */
-export function onSpeakerPage(songs: () => Promise<Track[]>): Page {
+export function onSpeakerPage(songs: () => Promise<Track[]>, started?: (speakerId: string) => Promise<unknown>): Page {
   return {
     kind: 'menu', id: 'speakers', title: 'Play On', empty: 'No speakers',
     load: listSpeakers,
@@ -193,6 +193,7 @@ export function onSpeakerPage(songs: () => Promise<Track[]>): Page {
       chevron: false,
       action: () => withBusy(`speaker:${s.player_id}`, async () => {
         await playOnSpeaker(s.player_id, await songs());
+        await started?.(s.player_id);
         selectDevice(s);
         // Unless MENU already left the list while the speaker was starting.
         const { stack } = navStore.get();
@@ -204,6 +205,20 @@ export function onSpeakerPage(songs: () => Promise<Track[]>): Page {
     })),
   };
 }
+
+/** The playing song and what follows it go to a speaker, from where the iPhone is; the iPhone pauses. */
+export const moveToSpeakerPage = (): Page => ({
+  ...onSpeakerPage(async () => {
+    const { queue, index } = playerStore.get();
+    return queue.slice(Math.max(0, index));
+  }, async (speakerId) => {
+    const at = Math.round(playerStore.get().position);
+    pauseMain();
+    // Not worth failing the move over: the song then starts at the beginning.
+    if (at > 0) await callMusicAssistant('players/cmd/seek', { player_id: speakerId, position: at }).catch(() => {});
+  }),
+  title: 'Move To',
+});
 
 /** Add speakers to the one that is playing, or take them out again. */
 export function groupPage(leader: Speaker): Page {
@@ -1230,7 +1245,7 @@ const offlinePlaylistsPage: Page = {
     const list: Playlist[] = entries.map((e) => ({ id: e.p.id, name: e.p.name, count: e.tracks.length, added: e.p.added, favorite: e.p.favorite }));
     return sortBy(list, choice, PLAYLIST_KEYS, (p) => p.name).map((p) => {
       const entry = entries.find((e) => e.p.id === p.id)!;
-      const cover = entry.tracks.map((t) => (t.albumId ? covers.get(t.albumId) : null)).find((f) => !!f);
+      const cover = entry.p.imageFile ?? entry.tracks.map((t) => (t.albumId ? covers.get(t.albumId) : null)).find((f) => !!f);
       return {
         key: p.id,
         label: p.name,
@@ -1280,7 +1295,7 @@ const offlineSearchResults = (term: string): Extract<Page, { kind: 'menu' }> => 
     }));
     const playlistRows: MenuItem[] = o.playlists.filter((p) => matches(p.name) && playlistTracks(o, p).length).map((p) => ({
       key: `playlist-${p.id}`, label: p.name, subtitle: 'Playlist', kind: PLAYLIST_KIND,
-      thumb: art(playlistTracks(o, p).map((t) => (t.albumId ? covers.get(t.albumId) : null)).find((f) => !!f)),
+      thumb: art(p.imageFile ?? playlistTracks(o, p).map((t) => (t.albumId ? covers.get(t.albumId) : null)).find((f) => !!f)),
       open: () => offlinePlaylistPage(p.id, p.name),
     }));
     return artistTyped(term, artists)

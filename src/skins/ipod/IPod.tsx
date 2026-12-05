@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useBatteryLevel } from 'expo-battery';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
-import { Image, Keyboard, PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Image, PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent } from 'react-native';
 import { Battery, PauseIcon, PlayIcon, TitleBarBackground } from './drawn';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -91,6 +91,26 @@ export const swipeBack = PanResponder.create({
   onPanResponderRelease: (_e, g) => { if (g.dx > 60 || g.vx > 0.5) input.menu(); },
 });
 
+let swipeFrom: { x: number; y: number } | null = null;
+let onWheel = false;
+export const onWheelTouch = () => { onWheel = true; };
+/** Swipe up on the body, below the screen, opens Search from any screen. */
+export const bodySwipe = {
+  // The wheel's own handler runs first (touches bubble up).
+  onTouchStart: (e: GestureResponderEvent) => {
+    swipeFrom = onWheel ? null : { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
+    onWheel = false;
+  },
+  onTouchEnd: (e: GestureResponderEvent) => {
+    if (!swipeFrom) return;
+    const dx = e.nativeEvent.pageX - swipeFrom.x;
+    const dy = e.nativeEvent.pageY - swipeFrom.y;
+    swipeFrom = null;
+    const { stack } = navStore.get();
+    if (dy < -50 && -dy > Math.abs(dx) * 1.5 && !['search', 'quiz', 'brick', 'snake', 'solitaire', 'sudoku'].includes(stack[stack.length - 1]?.kind ?? '')) wheelActions.search();
+  },
+};
+
 export function TitleBar({ title, device }: { title: string; device: boolean }) {
   // On Now Playing with Music Assistant set up, the title is the device shown; tapping it opens the list.
   maStore.use((s) => s.token);
@@ -140,12 +160,6 @@ export function IPod() {
 
   useTiltSensor();
 
-  const [typing, setTyping] = useState(false);
-  useEffect(() => {
-    const subs = [Keyboard.addListener('keyboardDidShow', () => setTyping(true)), Keyboard.addListener('keyboardDidHide', () => setTyping(false))];
-    return () => subs.forEach((s) => s.remove());
-  }, []);
-
   useEffect(() => {
     void loadIpodSettings();
     resetNav(mainMenu);
@@ -184,13 +198,11 @@ export function IPod() {
                 <BootScreen />
               </View>
             </View>
-            <View style={styles.wheelArea}>
-              <ClickWheel size={wheelSize} actions={wheelActions} />
-              {/* Typing in Search: a tap anywhere below the screen puts the keyboard away and leaves Search. */}
-              {typing && page.kind === 'search' ? (
-                <Pressable style={{ position: 'absolute', top: 0, left: -18, right: -18, bottom: -(insets.bottom + 8) }}
-                  onPress={() => { Keyboard.dismiss(); pop(); }} accessibilityRole="button" accessibilityLabel="Close search" />
-              ) : null}
+            <View style={styles.wheelArea} {...bodySwipe}>
+              {/* A touch that starts on the wheel is the wheel's, never a swipe to Search. */}
+              <View onTouchStart={onWheelTouch}>
+                <ClickWheel size={wheelSize} actions={wheelActions} />
+              </View>
             </View>
           </>
         ) : null}

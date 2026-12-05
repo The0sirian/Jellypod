@@ -17,7 +17,7 @@ import {
   busyStore, closeQuickMenu, getPageData, openAddToPlaylist, highlightStore, navStore, push, quickMenuStore, registerOverlayInput, setScroll, setSelection,
   type FavTarget, type Page, type PlaylistEntry, type Playable, type QuickSetting,
 } from '../../core/nav';
-import { addTrackToPlaylist, albumPlayable, goToAlbum, goToArtist, groupPage, instantMix, letterPage, newPlaylist, onSpeakerPage, removeEntryPage, playlistChoices, queueSong, UP_NEXT_ID, upNextPage } from '../../core/pages';
+import { addTrackToPlaylist, albumPlayable, goToAlbum, goToArtist, groupPage, instantMix, letterPage, newPlaylist, moveToSpeakerPage, onSpeakerPage, removeEntryPage, playlistChoices, queueSong, UP_NEXT_ID, upNextPage } from '../../core/pages';
 import { deviceStore, refreshSpeakers, selectDevice, speakerControls } from '../../core/devices';
 import { maStore, speakersConfigured } from '../../core/musicAssistant';
 import { lyricsStore } from '../../lyrics/lyrics';
@@ -225,6 +225,11 @@ function playOnSettings(page: () => Page): QuickSetting[] {
   return [{ key: 'play-on', label: 'Play On', value: () => '', next: () => { closeQuickMenu(); push(page()); } }];
 }
 
+function moveSettings(track: Track | undefined): QuickSetting[] {
+  if (!track || !speakersConfigured() || !networkStore.get().online) return [];
+  return [{ key: 'move', label: 'Move to Speaker', value: () => '', next: () => { closeQuickMenu(); push(moveToSpeakerPage()); } }];
+}
+
 /** Play Now (on the iPhone) and Play On for the highlighted album, playlist or random row. */
 function playSettings(play: Playable): QuickSetting[] {
   return [
@@ -296,7 +301,7 @@ function contextFor(page: Page | undefined): QuickContext | null {
       id: `playback-${track?.id}${target ? '-fav' : ''}${haveLyrics ? '-lyrics' : ''}`,
       title: 'Quick Settings',
       settings: [
-        ...trackSettings(track), ...mixSettings(track?.id), ...playbackSettings, ...favoriteSettings(target), ...ignoreSettings(track?.id, true),
+        ...trackSettings(track), ...moveSettings(track), ...mixSettings(track?.id), ...playbackSettings, ...favoriteSettings(target), ...ignoreSettings(track?.id, true),
         // Timing only matters while the lyrics are on screen.
         ...(haveLyrics ? lyricsSettings.slice(0, settingsStore.get().showLyrics ? 2 : 1) : []),
         ...parallaxSettings,

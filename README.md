@@ -32,7 +32,7 @@ Cover Flow and the Songs, Albums, Artists and Playlists lists show which item is
 ## Extras
 
 - **More games:** Snake, Solitaire, Sudoku, a Cover Quiz and a Year Quiz (the quizzes need a connection).
-- **Sync Offline Data** also finds downloaded songs the server no longer has, and asks whether to remove them. A deleted playlist never removes downloads. It shows how far it is, and also refreshes covers, lyrics and songs that moved to another album. **Not Downloaded** (App Settings) lists what is not on the phone yet.
+- **Sync Offline Data** also finds downloaded songs the server no longer has, and asks whether to remove them. A deleted playlist never removes downloads. It shows how far it is, only fetches covers and lyrics that are new or changed, keeps playlists' own covers, and also refreshes covers, lyrics and songs that moved to another album. **Not Downloaded** (App Settings) lists what is not on the phone yet.
 - **Playlists:** hold the centre button on a song in a playlist for **Remove from Playlist**. **Add to Playlist** starts with **New Playlist…**.
 - **Jump to Letter:** hold the centre button on a list sorted by name.
 - **Connection Check** (App Settings) says whether the network, Jellyfin or Music Assistant is the problem.
@@ -91,8 +91,9 @@ src/
 Set the server address and a long-lived access token under App Settings → Music Assistant. In the iPod skin, hold the
 centre button on an album in an album list for **Play Now** (on the iPhone) or **Play On** (a speaker). Cover Flow has both too, and so do playlists, **Random Album** and **Shuffle All Songs**.
 
-The device Now Playing shows is the active player: what you start (and Play Next / Add to Queue) goes there, and menu titles show its name. Siri always plays on the iPhone. Hold the centre button on a speaker's Now Playing for **Group Speakers**. On Now Playing, swipe left or right to change player, down for the device list, up for search (up and down scroll the lyrics instead while they show). You can also drag the progress bar and tap the shuffle and repeat icons. What the iPhone is
-playing is never moved to a speaker. 
+The device Now Playing shows is the active player: what you start (and Play Next / Add to Queue) goes there, and menu titles show its name. Siri always plays on the iPhone. Hold the centre button on a speaker's Now Playing for **Group Speakers**. On Now Playing, swipe left or right to change player, down for the device list, up for search (a swipe up on the body below the screen does that from any screen; up and down scroll the lyrics instead while they show). You can also drag the progress bar and tap the shuffle and repeat icons. What the iPhone is
+playing only moves to a speaker when you ask: hold the centre button on the iPhone's Now Playing for **Move to Speaker**
+(the playing song and what follows, from the same spot; the iPhone pauses).
 Now Playing's title is the device shown (iPhone or a speaker): tap it, or hold **▶❚❚** there, for the list of devices. Speakers can be switched off under App Settings → Music Assistant. The wheel and its buttons then control that speaker; switching starts or stops nothing.
 
 ## Skins and settings

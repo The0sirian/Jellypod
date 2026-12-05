@@ -195,6 +195,7 @@ export async function getPlaylists(api: Api, userId: string): Promise<Playlist[]
     name: p.Name ?? 'Playlist',
     count: p.ChildCount ?? undefined,
     imageItemId: p.ImageTags?.Primary ? p.Id! : undefined,
+    imageTag: p.ImageTags?.Primary ?? undefined,
     added: p.DateCreated ? Date.parse(p.DateCreated) : undefined,
     favorite: p.UserData?.IsFavorite ?? undefined, ignored: p.UserData?.Likes === false || undefined,
   }));

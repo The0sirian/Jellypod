@@ -3,9 +3,9 @@ import type { Album } from '../api/types';
 import { getArtists, getItemsByIds, getPlaylists, getPlaylistTracks, toAlbum, toTrack } from '../api/library';
 import { getCurrent } from '../auth/SessionContext';
 import {
-  cacheAlbum, cacheTrack, getCachedAlbums, getCachedTracks, getDownloads, getKv, replaceCachedPlaylists, setKv, type CachedPlaylist,
+  cacheAlbum, cacheTrack, getCachedAlbums, getCachedLyrics, getCachedPlaylists, getCachedTracks, getDownloads, getKv, readAlbumImage, replaceCachedPlaylists, setKv, type CachedPlaylist,
 } from '../db/database';
-import { moveDownload, pruneAlbums, refreshCover } from '../downloads/manager';
+import { moveDownload, pruneAlbums, removeImage, refreshCover, savePlaylistCover } from '../downloads/manager';
 import { createStore } from '../lib/store';
 import { refreshLyrics } from '../lyrics/lyrics';
 import { networkStore } from './sync';
@@ -61,29 +61,39 @@ export async function syncOfflineData(): Promise<string[]> {
     await refreshAlbums(api, session.userId, covers);
     const seen = (await getKv<Seen>('songTags')) ?? {};
 
-    const songs = (await getDownloads())
-      .filter((d) => d.status === 'done' && found.has(d.item_id) && seen[d.item_id] !== tags.get(d.item_id));
+    const songs: { item_id: string }[] = [];
+    for (const d of await getDownloads()) {
+      if (d.status !== 'done' || !found.has(d.item_id) || seen[d.item_id] === tags.get(d.item_id)) continue;
+      // A new download got its lyrics while downloading: only remember its marker.
+      if (seen[d.item_id] === undefined && (await getCachedLyrics(d.item_id)) !== null) seen[d.item_id] = tags.get(d.item_id) ?? '';
+      else songs.push(d);
+    }
     for (const [i, d] of songs.entries()) {
       progress('Lyrics', i + 1, songs.length);
       await refreshLyrics(d.item_id);
       seen[d.item_id] = tags.get(d.item_id) ?? '';
+      // Kept as it goes: an interrupted sync doesn't start over.
+      await setKv('songTags', seen);
     }
+    await setKv('songTags', seen);
 
     const favoriteArtists = await getArtists(api, session.userId, undefined, true);
     await setKv('favoriteArtists', favoriteArtists.map((a) => a.name));
 
     const kept: CachedPlaylist[] = [];
     const playlists = await getPlaylists(api, session.userId);
+    const before = new Map((await getCachedPlaylists()).map((p) => [p.id, p]));
     for (const [i, p] of playlists.entries()) {
-      progress('Playlists', i + 1, playlists.length);
+      progress('Checking playlists', i + 1, playlists.length);
       const items = await getPlaylistTracks(api, session.userId, p.id);
-      kept.push({ id: p.id, name: p.name, added: p.added, favorite: p.favorite, trackIds: items.map((t) => t.id) });
+      const old = before.get(p.id);
+      const fresh = p.imageTag && (!old?.imageFile || old.imageTag !== p.imageTag) ? await savePlaylistCover(p.id, p.imageTag) : undefined;
+      // A failed fetch keeps the old cover; a cover removed on the server is dropped.
+      const cover = !p.imageTag ? {} : fresh ? { imageFile: fresh, imageTag: p.imageTag } : { imageFile: old?.imageFile, imageTag: old?.imageTag };
+      if (old?.imageFile && old.imageFile !== cover.imageFile) await removeImage(old.imageFile);
+      kept.push({ id: p.id, name: p.name, added: p.added, favorite: p.favorite, ...cover, trackIds: items.map((t) => t.id) });
     }
     await replaceCachedPlaylists(kept);
-
-    // Saved only now: after a failed sync everything that changed is tried again.
-    await setKv('coverTags', covers);
-    await setKv('songTags', seen);
 
     const at = Date.now();
     await setKv('lastSync', at);
@@ -114,7 +124,7 @@ async function refreshItems(api: Api, userId: string, albumIds: string[], trackI
   }
   const found = new Set<string>();
   for (let i = 0; i < trackIds.length; i += CHUNK) {
-    if (tags) progress('Songs', Math.min(i + CHUNK, trackIds.length), trackIds.length);
+    if (tags) progress('Checking songs', Math.min(i + CHUNK, trackIds.length), trackIds.length);
     for (const dto of await getItemsByIds(api, userId, trackIds.slice(i, i + CHUNK))) {
       await cacheTrack(toTrack(dto));
       found.add(dto.Id!);
@@ -137,12 +147,19 @@ async function refreshAlbums(api: Api, userId: string, covers: Seen) {
       const album = toAlbum(dto);
       await cacheAlbum(album, null);
       const tag = dto.ImageTags?.Primary;
-      if (tag && covers[album.id] !== tag) changed.push({ album, tag });
+      if (!tag || covers[album.id] === tag) continue;
+      // A newly downloaded album already has this cover: only remember it.
+      if (covers[album.id] === undefined && readAlbumImage(album.id)) covers[album.id] = tag;
+      else changed.push({ album, tag });
     }
   }
   for (const [i, { album, tag }] of changed.entries()) {
     progress('Covers', i + 1, changed.length);
-    if (await refreshCover(album)) covers[album.id] = tag;
+    if (await refreshCover(album)) {
+      covers[album.id] = tag;
+      await setKv('coverTags', covers);
+    }
   }
+  await setKv('coverTags', covers);
   await pruneAlbums();
 }

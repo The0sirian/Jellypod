@@ -1,14 +1,14 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { Animated, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
-import { input, navStore, pop, resetNav } from '../../core/nav';
+import { input, navStore, resetNav } from '../../core/nav';
 import { mainMenu } from '../../core/pages';
 import { useShortcuts } from '../../shortcuts/useShortcuts';
 import { ClickWheel, type WheelActions } from '../ipod/ClickWheel';
-import { swipeBack, TitleBar, wheelActions } from '../ipod/IPod';
+import { bodySwipe, swipeBack, TitleBar, wheelActions } from '../ipod/IPod';
 import { QuickMenu } from '../ipod/QuickMenu';
 import { NowPlayingScreen, ScreenStack } from '../ipod/ScreenStack';
 import { loadIpodSettings } from '../ipod/settings';
@@ -59,12 +59,6 @@ export function TapeDeck() {
 
   useTiltSensor();
 
-  const [typing, setTyping] = useState(false);
-  useEffect(() => {
-    const subs = [Keyboard.addListener('keyboardDidShow', () => setTyping(true)), Keyboard.addListener('keyboardDidHide', () => setTyping(false))];
-    return () => subs.forEach((s) => s.remove());
-  }, []);
-
   useEffect(() => {
     void loadIpodSettings();
     resetNav(mainMenu);
@@ -94,7 +88,7 @@ export function TapeDeck() {
                   <QuickMenu />
                 </View>
               </View>
-              <View style={styles.grille} accessibilityElementsHidden>
+              <View style={styles.grille} {...bodySwipe} accessibilityElementsHidden>
                 {Array.from({ length: 5 }, (_, row) => (
                   <View key={row} style={styles.holes}>{Array.from({ length: 22 }, (_, i) => <View key={i} style={styles.hole} />)}</View>
                 ))}
@@ -110,11 +104,6 @@ export function TapeDeck() {
                 <PianoKey label="Next, hold to wind forward" icons={['play-forward']} press={wheelActions.next} repeat={(n) => wheelActions.scrub(1, n)} />
                 <PianoKey label="Select, hold for quick settings" text="SELECT" press={input.select} hold={wheelActions.longSelect} />
               </View>
-              {/* Typing in Search: a tap anywhere below the screen puts the keyboard away and leaves Search. */}
-              {typing && page.kind === 'search' ? (
-                <Pressable style={{ position: 'absolute', top: screenHeight, left: -14, right: -14, bottom: -(insets.bottom + 8) }}
-                  onPress={() => { Keyboard.dismiss(); pop(); }} accessibilityRole="button" accessibilityLabel="Close search" />
-              ) : null}
             </NowPlayingScreen.Provider>
           </PaletteOverride.Provider>
         ) : null}

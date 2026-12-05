@@ -50,6 +50,8 @@ export interface Playlist {
   count?: number;
   /** Item id whose Primary image is the playlist's cover, when it has one. */
   imageItemId?: string;
+  /** Changes when that cover does. */
+  imageTag?: string;
   added?: number;
   favorite?: boolean;
   /** Disliked on the server. */

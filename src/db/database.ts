@@ -71,6 +71,11 @@ export async function cacheAlbum(album: Album, imageFile: string | null) {
   );
 }
 
+/** The kept cover's file name of a downloaded album (read at once, for the lock screen). */
+export function readAlbumImage(albumId: string): string | null {
+  return getDb().getFirstSync<{ image_file: string | null }>('SELECT image_file FROM albums WHERE id = ?', albumId)?.image_file ?? null;
+}
+
 export async function cacheTrack(track: Track) {
   await getDb().runAsync('INSERT OR REPLACE INTO tracks (id, album_id, json) VALUES (?, ?, ?)', track.id, track.albumId ?? null, JSON.stringify(track));
 }
@@ -92,6 +97,9 @@ export interface CachedPlaylist {
   name: string;
   added?: number;
   favorite?: boolean;
+  /** The playlist's own cover as last synced: its file and the server's tag for it. */
+  imageFile?: string;
+  imageTag?: string;
   /** Song ids in playlist order (also songs that aren't downloaded). */
   trackIds: string[];
 }

@@ -98,7 +98,7 @@ export async function playlists(): Promise<Art<Playlist>[]> {
   return (await getCachedPlaylists()).flatMap((p) => {
     const have = p.trackIds.map((id) => byId.get(id)).filter((t): t is Art<Track> => !!t);
     return have.length
-      ? [{ id: p.id, name: p.name, count: have.length, added: p.added, favorite: p.favorite, art: have.find((t) => t.art)?.art ?? null }]
+      ? [{ id: p.id, name: p.name, count: have.length, added: p.added, favorite: p.favorite, art: p.imageFile ? imageFileUri(p.imageFile) : have.find((t) => t.art)?.art ?? null }]
       : [];
   });
 }

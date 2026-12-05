@@ -7,7 +7,7 @@ import { useThemedStyles, type Palette } from './theme';
 
 type SearchPage = Extract<Page, { kind: 'search' }>;
 
-/** Wait this long after the last keystroke before asking the server. */
+/** Wait this long after the last keystroke before searching. */
 const DEBOUNCE_MS = 350;
 const MIN_CHARS = 2;
 
@@ -54,7 +54,7 @@ export function SearchView({ page, active }: { page: SearchPage; active: boolean
         ) : (
           <View style={styles.hint}>
             <Text style={styles.hintText}>
-              {query.trim().length === 0 ? 'Type to search your library' : `Type at least ${MIN_CHARS} characters`}
+              {query.trim().length === 0 ? 'Type to search your downloads' : `Type at least ${MIN_CHARS} characters`}
             </Text>
           </View>
         )}

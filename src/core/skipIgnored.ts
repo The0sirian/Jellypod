@@ -44,5 +44,5 @@ export async function withoutIgnored(tracks: Track[]): Promise<Track[]> {
     songs = null;
     skip = new Set(await getKv<string[]>(KEY) ?? []);
   }
-  return tracks.filter((t) => !skip.has(t.id) && !effectiveIgnored(t.id, t.ignored));
+  return tracks.filter((t) => !skip.has(t.id) && !effectiveIgnored(t.id, t.ignored) && !(t.albumId && effectiveIgnored(t.albumId)));
 }

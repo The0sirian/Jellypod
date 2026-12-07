@@ -154,7 +154,7 @@ function jumpSettings(page: Extract<Page, { kind: 'menu' }>): QuickSetting[] {
 }
 
 function entrySettings(entry: PlaylistEntry | null): QuickSetting[] {
-  if (!entry || !networkStore.get().online) return [];
+  if (!entry) return [];
   return [{ key: 'unlist', label: 'Remove from Playlist', value: () => '', next: () => { closeQuickMenu(); push(removeEntryPage(entry)); } }];
 }
 
@@ -171,10 +171,10 @@ function favoriteSettings(target: FavTarget | null): QuickSetting[] {
   }];
 }
 
-/** Ignore: the server's "dislike" (only online, and only on rows that stand for something that can be). */
+/** Ignore: the server's "dislike" (only on rows that stand for something that can be). */
 /** `playing`: this is the song on Now Playing, so ignoring it also skips it. */
 function ignoreSettings(id: string | null | undefined, playing = false): QuickSetting[] {
-  if (!id || !networkStore.get().online) return [];
+  if (!id) return [];
   const toggle = () => {
     const skip = playing && settingsStore.get().skipIgnored && !ignoredStore.get().ids[id];
     void toggleIgnored(id);
@@ -184,7 +184,7 @@ function ignoreSettings(id: string | null | undefined, playing = false): QuickSe
 }
 
 function mixSettings(id: string | null | undefined): QuickSetting[] {
-  if (!id || !networkStore.get().online) return [];
+  if (!id) return [];
   return [{
     key: 'mix', label: 'Instant Mix',
     value: () => (busyStore.get().key === `mix:${id}` ? 'Loading…' : busyStore.get().key === `mix:${id}:failed` ? 'Failed' : ''),
@@ -193,7 +193,7 @@ function mixSettings(id: string | null | undefined): QuickSetting[] {
 }
 
 const addToPlaylistSettings = (track: Track): QuickSetting[] =>
-  (networkStore.get().online ? [{ key: 'add-playlist', label: 'Add to Playlist', value: () => '', next: () => openAddToPlaylist(track) }] : []);
+  [{ key: 'add-playlist', label: 'Add to Playlist', value: () => '', next: () => openAddToPlaylist(track) }];
 
 /** Add to Playlist, Play Next and Add to Queue for the highlighted song. */
 function songQueueSettings(track: Track): QuickSetting[] {

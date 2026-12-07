@@ -39,10 +39,7 @@ export function showItemMenu(target: MenuTarget) {
       },
     },
   ];
-  // Favourites and downloading need the server.
-  if (networkStore.get().online) {
-    actions.push({ label: favorite ? 'Unfavourite' : 'Favourite', run: () => toggleFavorite(item.id, item.favorite) });
-  }
+  actions.push({ label: favorite ? 'Unfavourite' : 'Favourite', run: () => toggleFavorite(item.id, item.favorite) });
   if (downloaded) {
     actions.push({
       label: 'Remove Download', destructive: true,
@@ -53,6 +50,7 @@ export function showItemMenu(target: MenuTarget) {
         for (const id of ids) await removeDownload(id);
       },
     });
+  // Downloading needs the server.
   } else if (networkStore.get().online) {
     actions.push({
       label: 'Download',

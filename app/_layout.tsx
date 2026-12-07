@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SessionProvider, useSession } from '../src/auth/SessionContext';
+import { loadPendingFavorites } from '../src/core/favorites';
+import { loadPendingIgnored } from '../src/core/ignored';
 import { keepIconChoice } from '../src/core/keepIconChoice';
 import { loadMusicAssistant } from '../src/core/musicAssistant';
 import { loadSettings, settingsStore } from '../src/core/settings';
@@ -41,6 +43,8 @@ function RootStack() {
       void checkServer();
       void syncPendingProgress();
       void loadLastSync();
+      void loadPendingFavorites();
+      void loadPendingIgnored();
     }
   }, [session]);
 

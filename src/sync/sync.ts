@@ -4,6 +4,7 @@ import { markPlayed, reportStopped } from '../api/playback';
 import { getCurrent } from '../auth/SessionContext';
 import { clearPendingPlay, clearPendingProgress, getPendingPlays, getPendingProgress } from '../db/database';
 import { createStore } from '../lib/store';
+import { flushEdits } from './edits';
 import { settingsStore } from '../core/settings';
 
 /**
@@ -34,6 +35,7 @@ export async function checkServer() {
     clearTimeout(timer);
     checking = false;
     update({});
+    if (networkStore.get().online) void flushEdits().catch(() => {});
   }
 }
 
@@ -54,6 +56,7 @@ export async function syncPendingProgress() {
   if (!api || !session || syncing || !networkStore.get().online) return;
   syncing = true;
   try {
+    await flushEdits();
     for (const p of await getPendingProgress()) {
       try {
         await reportStopped(api, p.item_id, p.position);

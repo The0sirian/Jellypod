@@ -223,7 +223,8 @@ export async function removeFromPlaylist(api: Api, playlistId: string, entryId: 
 }
 
 export async function createPlaylist(api: Api, userId: string, name: string, trackId: string) {
-  await getPlaylistApi(api).createPlaylist({ createPlaylistDto: { Name: name, Ids: [trackId], UserId: userId, MediaType: MediaType.Audio } });
+  const res = await getPlaylistApi(api).createPlaylist({ createPlaylistDto: { Name: name, Ids: [trackId], UserId: userId, MediaType: MediaType.Audio } });
+  return res.data.Id;
 }
 
 /** Genres that have albums in the library. */

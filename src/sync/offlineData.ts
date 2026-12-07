@@ -8,6 +8,7 @@ import {
 import { moveDownload, pruneAlbums, removeImage, refreshCover, savePlaylistCover } from '../downloads/manager';
 import { createStore } from '../lib/store';
 import { refreshLyrics } from '../lyrics/lyrics';
+import { flushEdits } from './edits';
 import { networkStore } from './sync';
 
 /**
@@ -51,6 +52,8 @@ export async function syncOfflineData(): Promise<string[]> {
   if (syncing) return [];
   syncing = true;
   try {
+    // First: the server's playlists and flags replace what is kept here.
+    await flushEdits();
     const [albums, tracks] = await Promise.all([getCachedAlbums(), getCachedTracks()]);
     // Downloads without kept details are asked about too.
     const downloaded = (await getDownloads()).map((d) => d.item_id);

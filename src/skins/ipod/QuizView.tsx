@@ -7,8 +7,8 @@ import { getAlbumTracks, getPlaylistTracks, getSongs } from '../../api/library';
 import type { Track } from '../../api/types';
 import { authHeaders, imageUrl, streamUrl } from '../../api/urls';
 import { getCurrent } from '../../auth/SessionContext';
-import { getCachedAlbums, getCachedPlaylists, getCachedTracks } from '../../db/database';
-import { downloadStore, localTrackUri } from '../../downloads/manager';
+import { getCachedAlbums, getCachedPlaylists, getCachedTracks, readAlbumImage } from '../../db/database';
+import { downloadStore, imageFileUri, localTrackUri } from '../../downloads/manager';
 import { pauseMain } from '../../player/player';
 import { networkStore } from '../../sync/sync';
 import { pop, registerInput } from '../../core/nav';
@@ -96,6 +96,12 @@ async function loadPool(filter: QuizFilter): Promise<Track[]> {
   }
   return withoutIgnored(songs.filter((t) => t.duration >= MIN_SONG_S));
 }
+/** The kept cover when offline. */
+function coverOf(t: Track): string {
+  const file = !networkStore.get().online && t.albumId ? readAlbumImage(t.albumId) : null;
+  return file ? imageFileUri(file) : imageUrl(getCurrent().session!, t.imageItemId!);
+}
+
 /** Years near the right one, so the wrong answers are believable. */
 function yearOptions(year: number): Answer[] {
   const near = shuffle([-8, -6, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 6, 8])
@@ -339,7 +345,7 @@ function QuizGame({ active, filter, onRestart, onQuit }: { active: boolean; filt
       </View>
       <Text style={styles.prompt}>{answering ? PROMPT[filter.kind] ?? 'Which song is playing?' : picked === null ? 'Time is up!' : ' '}</Text>
       {filter.kind === 'cover' && getCurrent().session ? (
-        <Image source={{ uri: imageUrl(getCurrent().session!, question.correct.imageItemId!) }} style={styles.cover} contentFit="contain"
+        <Image source={{ uri: coverOf(question.correct) }} style={styles.cover} contentFit="contain"
           // Blurred while you guess, sharp with the answer.
           blurRadius={answering ? 18 : 0} />
       ) : null}

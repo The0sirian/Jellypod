@@ -3,10 +3,12 @@ import { router } from 'expo-router';
 import { getAlbum, getAlbums, getAlbumTracks, getArtists, getGenres, getLibraries, getPlaylists, getPlaylistTracks, getRandomAlbum, getSongs, getTrackArtist, getInstantMix, getMostPlayed, addToPlaylist, createPlaylist, removeFromPlaylist } from '../api/library';
 import { fuzzyFind } from './fuzzy';
 import { ignoredStore } from './ignored';
+import { editPlaylist } from '../sync/edits';
+import { isLocalPlaylist } from '../sync/editQueue';
 import { withoutIgnored } from './skipIgnored';
 import type { Album, Artist, Genre, Library, Playlist, Track } from '../api/types';
 import { getCurrent } from '../auth/SessionContext';
-import { getCachedAlbums, getCachedPlaylists, getCachedTracks, getHistory, getKv, getYearPlays, type CachedPlaylist, type DownloadRow } from '../db/database';
+import { getCachedAlbums, getCachedPlaylists, getCachedTracks, getHistory, getKv, getYearPlays, readAlbumImage, type CachedPlaylist, type DownloadRow } from '../db/database';
 import { downloadBlock, downloadStore, downloadTracks, imageFileUri, localTrackUri, removeDownload } from '../downloads/manager';
 import { imageUrl } from '../api/urls';
 import { networkStore } from '../sync/sync';
@@ -256,6 +258,9 @@ export async function goToArtist(track: Track) {
 
 /** The playlists to add a song to, with their covers. */
 export async function playlistChoices() {
+  if (!networkStore.get().online) {
+    return (await getCachedPlaylists()).map((p) => ({ id: p.id, name: p.name, thumb: p.imageFile ? imageFileUri(p.imageFile) : null }));
+  }
   const { api, session } = authed();
   return (await getPlaylists(api, session.userId)).map((p) => ({
     id: p.id, name: p.name, thumb: p.imageItemId ? imageUrl(session, p.imageItemId, 80) : null,
@@ -264,16 +269,24 @@ export async function playlistChoices() {
 
 export const addTrackToPlaylist = (playlistId: string, trackId: string, done: () => void) =>
   withBusy(`add:${playlistId}`, async () => {
-    const { api, session } = authed();
-    await addToPlaylist(api, session.userId, playlistId, trackId);
+    if (!networkStore.get().online || isLocalPlaylist(playlistId)) {
+      await editPlaylist({ kind: 'add', playlistId, trackId });
+    } else {
+      const { api, session } = authed();
+      await addToPlaylist(api, session.userId, playlistId, trackId);
+    }
     done();
   });
 
 /** Asks first, then takes the song out of the playlist (the song itself stays). */
 export const removeEntryPage = (entry: PlaylistEntry): Page => confirmPage(`remove-${entry.entryId}`, entry.name, 'Remove from Playlist', async () => {
   try {
-    const { api } = authed();
-    await removeFromPlaylist(api, entry.playlistId, entry.entryId);
+    if (!networkStore.get().online || isLocalPlaylist(entry.playlistId)) {
+      await editPlaylist({ kind: 'remove', playlistId: entry.playlistId, trackId: entry.trackId });
+    } else {
+      const { api } = authed();
+      await removeFromPlaylist(api, entry.playlistId, entry.entryId);
+    }
     reloadStore.set((s) => ({ n: s.n + 1 }));
   } catch (e) {
     Alert.alert('Couldn’t remove the song', e instanceof Error ? e.message : undefined);
@@ -285,8 +298,12 @@ export function newPlaylist(trackId: string, done: () => void) {
   Alert.prompt('New Playlist', undefined, async (name) => {
     if (!name.trim()) return;
     try {
-      const { api, session } = authed();
-      await createPlaylist(api, session.userId, name.trim(), trackId);
+      if (!networkStore.get().online) {
+        await editPlaylist({ kind: 'create', playlistId: `local-${Date.now()}`, name: name.trim(), trackIds: [trackId] });
+      } else {
+        const { api, session } = authed();
+        await createPlaylist(api, session.userId, name.trim(), trackId);
+      }
       reloadStore.set((s) => ({ n: s.n + 1 }));
       done();
     } catch (e) {
@@ -496,6 +513,8 @@ const musicMenu: Page = {
         { key: 'songs', label: 'Songs', open: () => offlineSongsPage() },
         { key: 'genres', label: 'Genres', open: () => offlineGenresPage },
         recent,
+        { key: 'recently-added', label: 'Recently Added', open: () => offlineRecentlyAddedPage },
+        { key: 'most-played', label: 'Most Played', open: () => offlineMostPlayedPage },
         { key: 'favorites', label: 'Favorites', open: () => offlineFavoritesMenu },
         year,
         search,
@@ -543,11 +562,30 @@ const mostPlayedPage: Page = {
   ]),
 };
 
+/** Offline: the song (or album) itself, then downloaded songs by the same artist or in the same genre, shuffled. */
+async function localMix(itemId: string): Promise<Track[]> {
+  const all = await withoutIgnored(await downloadedTracks());
+  const seeds = all.filter((t) => t.id === itemId || t.albumId === itemId);
+  const artists = new Set(seeds.map((t) => t.artist));
+  const genres = new Set(seeds.flatMap((t) => t.genres ?? []));
+  const alike = all.filter((t) => !seeds.includes(t) && (artists.has(t.artist) || t.genres?.some((g) => genres.has(g))));
+  for (let i = alike.length - 1; i > 0; i--) {
+    const j = randomIndex(alike.slice(0, i + 1));
+    [alike[i], alike[j]] = [alike[j], alike[i]];
+  }
+  return seeds.length ? [seeds[0], ...alike].slice(0, 50) : [];
+}
+
 /** Plays a mix like this song, album or artist. If there is none, what is playing carries on. */
 export const instantMix = (itemId: string) =>
   withBusy(`mix:${itemId}`, async () => {
-    const { api, session } = authed();
-    const tracks = await withoutIgnored(await getInstantMix(api, session.userId, itemId));
+    let tracks: Track[];
+    if (networkStore.get().online) {
+      const { api, session } = authed();
+      tracks = await withoutIgnored(await getInstantMix(api, session.userId, itemId));
+    } else {
+      tracks = await localMix(itemId);
+    }
     if (!tracks.length) throw new Error('No mix');
     await playAndShow(tracks, 0);
   });
@@ -622,11 +660,15 @@ const recentAlbums = (tracks: Track[]) => tracks.filter((t, i) => t.albumId && t
 const recentAlbumsPage: Page = {
   kind: 'menu', id: 'recent-albums', title: 'Recent Albums', empty: 'Nothing played yet', rich: true,
   load: () => getHistory(100),
-  items: (tracks: Track[]) => recentAlbums(tracks).map((t) => ({
-    key: t.albumId!, label: t.albumName ?? 'Unknown album', subtitle: t.artist, albumId: t.albumId,
-    thumb: t.imageItemId ? imageUrl(authed().session, t.imageItemId, 160) : null,
-    open: () => albumPage(t.albumId!, t.albumName ?? 'Album'),
-  })),
+  items: (tracks: Track[], ctx) => recentAlbums(tracks).map((t) => {
+    const file = ctx.online ? null : readAlbumImage(t.albumId!);
+    const title = t.albumName ?? 'Album';
+    return {
+      key: t.albumId!, label: t.albumName ?? 'Unknown album', subtitle: t.artist, albumId: t.albumId,
+      thumb: file ? imageFileUri(file) : ctx.online && t.imageItemId ? imageUrl(authed().session, t.imageItemId, 160) : null,
+      open: () => (ctx.online ? albumPage(t.albumId!, title) : offlineAlbumPage(t.albumId!, title)),
+    };
+  }),
 };
 
 const brickPage: Page = { kind: 'brick', id: 'brick', title: 'Brick' };
@@ -638,11 +680,8 @@ const gamesMenu: Page = {
   kind: 'menu', id: 'games', title: 'Games',
   items: () => [
     { key: 'quiz', label: 'Music Quiz', open: () => quizMenu },
-    // Both quizzes ask the server for their songs.
-    ...(networkStore.get().online ? [
-      { key: 'cover-quiz', label: 'Cover Quiz', open: () => quizPage({ kind: 'cover' }) },
-      { key: 'year-quiz', label: 'Year Quiz', open: () => quizPage({ kind: 'year' }) },
-    ] : []),
+    { key: 'cover-quiz', label: 'Cover Quiz', open: () => quizPage({ kind: 'cover' }) },
+    { key: 'year-quiz', label: 'Year Quiz', open: () => quizPage({ kind: 'year' }) },
     // Only the iPod skin draws these.
     ...(skinHooks().features.coverFlow ? [
       { key: 'brick', label: 'Brick', open: () => brickPage },
@@ -954,7 +993,7 @@ const playlistPage = (p: Playlist): Page => ({
   sort: PLAYLIST_TRACK_SORT,
   load: async () => { const { api, session } = authed(); return getPlaylistTracks(api, session.userId, p.id); },
   items: (tracks: Track[], ctx) => trackItems(tracks, ctx, PLAYLIST_TRACK_SORT, 'Play Playlist')
-    .map((row) => (row.track?.entryId ? { ...row, entry: { playlistId: p.id, entryId: row.track.entryId, name: row.label } } : row)),
+    .map((row) => (row.track?.entryId ? { ...row, entry: { playlistId: p.id, entryId: row.track.entryId, trackId: row.track.id, name: row.label } } : row)),
 });
 
 const albumPage = (albumId: string, title: string): Page => ({
@@ -1049,7 +1088,7 @@ const offlineAlbumPage = (albumId: string, title: string): Page => ({
     return [
       ...withResume(playRows(tracks, { playLabel: 'Play Album' }), albumId, tracks),
       ...tracks.map((t, i) => ({
-        key: t.id, label: t.name, detail: formatTime(t.duration), track: t,
+        key: t.id, label: t.name, detail: formatTime(t.duration), track: t, favId: t.id, ignoreId: t.id, ignored: t.ignored, favorite: t.favorite,
         playing: ctx.currentTrackId === t.id, action: () => playAndShow(tracks, i),
       })),
     ];
@@ -1104,7 +1143,7 @@ const offlineAlbumsPage = (filter: OfflineAlbumFilter = {}, title = 'Albums'): P
       key: a.id,
       label: a.name,
       sortText: sortKeyText(ALBUM_SORT, choice, ALBUM_KEYS, a),
-      albumId: a.id,
+      albumId: a.id, favId: a.id, ignoreId: a.id, ignored: a.ignored, favorite: a.favorite,
       subtitle: filter.artist && a.year ? String(a.year) : a.artist,
       thumb: a.imageFile ? imageFileUri(a.imageFile) : null,
       open: () => offlineAlbumPage(a.id, a.name),
@@ -1119,6 +1158,32 @@ const offlineAlbumsPage = (filter: OfflineAlbumFilter = {}, title = 'Albums'): P
     }), ...rows];
   },
 });
+
+const offlineRecentlyAddedPage: Page = {
+  kind: 'menu', id: 'offline-recently-added', title: 'Recently Added', empty: 'No downloaded albums', rich: true, counter: true,
+  load: loadOffline,
+  items: (o: Offline) => recentlyAdded(albumsWithSongs(o), 50).map((a) => ({
+    key: a.id, label: a.name, subtitle: a.artist, albumId: a.id, favId: a.id, ignoreId: a.id, favorite: a.favorite,
+    thumb: a.imageFile ? imageFileUri(a.imageFile) : null, open: () => offlineAlbumPage(a.id, a.name),
+  })),
+};
+
+/** Counted from what this phone has finished playing: the server's own counts aren't here. */
+const offlineMostPlayedPage: Page = {
+  kind: 'menu', id: 'offline-most-played', title: 'Most Played', empty: 'Nothing played yet', counter: true,
+  load: async () => {
+    const counts = new Map<string, number>();
+    for (const p of await getYearPlays()) counts.set(p.id, (counts.get(p.id) ?? 0) + 1);
+    return (await downloadedTracks()).filter((t) => counts.has(t.id)).sort((a, b) => counts.get(b.id)! - counts.get(a.id)!).slice(0, 50);
+  },
+  items: (tracks: Track[], ctx) => (!tracks.length ? [] : [
+    ...playRows(tracks, { playLabel: 'Play All' }),
+    ...tracks.map((t, i) => ({
+      key: t.id, label: t.name, favId: t.id, ignoreId: t.id, favorite: t.favorite, track: t,
+      playing: ctx.currentTrackId === t.id, action: () => playAndShow(tracks, i),
+    })),
+  ]),
+};
 
 /** Offline Artists: the artists of the downloaded albums (or only the favourite ones). */
 const offlineArtistsPage = (favorite = false): Page => ({
@@ -1217,7 +1282,9 @@ const offlinePlaylistPage = (playlistId: string, title: string): Page => ({
   load: loadOffline,
   items: (o: Offline, ctx) => {
     const p = o.playlists.find((x) => x.id === playlistId);
-    return p ? trackItems(playlistTracks(o, p), ctx, PLAYLIST_TRACK_SORT, 'Play Playlist') : [];
+    return p ? trackItems(playlistTracks(o, p), ctx, PLAYLIST_TRACK_SORT, 'Play Playlist')
+      // Offline there is no entry id; the song's own id finds it when the change is sent.
+      .map((row) => (row.track ? { ...row, entry: { playlistId, entryId: row.track.id, trackId: row.track.id, name: row.label } } : row)) : [];
   },
 });
 

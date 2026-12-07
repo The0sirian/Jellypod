@@ -570,7 +570,7 @@ async function localMix(itemId: string): Promise<Track[]> {
   const genres = new Set(seeds.flatMap((t) => t.genres ?? []));
   const alike = all.filter((t) => !seeds.includes(t) && (artists.has(t.artist) || t.genres?.some((g) => genres.has(g))));
   for (let i = alike.length - 1; i > 0; i--) {
-    const j = randomIndex(alike.slice(0, i + 1));
+    const j = Math.floor(Math.random() * (i + 1));
     [alike[i], alike[j]] = [alike[j], alike[i]];
   }
   return seeds.length ? [seeds[0], ...alike].slice(0, 50) : [];
@@ -665,6 +665,7 @@ const recentAlbumsPage: Page = {
     const title = t.albumName ?? 'Album';
     return {
       key: t.albumId!, label: t.albumName ?? 'Unknown album', subtitle: t.artist, albumId: t.albumId,
+      dim: !ctx.online && !Object.values(rowsOf(ctx.rows)).some((r) => r.album_id === t.albumId && r.status === 'done'),
       thumb: file ? imageFileUri(file) : ctx.online && t.imageItemId ? imageUrl(authed().session, t.imageItemId, 160) : null,
       open: () => (ctx.online ? albumPage(t.albumId!, title) : offlineAlbumPage(t.albumId!, title)),
     };
@@ -1163,7 +1164,7 @@ const offlineRecentlyAddedPage: Page = {
   kind: 'menu', id: 'offline-recently-added', title: 'Recently Added', empty: 'No downloaded albums', rich: true, counter: true,
   load: loadOffline,
   items: (o: Offline) => recentlyAdded(albumsWithSongs(o), 50).map((a) => ({
-    key: a.id, label: a.name, subtitle: a.artist, albumId: a.id, favId: a.id, ignoreId: a.id, favorite: a.favorite,
+    key: a.id, label: a.name, subtitle: a.artist, albumId: a.id, favId: a.id, ignoreId: a.id, ignored: a.ignored, favorite: a.favorite,
     thumb: a.imageFile ? imageFileUri(a.imageFile) : null, open: () => offlineAlbumPage(a.id, a.name),
   })),
 };
@@ -1179,7 +1180,7 @@ const offlineMostPlayedPage: Page = {
   items: (tracks: Track[], ctx) => (!tracks.length ? [] : [
     ...playRows(tracks, { playLabel: 'Play All' }),
     ...tracks.map((t, i) => ({
-      key: t.id, label: t.name, favId: t.id, ignoreId: t.id, favorite: t.favorite, track: t,
+      key: t.id, label: t.name, favId: t.id, ignoreId: t.id, ignored: t.ignored, favorite: t.favorite, track: t,
       playing: ctx.currentTrackId === t.id, action: () => playAndShow(tracks, i),
     })),
   ]),

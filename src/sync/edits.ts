@@ -61,7 +61,8 @@ export async function editPlaylist(edit: Extract<Edit, { kind: 'add' | 'remove' 
   await saveEdit(edit);
 }
 
-async function send(api: Api, userId: string, e: Edit) {
+/** Sends one change. Returns what is still left of it, which takes its place in the queue. */
+async function send(api: Api, userId: string, e: Edit): Promise<Edit[] | void> {
   if (e.kind === 'favorite') return setFavorite(api, userId, e.id, e.on);
   if (e.kind === 'ignore') return setIgnored(api, userId, e.id, e.on);
   if (e.kind === 'create') {
@@ -69,8 +70,11 @@ async function send(api: Api, userId: string, e: Edit) {
     const [first, ...rest] = e.trackIds;
     if (!first) return;
     const made = await createPlaylist(api, userId, e.name, first);
-    for (const id of rest) if (made) await addToPlaylist(api, userId, made, id);
-    return;
+    if (!made) return;
+    // The kept playlist takes the server's id, so later changes to it are sent.
+    await getDb().runAsync("UPDATE playlists SET id = ?, json = json_set(json, '$.id', ?) WHERE id = ?", made, made, e.playlistId);
+    // The other songs wait as plain additions: a failure then never makes the playlist twice.
+    return rest.map((trackId) => ({ kind: 'add' as const, playlistId: made, trackId }));
   }
   if (isLocalPlaylist(e.playlistId)) return;
   if (e.kind === 'add') return addToPlaylist(api, userId, e.playlistId, e.trackId);
@@ -84,14 +88,15 @@ export const flushEdits = () => locked(async () => {
   if (!api || !session) return;
   let queue = await pendingEdits();
   while (queue.length) {
+    let left: Edit[] = [];
     try {
-      await send(api, session.userId, queue[0]);
+      left = (await send(api, session.userId, queue[0])) ?? [];
     } catch (e) {
       const status = (e as { response?: { status?: number } }).response?.status ?? 0;
       // Refused for good (the song or playlist is gone): drop it, so it can't block the rest.
       if (status !== 400 && status !== 404) break;
     }
-    queue = queue.slice(1);
+    queue = [...left, ...queue.slice(1)];
     await setKv(KEY, queue);
   }
 });

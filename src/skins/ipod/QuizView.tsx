@@ -69,6 +69,8 @@ async function offlinePool(filter: QuizFilter): Promise<Track[]> {
       const years = new Set(decadeYears(filter.start));
       return done.filter((t) => years.has(albumOf(t)?.year ?? 0));
     }
+    // The Cover Quiz can only ask about covers that are on the phone.
+    case 'cover': return done.filter((t) => t.albumId && readAlbumImage(t.albumId));
     default: return done;
   }
 }

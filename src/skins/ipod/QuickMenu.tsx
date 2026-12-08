@@ -253,16 +253,16 @@ function upNextSettings(queueIndex: number | null): QuickSetting[] {
   return settings;
 }
 
-/** Go to Album / Artist and Add to Playlist, for the song playing on the iPhone. */
-function trackSettings(track: Track | undefined): QuickSetting[] {
-  if (!track) return [];
+function goSettings(track: Track): QuickSetting[] {
   const run = (task: () => unknown) => () => { closeQuickMenu(); void task(); };
   return [
     ...(track.albumId ? [{ key: 'go-album', label: 'Go to Album', value: () => '', next: run(() => goToAlbum(track)) }] : []),
     { key: 'go-artist', label: 'Go to Artist', value: () => '', next: run(() => goToArtist(track)) },
-    ...addToPlaylistSettings(track),
   ];
 }
+
+/** Go to Album / Artist and Add to Playlist, for the song playing on the iPhone. */
+const trackSettings = (track: Track | undefined): QuickSetting[] => (track ? [...goSettings(track), ...addToPlaylistSettings(track)] : []);
 
 /** Opens the Up Next screen with the playing song highlighted. */
 function openUpNext() {
@@ -313,14 +313,19 @@ function contextFor(page: Page | undefined): QuickContext | null {
     // Cover Flow sorts the albums, the same choice as the Albums lists; Favorite applies to the album in the middle.
     return { id: `coverflow${albumId ? '-album' : ''}${highlighted ? '-fav' : ''}`, title: 'Cover Flow', settings: [...(play ? playSettings(play) : []), ...sortSettings(ALBUM_SORT), ...favoriteSettings(highlighted)] };
   }
-  if (page.kind !== 'menu') return null;
+  // Search shows its results in a list of its own, so it offers the same as a list.
+  if (page.kind !== 'menu' && page.kind !== 'search') return null;
+  const list = page.kind === 'menu' ? page : null;
   // Page-specific entries (like Download on an album) are built from what the page loaded and come last,
   // so a quick press on the first rows can never trigger them by accident.
   const data = getPageData(page.id);
-  const extra = page.quick && data !== undefined ? page.quick(data) : [];
+  const extra = list?.quick && data !== undefined ? list.quick(data) : [];
   const onUpNext = page.id === UP_NEXT_ID;
   const queueRows = onUpNext ? upNextSettings(queueIndex) : highlightedTrack ? songQueueSettings(highlightedTrack) : [];
-  const settings = [...(play ? playSettings(play) : []), ...listSortSettings(page), ...jumpSettings(page), ...favoriteSettings(highlighted), ...ignoreSettings(ignoreId), ...mixSettings(highlighted && highlighted.id === ignoreId ? ignoreId : null), ...queueRows, ...entrySettings(entry), ...extra];
+  const settings = [
+    ...(page.kind === 'search' && highlightedTrack ? goSettings(highlightedTrack) : []),
+    ...(play ? playSettings(play) : []), ...(list ? [...listSortSettings(list), ...jumpSettings(list)] : []), ...favoriteSettings(highlighted), ...ignoreSettings(ignoreId), ...mixSettings(highlighted && highlighted.id === ignoreId ? ignoreId : null), ...queueRows, ...entrySettings(entry), ...extra,
+  ];
   if (!settings.length) return null;
   const kind = `${ignoreId ?? ''}${play ? `-play-${play.id}` : ''}${highlighted ? '-fav' : ''}${onUpNext ? `-up${queueIndex !== null && queueIndex !== playerStore.get().index ? '-row' : ''}` : highlightedTrack ? '-song' : ''}${entry ? '-entry' : ''}`;
   return { id: `list-${page.id}${kind}`, title: 'Quick Settings', settings };

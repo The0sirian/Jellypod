@@ -835,7 +835,7 @@ export const searchPage: Page = {
         favId: p.id, play: playlistPlayable(p.id), open: () => playlistPage(p),
       }));
       // Albums, playlists, songs, then artists; unless an artist's name is what was typed.
-      return artistTyped(term, r.artists) ? [...artists, ...albums, ...playlists, ...songs] : [...albums, ...playlists, ...songs, ...artists];
+      return searchOrder(term, r.artists, artists, r.albums, albums, songs, playlists);
     },
   }),
 };
@@ -849,6 +849,17 @@ function artistTyped(term: string, artists: Artist[]): boolean {
     const name = plain(sortableName(a.name));
     return name.startsWith(typed) || name.split(/\s+/).some((word) => word.startsWith(typed));
   });
+}
+
+/**
+ * Albums and songs named like what was typed come first, then the other albums (holding such a song, or by such an
+ * artist), playlists and artists. Typing an artist's name puts the artists on top.
+ */
+function searchOrder(term: string, artists: Artist[], artistRows: MenuItem[], albums: { name: string }[], albumRows: MenuItem[], songs: MenuItem[], playlists: MenuItem[]): MenuItem[] {
+  const typed = plain(term.trim());
+  const named = (i: number) => plain(albums[i].name).includes(typed);
+  const rest = [...albumRows.filter((_, i) => named(i)), ...songs, ...albumRows.filter((_, i) => !named(i)), ...playlists];
+  return artistTyped(term, artists) ? [...artistRows, ...rest] : [...rest, ...artistRows];
 }
 
 const libraryMenu = (lib: Library): Page => ({
@@ -1375,9 +1386,7 @@ const offlineSearchResults = (term: string): Extract<Page, { kind: 'menu' }> => 
       thumb: art(p.imageFile ?? playlistTracks(o, p).map((t) => (t.albumId ? covers.get(t.albumId) : null)).find((f) => !!f)),
       open: () => offlinePlaylistPage(p.id, p.name),
     }));
-    return artistTyped(term, artists)
-      ? [...artistRows, ...albumRows, ...playlistRows, ...songRows]
-      : [...albumRows, ...playlistRows, ...songRows, ...artistRows];
+    return searchOrder(term, artists, artistRows, albums, albumRows, songRows, playlistRows);
   },
 });
 

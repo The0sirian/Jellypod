@@ -17,11 +17,17 @@ export const networkStore = createStore({ online: true, deviceOnline: true, wifi
 /** False when the phone has a connection but the server doesn't answer (away from the home network). */
 let serverReachable = true;
 let checking = false;
+/** The connection changed during a check, so that answer may be about the old one. */
+let recheck = false;
 
 /** One small request to the server, only when the connection changes or the app comes to the front. */
 export async function checkServer() {
   const { session } = getCurrent();
-  if (!session || checking || settingsStore.get().offlineMode || !networkStore.get().deviceOnline) return;
+  if (!session || settingsStore.get().offlineMode || !networkStore.get().deviceOnline) return;
+  if (checking) {
+    recheck = true;
+    return;
+  }
   checking = true;
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), 5000);
@@ -35,7 +41,10 @@ export async function checkServer() {
     clearTimeout(timer);
     checking = false;
     update({});
-    if (networkStore.get().online) void flushEdits().catch(() => {});
+    if (recheck) {
+      recheck = false;
+      void checkServer();
+    } else if (networkStore.get().online) void flushEdits().catch(() => {});
   }
 }
 

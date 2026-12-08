@@ -16,10 +16,13 @@ let songs: Promise<Set<string>> | null = null;
 // Anything ignored or un-ignored changes the list.
 ignoredStore.subscribe(() => { songs = null; });
 
-/** The songs of every ignored album, artist and genre. Offline: as they were the last time online. */
+/** The list as it was the last time online. */
+const kept = async () => new Set(await getKv<string[]>(KEY) ?? []);
+
+/** The songs of every ignored album, artist and genre. */
 async function collect(): Promise<Set<string>> {
   const { api, session } = getCurrent();
-  if (!api || !session || !networkStore.get().online) return new Set(await getKv<string[]>(KEY) ?? []);
+  if (!api || !session) return kept();
   const user = session.userId;
   const [albums, artists, genres] = await Promise.all([getAllAlbums(api, user), getArtists(api, user), getGenres(api, user)]);
   const out = <T extends { id: string; ignored?: boolean }>(list: T[]) => list.filter((i) => effectiveIgnored(i.id, i.ignored));
@@ -35,14 +38,14 @@ async function collect(): Promise<Set<string>> {
 
 export async function withoutIgnored(tracks: Track[]): Promise<Track[]> {
   if (!settingsStore.get().skipIgnored) return tracks;
-  songs ??= collect();
   let skip: Set<string>;
   try {
-    skip = await songs;
+    // Offline never waits for a request started while the server still seemed to be there.
+    skip = await (networkStore.get().online ? (songs ??= collect()) : kept());
   } catch (e) {
     console.warn('[ignore] list not available:', e instanceof Error ? e.message : e);
     songs = null;
-    skip = new Set(await getKv<string[]>(KEY) ?? []);
+    skip = await kept();
   }
   return tracks.filter((t) => !skip.has(t.id) && !effectiveIgnored(t.id, t.ignored) && !(t.albumId && effectiveIgnored(t.albumId)));
 }

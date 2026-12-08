@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useBatteryLevel } from 'expo-battery';
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { PanResponder, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { Battery, PauseIcon, PlayIcon, TitleBarBackground } from './drawn';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { next, playerStore, previous, seek, togglePlay } from '../../player/player';
 import { BodyShell } from './BodyShell';
+import { Glass, GlassPane } from './glass';
 import { ClickWheel, type WheelActions } from './ClickWheel';
 import { counterStore, input, navStore, closeQuickMenu, openDevices, openQuickMenu, pop, push, quickMenuStore, resetNav } from '../../core/nav';
 import { BootScreen } from './BootScreen';
@@ -111,7 +112,8 @@ export const bodySwipe = {
   },
 };
 
-export function TitleBar({ title, device, centered, tall }: { title: string; device: boolean; centered?: boolean; tall?: boolean }) {
+export function TitleBar({ title, device, centered }: { title: string; device: boolean; centered?: boolean }) {
+  const glass = useContext(Glass);
   // On Now Playing with Music Assistant set up, the title is the device shown; tapping it opens the list.
   maStore.use((s) => s.token);
   const speaker = deviceStore.use((s) => s.speaker);
@@ -130,11 +132,14 @@ export function TitleBar({ title, device, centered, tall }: { title: string; dev
   const playIcon = hasTrack ? (playing ? <PlayIcon size={12} /> : <PauseIcon size={12} />) : null;
   const count = counter ? <Text numberOfLines={1} style={[styles.counter, { color: palette.titleText }]}>{counter}</Text> : null;
 
+  const background = glass ? <GlassPane style={styles.glassShape} /> : <TitleBarBackground />;
+  const barStyle = [styles.titleBar, glass ? styles.glassBar : { borderBottomColor: palette.titleBorder }];
+
   // Equal sides keep the title in the middle, and the extra inset keeps them off rounded corners.
   if (centered) {
     return (
-      <View style={[styles.titleBar, tall && styles.tallBar, { borderBottomColor: palette.titleBorder }]}>
-        <TitleBarBackground />
+      <View style={[barStyle, styles.insetBar]}>
+        {background}
         <View style={styles.side}>{playIcon}{count}</View>
         <Text numberOfLines={1} style={[styles.title, styles.centerTitle, { color: palette.titleText }, palette.font]}>{name ? `${title} - ${name}` : title}</Text>
         <View style={[styles.side, styles.rightSide]}><Battery level={level} height={12} /></View>
@@ -143,8 +148,8 @@ export function TitleBar({ title, device, centered, tall }: { title: string; dev
   }
 
   return (
-    <View style={[styles.titleBar, { borderBottomColor: palette.titleBorder }]}>
-      <TitleBarBackground />
+    <View style={barStyle}>
+      {background}
       {switcher ? (
         <Pressable style={styles.switcher} onPress={toggleDevices} hitSlop={8} accessibilityRole="button" accessibilityLabel="Devices">
           {/* The icon says this isn't the iPhone playing. */}
@@ -231,7 +236,10 @@ const styles = StyleSheet.create({
   speakerIcon: { marginRight: 4 },
   counter: { fontSize: 12, fontWeight: '700', marginRight: 8 },
   titleIcons: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  tallBar: { height: 34, paddingHorizontal: 18 },
+  // Keeps the icons off rounded corners without making the bar taller.
+  insetBar: { paddingHorizontal: 14 },
+  glassBar: { height: 24, marginHorizontal: 8, marginTop: 6, marginBottom: 2, borderBottomWidth: 0 },
+  glassShape: { borderRadius: 12 },
   centerTitle: { textAlign: 'center' },
   side: { width: 76, flexDirection: 'row', alignItems: 'center', gap: 5 },
   rightSide: { justifyContent: 'flex-end' },

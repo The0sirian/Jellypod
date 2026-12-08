@@ -8,6 +8,7 @@ import { SudokuView } from './SudokuView';
 import type { ColorKey } from './colors';
 import { ColorPickerView } from './ColorPickerView';
 import { CoverFlowView } from './CoverFlowView';
+import { Glass } from './glass';
 import { MenuView } from './MenuView';
 import { navStore, type Page } from '../../core/nav';
 import { NowPlayingView } from './NowPlayingView';
@@ -19,7 +20,7 @@ import { ThemeKey } from './theme';
 /** How long a screen change takes. */
 const DURATION_MS = 280;
 /** Menus with `art` use the left half of the screen; the cover pane takes the right half. */
-const isHalf = (page: Page) => page.kind === 'menu' && !!page.art;
+const hasPane = (page: Page) => page.kind === 'menu' && !!page.art;
 
 interface Layer {
   page: Page;
@@ -69,6 +70,9 @@ function PageView({ page, active }: { page: Page; active: boolean }) {
  */
 export function ScreenStack() {
   const stack = navStore.use((s) => s.stack);
+  // Glass menus use the whole screen, over their own blurred cover.
+  const glass = useContext(Glass);
+  const isHalf = (page: Page) => !glass && hasPane(page);
   const top = stack[stack.length - 1];
   const [width, setWidth] = useState(0);
   const [anim] = useState(() => new Animated.Value(1));
@@ -151,9 +155,11 @@ export function ScreenStack() {
           {halves.map((l) => render(l, true))}
         </View>
       ) : null}
-      <Animated.View pointerEvents="none" style={[styles.art, { width: half, transform: [{ translateX: move([artFrom, artTo]) }] }]}>
-        <ArtPane />
-      </Animated.View>
+      {glass ? null : (
+        <Animated.View pointerEvents="none" style={[styles.art, { width: half, transform: [{ translateX: move([artFrom, artTo]) }] }]}>
+          <ArtPane />
+        </Animated.View>
+      )}
     </View>
   );
 }

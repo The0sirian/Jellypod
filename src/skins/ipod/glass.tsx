@@ -1,0 +1,16 @@
+import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
+import { createContext } from 'react';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { usePalette } from './theme';
+
+/** A skin that draws its menus and title bar as glass over a blurred cover. */
+export const Glass = createContext(false);
+
+/** A pane of Apple's Liquid Glass; before iOS 26, a see-through pane in its place. */
+export function GlassPane({ style, tint }: { style?: StyleProp<ViewStyle>; tint?: string }) {
+  const { dark } = usePalette();
+  if (isGlassEffectAPIAvailable()) {
+    return <GlassView pointerEvents="none" style={[StyleSheet.absoluteFill, style]} tintColor={tint} colorScheme={dark ? 'dark' : 'light'} />;
+  }
+  return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: tint ?? (dark ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.6)') }, style]} />;
+}

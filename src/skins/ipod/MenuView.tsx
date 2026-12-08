@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image as ExpoImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { downloadAllStore } from '../../downloads/downloadAll';
 import { downloadStore } from '../../downloads/manager';
@@ -11,6 +11,7 @@ import { effectiveFavorite, favoriteStore } from '../../core/favorites';
 import { busyStore, counterStore, getPageData, highlightStore, navStore, push, registerInput, reloadStore, setPageData, setScroll, setSelection, type MenuItem, type Page } from '../../core/nav';
 import { effectiveIgnored, ignoredStore } from '../../core/ignored';
 import { resumeStore } from '../../core/resume';
+import { Glass, GlassPane } from './glass';
 import { LetterBadge, indexChar, useFastScroll } from './LetterBadge';
 import { settingsStore } from '../../core/settings';
 import { ipodSettingsStore } from './settings';
@@ -21,6 +22,7 @@ type MenuPage = Extract<Page, { kind: 'menu' }>;
 
 export function MenuView({ page, active }: { page: MenuPage; active: boolean }) {
   const { styles, palette } = useThemedStyles(makeStyles);
+  const glass = useContext(Glass);
   // Data loaded on an earlier visit shows at once (no "Loading…" when you come back); it is still refreshed.
   const cached = getPageData(page.id);
   const [data, setData] = useState<unknown>(cached);
@@ -193,7 +195,7 @@ export function MenuView({ page, active }: { page: MenuPage; active: boolean }) 
   const zoneRef = useRef<React.ComponentRef<typeof View>>(null);
 
   return (
-    <View style={styles.container} onLayout={(e) => setHeight(e.nativeEvent.layout.height)} {...dragResponder.panHandlers}>
+    <View style={[styles.container, glass && styles.clear]} onLayout={(e) => setHeight(e.nativeEvent.layout.height)} {...dragResponder.panHandlers}>
       {loading ? (
         <View style={styles.center}><ActivityIndicator color={palette.spinner} /><Text style={styles.muted}>Loading…</Text></View>
       ) : error ? (
@@ -217,11 +219,13 @@ export function MenuView({ page, active }: { page: MenuPage; active: boolean }) 
                     { height: rowHeight },
                     rich && !item.header && styles.richRow,
                     item.header && styles.headerRow,
+                    glass && styles.glassRow,
                     item.groupEnd && styles.groupEnd,
                     item.indent && styles.indent,
                   ]}
                 >
-                  {hi ? <LinearGradient colors={palette.highlight} style={StyleSheet.absoluteFill} /> : null}
+                  {!hi ? null : glass ? <GlassPane style={styles.glassShape} tint={palette.highlight[1]} />
+                    : <LinearGradient colors={palette.highlight} style={StyleSheet.absoluteFill} />}
                   {rich && !item.header ? <Thumb uri={item.thumb} size={rowHeight} palette={palette} /> : null}
                   {item.icon ? <Ionicons name={item.icon} size={17} color={color} style={styles.rowIcon} /> : null}
                   {rich && !item.header ? (
@@ -251,7 +255,7 @@ export function MenuView({ page, active }: { page: MenuPage; active: boolean }) 
             })}
           </View>
           {showScrollbar ? (
-            <View style={styles.scrollTrack}>
+            <View style={[styles.scrollTrack, glass && styles.glassTrack]}>
               <View style={[styles.scrollThumb, { height: thumbHeight, top: thumbTop }]} />
             </View>
           ) : null}
@@ -350,6 +354,10 @@ function Thumb({ uri, size, palette }: { uri?: string | null; size: number; pale
 
 const makeStyles = (p: Palette) => StyleSheet.create({
   container: { flex: 1, backgroundColor: p.bg },
+  clear: { backgroundColor: 'transparent' },
+  glassRow: { marginHorizontal: 6, borderRadius: 13, overflow: 'hidden', borderBottomWidth: 0, backgroundColor: 'transparent' },
+  glassShape: { borderRadius: 13 },
+  glassTrack: { width: 6, borderLeftWidth: 0, backgroundColor: 'transparent' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 12, gap: 8 },
   muted: { color: p.muted, textAlign: 'center' },
   row: { height: screen.rowHeight, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 },

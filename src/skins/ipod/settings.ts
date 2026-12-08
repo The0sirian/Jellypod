@@ -34,6 +34,8 @@ export interface IpodSettings {
   /** Modern skin: how round the screen is, and where its title sits. */
   modernCorners: 'round' | 'classic';
   modernTitle: 'left' | 'center';
+  /** Modern skin: Liquid Glass menus. */
+  modernGlass: boolean;
 }
 
 const KEY = 'jellypod.skin.ipod';
@@ -42,7 +44,7 @@ const APP_KEY = 'jellypod.settings';
 
 export const ipodSettingsStore = createStore<IpodSettings>({
   bodyColor: DEFAULT_BODY, clicker: 'vibration', uiTheme: 'light', nowPlayingTheme: 'light', coverFlowTheme: 'dark',
-  textScroll: 'loop', textureStrength: 1, modernCorners: 'round', modernTitle: 'left', parallax: false, accentColor: '', wheelColor: '', centerColor: '', labelColor: '',
+  textScroll: 'loop', textureStrength: 1, modernCorners: 'round', modernTitle: 'left', modernGlass: true, parallax: false, accentColor: '', wheelColor: '', centerColor: '', labelColor: '',
 });
 
 let loading: Promise<void> | null = null;

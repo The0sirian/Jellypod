@@ -11,10 +11,12 @@ import { makeBodyTheme } from '../ipod/colors';
 import { bodySwipe, onWheelTouch, swipeBack, TitleBar, wheelActions } from '../ipod/IPod';
 import { CoverLayout } from '../ipod/NowPlayingView';
 import { QuickMenu } from '../ipod/QuickMenu';
+import { Glass } from '../ipod/glass';
 import { ScreenStack } from '../ipod/ScreenStack';
 import { ipodSettingsStore, loadIpodSettings } from '../ipod/settings';
 import { usePalette } from '../ipod/theme';
 import { useTiltSensor } from '../ipod/tilt';
+import { Backdrop } from './Backdrop';
 
 const BEZEL = 6;
 
@@ -27,6 +29,7 @@ export function ModernPod() {
   const round = ipodSettingsStore.use((s) => s.modernCorners) === 'round';
   const centered = ipodSettingsStore.use((s) => s.modernTitle) === 'center';
   const palette = usePalette();
+  const glass = ipodSettingsStore.use((s) => s.modernGlass);
 
   useTiltSensor();
 
@@ -50,10 +53,12 @@ export function ModernPod() {
       <View style={styles.body} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
         {size.h > 0 && page ? (
           <CoverLayout.Provider value>
+          <Glass.Provider value={glass}>
             <View {...swipeBack.panHandlers} style={[styles.bezel, !round && styles.classicBezel, { width: side, height: side }]}>
               <View style={[styles.screen, !round && styles.classicScreen, { backgroundColor: palette.bg }]}>
+                {glass ? <Backdrop /> : null}
                 {/* The cover fills Now Playing; the device switch is drawn on it. */}
-                {page.kind === 'nowPlaying' ? null : <TitleBar title={page.title} device={false} centered={centered} tall={round} />}
+                {page.kind === 'nowPlaying' ? null : <TitleBar title={page.title} device={false} centered={centered} />}
                 <ScreenStack />
                 <QuickMenu />
               </View>
@@ -63,6 +68,7 @@ export function ModernPod() {
                 <ClickWheel size={wheel} actions={wheelActions} />
               </View>
             </View>
+          </Glass.Provider>
           </CoverLayout.Provider>
         ) : null}
       </View>
@@ -75,7 +81,7 @@ const styles = StyleSheet.create({
   body: { flex: 1 },
   bezel: { alignSelf: 'center', backgroundColor: '#050505', borderRadius: 22, padding: BEZEL },
   screen: { flex: 1, overflow: 'hidden', borderRadius: 22 - BEZEL },
-  classicBezel: { borderRadius: 10, padding: 7 },
+  classicBezel: { borderRadius: 10 },
   classicScreen: { borderRadius: 0 },
   wheelArea: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 });

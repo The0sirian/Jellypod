@@ -99,7 +99,7 @@ Now Playing's title is the device shown (iPhone or a speaker): tap it, or hold *
 ## Skins and settings
 
 **Modern** (App Settings → Skin): the iPod with a large square display; on Now Playing the cover fills it, with the song,
-artist and progress bar on top. It shares the iPod's colours, accent and theme, and Settings has Screen Corners (round or
+artist and progress bar on top. It shares the iPod's colours, accent and theme, and Settings has Liquid Glass (on or off), Screen Corners (round or
 classic) and Title (left or centred).
 
 **Design your own:** open `tools/skin-builder.html` in a browser, arrange it, and save the `.jellyskin.json` file. The app

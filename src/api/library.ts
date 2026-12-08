@@ -179,6 +179,17 @@ export async function searchLibrary(api: Api, userId: string, term: string): Pro
   };
 }
 
+/** The server only matches names, so albums by a found artist or holding a found song are added after those. */
+export async function withRelatedAlbums(api: Api, userId: string, r: SearchResults): Promise<SearchResults> {
+  const songAlbums = [...new Set(r.tracks.map((t) => t.albumId).filter((id): id is string => !!id))];
+  const [byArtist, bySong] = await Promise.all([
+    Promise.all(r.artists.map((a) => getAlbums(api, userId, { artistId: a.id }))),
+    getItemsByIds(api, userId, songAlbums),
+  ]);
+  const all = [...r.albums, ...byArtist.flat(), ...bySong.map(toAlbum)];
+  return { ...r, albums: [...new Map(all.map((a) => [a.id, a])).values()] };
+}
+
 /** Audio playlists. Jellyfin keeps playlists in their own library, so they aren't under the music library id. */
 export async function getPlaylists(api: Api, userId: string): Promise<Playlist[]> {
   const res = await getLibraryApi(api).getItems({

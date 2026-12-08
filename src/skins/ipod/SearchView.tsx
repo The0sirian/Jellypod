@@ -54,7 +54,7 @@ export function SearchView({ page, active }: { page: SearchPage; active: boolean
         ) : (
           <View style={styles.hint}>
             <Text style={styles.hintText}>
-              {query.trim().length === 0 ? 'Type to search your downloads' : `Type at least ${MIN_CHARS} characters`}
+              {query.trim().length === 0 ? 'Type to search' : `Type at least ${MIN_CHARS} characters`}
             </Text>
           </View>
         )}

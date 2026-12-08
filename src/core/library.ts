@@ -128,6 +128,11 @@ export async function playlistTracks(id: string): Promise<Art<Track>[]> {
 export const recent = async (n = 30) => recentlyAdded(await albums(), n);
 
 export async function search(term: string): Promise<{ artists: Art<Artist>[]; albums: Art<Album>[]; tracks: Art<Track>[] }> {
+  if (online()) {
+    const { client, user } = authed();
+    const r = await api.withRelatedAlbums(client, user, await api.searchLibrary(client, user, term));
+    return { artists: remote(r.artists, 120), albums: remote(r.albums, 120), tracks: remote(r.tracks, 120) };
+  }
   const l = await local();
   return {
     artists: artistsOf(l.albums, new Set()).filter((a) => matches(a.name, term))

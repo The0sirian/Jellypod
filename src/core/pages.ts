@@ -1,6 +1,6 @@
 import { Alert } from 'react-native';
 import { router } from 'expo-router';
-import { getAlbum, getAlbums, getAlbumTracks, getArtists, getGenres, getLibraries, getPlaylists, getPlaylistTracks, getRandomAlbum, getSongs, getTrackArtist, getInstantMix, getMostPlayed, addToPlaylist, createPlaylist, removeFromPlaylist } from '../api/library';
+import { getAlbum, getAlbums, getAllAlbums, getAlbumTracks, getArtists, getGenres, getLibraries, getPlaylists, getPlaylistTracks, getRandomAlbum, getSongs, getTrackArtist, getInstantMix, getMostPlayed, addToPlaylist, createPlaylist, removeFromPlaylist, searchLibrary, withRelatedAlbums, type SearchResults } from '../api/library';
 import { fuzzyFind } from './fuzzy';
 import { searchAlbums } from './searchAlbums';
 import { ignoredStore } from './ignored';
@@ -788,9 +788,56 @@ const SONG_KIND = { icon: 'musical-note', label: 'Song' } as const;
 
 const PLAYLIST_KIND = { icon: 'list', label: 'Playlist' } as const;
 
+/** Names to compare a misspelled search with: fetched the first time it is needed, kept until the app closes. */
+let names: { user: string; all: Promise<SearchResults> } | null = null;
+
+async function closeMatches(term: string): Promise<SearchResults> {
+  const { api, session } = authed();
+  const user = session.userId;
+  if (names?.user !== user) {
+    const all = Promise.all([getArtists(api, user), getAllAlbums(api, user), getSongs(api, user, {}), getPlaylists(api, user)])
+      .then(([artists, albums, tracks, playlists]) => ({ artists, albums, tracks, playlists }));
+    names = { user, all };
+    all.catch(() => { names = null; });
+  }
+  const all = await names.all;
+  const near = <T extends { name: string }>(list: T[], limit: number) => fuzzyFind(list, (i) => i.name, term, limit);
+  return { artists: near(all.artists, 20), albums: near(all.albums, 30), tracks: near(all.tracks, 50), playlists: near(all.playlists, 20) };
+}
+
 export const searchPage: Page = {
   kind: 'search', id: 'search', title: 'Search',
-  results: (term) => offlineSearchResults(term),
+  results: (term) => (!networkStore.get().online ? offlineSearchResults(term) : {
+    kind: 'menu', id: `search-${term}`, title: 'Search', empty: 'No results', rich: true,
+    load: async () => {
+      const { api, session } = authed();
+      const found = await searchLibrary(api, session.userId, term);
+      return Object.values(found).some((list) => list.length) ? withRelatedAlbums(api, session.userId, found) : closeMatches(term);
+    },
+    items: (r: SearchResults) => {
+      const { session } = authed();
+      const art = (id?: string) => (id ? imageUrl(session, id, 160) : null);
+      const artists: MenuItem[] = r.artists.map((a) => ({
+        key: `artist-${a.id}`, label: a.name, subtitle: 'Artist', kind: ARTIST_KIND, thumb: art(a.imageItemId), favId: a.id, ignoreId: a.id, ignored: a.ignored, favorite: a.favorite,
+        open: () => albumsPage({ artistId: a.id }, a.name),
+      }));
+      const albums: MenuItem[] = r.albums.map((a) => ({
+        key: `album-${a.id}`, label: a.name, subtitle: a.artist || 'Album', kind: ALBUM_KIND, thumb: art(a.imageItemId), favId: a.id, ignoreId: a.id, ignored: a.ignored, favorite: a.favorite, albumId: a.id,
+        open: () => albumPage(a.id, a.name),
+      }));
+      // Songs play from the one you pick, onwards through the other matches.
+      const songs: MenuItem[] = r.tracks.map((t, i) => ({
+        key: `song-${t.id}`, label: t.name, subtitle: t.artist || 'Song', kind: SONG_KIND, thumb: art(t.imageItemId), favId: t.id, ignoreId: t.id, ignored: t.ignored, favorite: t.favorite, track: t,
+        action: () => playAndShow(r.tracks, i),
+      }));
+      const playlists: MenuItem[] = r.playlists.map((p) => ({
+        key: `playlist-${p.id}`, label: p.name, subtitle: 'Playlist', kind: PLAYLIST_KIND, thumb: art(p.imageItemId),
+        favId: p.id, play: playlistPlayable(p.id), open: () => playlistPage(p),
+      }));
+      // Albums, playlists, songs, then artists; unless an artist's name is what was typed.
+      return artistTyped(term, r.artists) ? [...artists, ...albums, ...playlists, ...songs] : [...albums, ...playlists, ...songs, ...artists];
+    },
+  }),
 };
 
 const plain = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -1290,7 +1337,7 @@ const offlinePlaylistPage = (playlistId: string, title: string): Page => ({
   },
 });
 
-/** Search: the downloaded artists, albums, songs and playlists. Nothing is asked of the server. */
+/** Search without the server: the downloaded artists, albums, songs and playlists. */
 const offlineSearchResults = (term: string): Extract<Page, { kind: 'menu' }> => ({
   kind: 'menu', id: `search-${term}`, title: 'Search', empty: 'No results', rich: true,
   load: loadOffline,

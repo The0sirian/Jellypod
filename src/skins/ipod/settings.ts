@@ -31,6 +31,9 @@ export interface IpodSettings {
   parallax: boolean;
   /** Body grain, 0 (smooth) to 1 (full). */
   textureStrength: number;
+  /** Modern skin: how round the screen is, and where its title sits. */
+  modernCorners: 'round' | 'classic';
+  modernTitle: 'left' | 'center';
 }
 
 const KEY = 'jellypod.skin.ipod';
@@ -39,7 +42,7 @@ const APP_KEY = 'jellypod.settings';
 
 export const ipodSettingsStore = createStore<IpodSettings>({
   bodyColor: DEFAULT_BODY, clicker: 'vibration', uiTheme: 'light', nowPlayingTheme: 'light', coverFlowTheme: 'dark',
-  textScroll: 'loop', textureStrength: 1, parallax: false, accentColor: '', wheelColor: '', centerColor: '', labelColor: '',
+  textScroll: 'loop', textureStrength: 1, modernCorners: 'round', modernTitle: 'left', parallax: false, accentColor: '', wheelColor: '', centerColor: '', labelColor: '',
 });
 
 let loading: Promise<void> | null = null;

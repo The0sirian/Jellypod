@@ -92,6 +92,8 @@ export interface BodyTheme {
   /** The grain on the centre button, which is the same material as the body. */
   centerTextureOpacity: number;
   centerBorder: string;
+  /** The light caught by the lower rim of the dished centre button. */
+  centerRim: string;
   label: string;
   /** Status bar text colour that reads on this body. */
   statusBar: 'light' | 'dark';
@@ -114,22 +116,23 @@ export function makeBodyTheme(color: string, parts: Parts = {}): BodyTheme {
   const whiteWheel = lum > 0.55 || s > 0.3;
   const body: [string, string] = [mix(color, '#ffffff', 0.1), mix(color, '#000000', 0.22)];
 
+  // Nearly flat, and on a dark body clearly darker than it, so the ring stands out.
   const wheel: [string, string] = parts.wheelColor
-    ? [mix(parts.wheelColor, '#ffffff', 0.08), mix(parts.wheelColor, '#000000', 0.08)]
-    : whiteWheel ? ['#ffffff', '#e9e9ec'] : [mix(color, '#ffffff', 0.08), mix(color, '#000000', 0.08)];
-  // The centre is the body's own material: the stretch of the body's gradient that lies at the wheel's height.
+    ? [mix(parts.wheelColor, '#ffffff', 0.02), mix(parts.wheelColor, '#000000', 0.02)]
+    : whiteWheel ? ['#fcfdfe', '#f5f7f8'] : [mix(color, '#000000', 0.38), mix(color, '#000000', 0.43)];
+  // The centre is the body's own material, dished: shaded at the top, lit at the bottom.
   const centerColor = parts.centerColor || color;
-  const top = mix(centerColor, '#ffffff', 0.1);
-  const bottom = mix(centerColor, '#000000', 0.22);
+  const lightCenter = luminance(centerColor) > 0.55;
   const lightWheel = parts.wheelColor ? luminance(parts.wheelColor) > 0.55 : whiteWheel;
 
   return {
     body,
     wheel,
-    wheelBorder: mix(parts.wheelColor || color, '#000000', parts.wheelColor || whiteWheel ? 0.25 : 0.35),
-    center: [mix(top, bottom, 0.6), mix(top, bottom, 0.85)],
+    wheelBorder: mix(parts.wheelColor || color, '#000000', parts.wheelColor || whiteWheel ? 0.3 : 0.75),
+    center: [mix(centerColor, '#000000', lightCenter ? 0.18 : 0.08), mix(centerColor, '#ffffff', lightCenter ? 0.2 : 0.12)],
     centerTextureOpacity: grain(centerColor),
-    centerBorder: mix(centerColor, '#000000', 0.35),
+    centerBorder: mix(centerColor, '#000000', lightCenter ? 0.3 : 0.7),
+    centerRim: `rgba(255,255,255,${lightCenter ? 0.9 : 0.2})`,
     label: parts.labelColor || (lightWheel ? '#a2a6ad' : '#d8d8dc'),
     statusBar: lum > 0.55 ? 'dark' : 'light',
     textureOpacity: grain(color),

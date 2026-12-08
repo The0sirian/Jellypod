@@ -210,6 +210,12 @@ export function usePalette(): Palette {
   return own ?? chosen;
 }
 
+/** For things drawn over a darkened cover: dark whatever the theme says, still with the chosen accent. */
+export function useDarkPalette(): Palette {
+  const accent = ipodSettingsStore.use((s) => s.accentColor);
+  return useMemo(() => (accent ? withAccent(darkPalette, accent) : darkPalette), [accent]);
+}
+
 /** The palette with the chosen colour wherever the original is blue. */
 function withAccent(p: Palette, color: string): Palette {
   const text = p.dark ? mix(color, '#ffffff', 0.3) : mix(color, '#000000', 0.12);

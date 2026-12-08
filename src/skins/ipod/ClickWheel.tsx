@@ -207,6 +207,8 @@ export function ClickWheel({ size, actions, colors, plain, children }: {
           resizeMode="repeat"
           style={{ position: 'absolute', left: 0, top: 0, width: centerSize, height: centerSize, opacity: theme.centerTextureOpacity * settings.textureStrength }}
         />
+        {/* A skin with its own colours draws its own button. */}
+        {colors ? null : <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.rim, { borderRadius: centerSize / 2, borderBottomColor: theme.centerRim }]} />}
       </Pressable>
     </View>
   );
@@ -218,4 +220,5 @@ const styles = StyleSheet.create({
   side: { position: 'absolute', top: 0, bottom: 0, justifyContent: 'center' },
   bottom: { position: 'absolute', flexDirection: 'row' },
   center: { borderWidth: 1, overflow: 'hidden' },
+  rim: { borderWidth: 1, borderColor: 'transparent' },
 });

@@ -22,7 +22,7 @@ import { GroupVolume } from './GroupVolume';
 import { cycleDevice, deviceStore, preloadNeighbours, refreshSpeakers, seenState, setMemberVolume, speakerControls, watchSpeaker } from '../../core/devices';
 import { speakerPosition } from '../../core/speakerState';
 import { tilt } from './tilt';
-import { usePalette, useThemedStyles, type Palette } from './theme';
+import { PaletteOverride, useDarkPalette, usePalette, useThemedStyles, type Palette } from './theme';
 
 type Mode = 'progress' | 'group' | 'volume' | 'scrub' | 'shuffle' | 'repeat';
 const SHUFFLE_CHOICES = [{ value: false, label: 'Off' }, { value: true, label: 'On' }];
@@ -45,8 +45,15 @@ let lastBox = { w: 0, h: 0 };
 /** A skin that draws Now Playing as the full cover, with everything else on top of it. */
 export const CoverLayout = createContext(false);
 
-/** While swiping to another player both cards are drawn, side by side, and move together. */
 export function NowPlayingView({ active }: { active: boolean }) {
+  const full = useContext(CoverLayout);
+  const dark = useDarkPalette();
+  const cards = <PlayerCards active={active} />;
+  return full ? <PaletteOverride.Provider value={dark}>{cards}</PaletteOverride.Provider> : cards;
+}
+
+/** While swiping to another player both cards are drawn, side by side, and move together. */
+function PlayerCards({ active }: { active: boolean }) {
   const { width } = useWindowDimensions();
   const [w, setW] = useState(width);
   const palette = usePalette();

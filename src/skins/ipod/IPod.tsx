@@ -1,13 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useBatteryLevel } from 'expo-battery';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
-import { Image, PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent } from 'react-native';
+import { PanResponder, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { Battery, PauseIcon, PlayIcon, TitleBarBackground } from './drawn';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { next, playerStore, previous, seek, togglePlay } from '../../player/player';
-import { BODY_TEXTURE, ClickWheel, type WheelActions } from './ClickWheel';
+import { BodyShell } from './BodyShell';
+import { ClickWheel, type WheelActions } from './ClickWheel';
 import { counterStore, input, navStore, closeQuickMenu, openDevices, openQuickMenu, pop, push, quickMenuStore, resetNav } from '../../core/nav';
 import { BootScreen } from './BootScreen';
 import { QuickMenu, canOpenQuickMenu } from './QuickMenu';
@@ -111,7 +111,7 @@ export const bodySwipe = {
   },
 };
 
-export function TitleBar({ title, device }: { title: string; device: boolean }) {
+export function TitleBar({ title, device, centered, tall }: { title: string; device: boolean; centered?: boolean; tall?: boolean }) {
   // On Now Playing with Music Assistant set up, the title is the device shown; tapping it opens the list.
   maStore.use((s) => s.token);
   const speaker = deviceStore.use((s) => s.speaker);
@@ -127,6 +127,21 @@ export function TitleBar({ title, device }: { title: string; device: boolean }) 
   const counter = counterStore.use((s) => s.text);
   const palette = usePalette();
 
+  const playIcon = hasTrack ? (playing ? <PlayIcon size={12} /> : <PauseIcon size={12} />) : null;
+  const count = counter ? <Text numberOfLines={1} style={[styles.counter, { color: palette.titleText }]}>{counter}</Text> : null;
+
+  // Equal sides keep the title in the middle, and the extra inset keeps them off rounded corners.
+  if (centered) {
+    return (
+      <View style={[styles.titleBar, tall && styles.tallBar, { borderBottomColor: palette.titleBorder }]}>
+        <TitleBarBackground />
+        <View style={styles.side}>{playIcon}{count}</View>
+        <Text numberOfLines={1} style={[styles.title, styles.centerTitle, { color: palette.titleText }, palette.font]}>{name ? `${title} - ${name}` : title}</Text>
+        <View style={[styles.side, styles.rightSide]}><Battery level={level} height={12} /></View>
+      </View>
+    );
+  }
+
   return (
     <View style={[styles.titleBar, { borderBottomColor: palette.titleBorder }]}>
       <TitleBarBackground />
@@ -140,9 +155,9 @@ export function TitleBar({ title, device }: { title: string; device: boolean }) 
         <Text numberOfLines={1} style={[styles.title, { color: palette.titleText }, palette.font]}>{name ? `${title} - ${name}` : title}</Text>
       )}
       {/* Which item of the list is highlighted, e.g. "12 / 340". */}
-      {counter ? <Text numberOfLines={1} style={[styles.counter, { color: palette.titleText }]}>{counter}</Text> : null}
+      {count}
       <View style={styles.titleIcons}>
-        {hasTrack ? (playing ? <PlayIcon size={12} /> : <PauseIcon size={12} />) : null}
+        {playIcon}
         <Battery level={level} height={12} />
       </View>
     </View>
@@ -154,8 +169,6 @@ export function IPod() {
   const stack = navStore.use((s) => s.stack);
   const theme = makeBodyTheme(ipodSettingsStore.use((s) => s.bodyColor));
   const palette = usePalette();
-  const textureStrength = ipodSettingsStore.use((s) => s.textureStrength);
-  const { width: winW, height: winH } = useWindowDimensions();
   const [size, setSize] = useState({ w: 0, h: 0 });
 
   useTiltSensor();
@@ -176,16 +189,7 @@ export function IPod() {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 8 }]}>
-      {/* The body fills the whole phone, behind the status bar and home indicator too. */}
-      <LinearGradient colors={theme.body} style={StyleSheet.absoluteFill} />
-      {/* Fine grain over the body colour, tiled. Explicit pixel sizes: percentage/fill sizing
-          is what made React Native's Image draw sprites at their native size before. */}
-      <Image
-        source={BODY_TEXTURE}
-        resizeMode="repeat"
-        pointerEvents="none"
-        style={{ position: 'absolute', left: 0, top: 0, width: winW, height: winH, opacity: theme.textureOpacity * textureStrength }}
-      />
+      <BodyShell />
       <StatusBar style={theme.statusBar} />
       <View style={styles.body} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
         {size.h > 0 && page ? (
@@ -227,5 +231,9 @@ const styles = StyleSheet.create({
   speakerIcon: { marginRight: 4 },
   counter: { fontSize: 12, fontWeight: '700', marginRight: 8 },
   titleIcons: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  tallBar: { height: 34, paddingHorizontal: 18 },
+  centerTitle: { textAlign: 'center' },
+  side: { width: 76, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  rightSide: { justifyContent: 'flex-end' },
   wheelArea: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 });

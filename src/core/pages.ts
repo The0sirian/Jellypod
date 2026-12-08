@@ -2,6 +2,7 @@ import { Alert } from 'react-native';
 import { router } from 'expo-router';
 import { getAlbum, getAlbums, getAlbumTracks, getArtists, getGenres, getLibraries, getPlaylists, getPlaylistTracks, getRandomAlbum, getSongs, getTrackArtist, getInstantMix, getMostPlayed, addToPlaylist, createPlaylist, removeFromPlaylist } from '../api/library';
 import { fuzzyFind } from './fuzzy';
+import { searchAlbums } from './searchAlbums';
 import { ignoredStore } from './ignored';
 import { editPlaylist } from '../sync/edits';
 import { isLocalPlaylist } from '../sync/editQueue';
@@ -1303,7 +1304,7 @@ const offlineSearchResults = (term: string): Extract<Page, { kind: 'menu' }> => 
       const exact = list.filter((i) => plain(name(i)).includes(typed));
       return exact.length ? exact : fuzzyFind(list, name, term, 20);
     };
-    const albums = find(allAlbums, (a) => a.name);
+    const albums = searchAlbums(allAlbums, o.tracks, typed, plain, () => fuzzyFind(allAlbums, (a) => a.name, term, 20));
     const tracks = find(o.tracks, (t) => t.name);
     const artistNames = find([...new Set(allAlbums.map((a) => a.artist).filter(Boolean))], (n) => n);
     const playlists = find(withSongs, (p) => p.name);

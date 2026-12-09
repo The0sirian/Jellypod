@@ -70,6 +70,7 @@ export function MenuView({ page, active }: { page: MenuPage; active: boolean }) 
   // plain rows have a fixed height and as many fit as there is room for.
   const rich = !!page.rich;
   const rowHeight = rich ? height / RICH_VISIBLE : screen.rowHeight;
+  const tiles = rich && glass;
   const visible = rich ? RICH_VISIBLE : Math.max(1, Math.floor(height / screen.rowHeight));
   const selected = Math.min(sel, Math.max(0, items.length - 1));
 
@@ -218,18 +219,19 @@ export function MenuView({ page, active }: { page: MenuPage; active: boolean }) 
                   onPress={() => { setSelection(page.id, index); void activate(item); }}
                   style={[
                     styles.row,
-                    { height: rowHeight },
+                    { height: tiles ? rowHeight - TILE_GAP : rowHeight },
                     rich && !item.header && styles.richRow,
                     item.header && styles.headerRow,
                     glass && styles.glassRow,
                     item.groupEnd && styles.groupEnd,
                     item.indent && styles.indent,
                     faded && { opacity: 0.5 },
+                    tiles && !item.header && { marginHorizontal: TILE_GAP, marginBottom: TILE_GAP, borderRadius: 10 },
                   ]}
                 >
-                  {!hi ? null : glass ? <GlassPane style={styles.glassShape} tint={palette.highlight[1]} />
+                  {!hi ? null : glass ? <GlassPane style={[styles.glassShape, tiles && { borderRadius: 10 }]} tint={palette.highlight[1]} />
                     : <LinearGradient colors={palette.highlight} style={StyleSheet.absoluteFill} />}
-                  {rich && !item.header ? <Thumb uri={item.thumb} size={rowHeight - 4} palette={palette} round={glass} /> : null}
+                  {rich && !item.header ? <Thumb uri={item.thumb} size={tiles ? rowHeight - TILE_GAP : rowHeight - 4} palette={palette} tiles={tiles} /> : null}
                   {item.icon ? <Ionicons name={item.icon} size={17} color={color} style={styles.rowIcon} /> : null}
                   {rich && !item.header ? (
                     <View style={styles.richText}>
@@ -279,6 +281,8 @@ export function MenuView({ page, active }: { page: MenuPage; active: boolean }) 
 }
 
 const RICH_VISIBLE = 4;
+/** Glass lists of covers: the same gap on every side of the screen and between the covers. */
+const TILE_GAP = 8;
 
 /** What the finger-drag handler needs from the list that is on screen. */
 interface DragHooks {
@@ -343,9 +347,9 @@ const scrollbarResponder = (() => {
 })();
 
 /** Cover thumbnail, a little smaller than its row so neighbouring covers don't touch. */
-function Thumb({ uri, size, palette, round }: { uri?: string | null; size: number; palette: Palette; round?: boolean }) {
+function Thumb({ uri, size, palette, tiles }: { uri?: string | null; size: number; palette: Palette; tiles?: boolean }) {
   return (
-    <View style={{ width: size, height: size, margin: 2, borderRadius: round ? 6 : 0, overflow: 'hidden', backgroundColor: palette.placeholderBg, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: size, height: size, margin: tiles ? 0 : 2, borderRadius: tiles ? 10 : 0, overflow: 'hidden', backgroundColor: palette.placeholderBg, alignItems: 'center', justifyContent: 'center' }}>
       {uri ? (
         <ExpoImage source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="disk" />
       ) : (

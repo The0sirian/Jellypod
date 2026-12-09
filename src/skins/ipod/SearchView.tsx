@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import { Keyboard, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Glass, GlassPane } from './glass';
 import { MenuView } from './MenuView';
 import type { Page } from '../../core/nav';
 import { useThemedStyles, type Palette } from './theme';
@@ -17,6 +18,7 @@ const MIN_CHARS = 2;
  */
 export function SearchView({ page, active }: { page: SearchPage; active: boolean }) {
   const { styles, palette } = useThemedStyles(makeStyles);
+  const glass = useContext(Glass);
   const [query, setQuery] = useState('');
   const [term, setTerm] = useState('');
 
@@ -29,8 +31,9 @@ export function SearchView({ page, active }: { page: SearchPage; active: boolean
   const results = useMemo(() => (term.length >= MIN_CHARS ? page.results(term) : null), [page, term]);
 
   return (
-    <View style={styles.container}>
-      <View style={styles.inputRow}>
+    <View style={[styles.container, glass && styles.clear]}>
+      <View style={[styles.inputRow, glass && styles.glassInput]}>
+        {glass ? <GlassPane style={styles.glassShape} /> : null}
         <Ionicons name="search" size={16} color={palette.inputIcon} />
         <TextInput
           style={styles.input}
@@ -65,6 +68,9 @@ export function SearchView({ page, active }: { page: SearchPage; active: boolean
 
 const makeStyles = (p: Palette) => StyleSheet.create({
   container: { flex: 1, backgroundColor: p.bg },
+  clear: { backgroundColor: 'transparent' },
+  glassInput: { marginHorizontal: 6, marginTop: 8, marginBottom: 4, borderRadius: 16, borderBottomWidth: 0, backgroundColor: 'transparent', overflow: 'hidden' },
+  glassShape: { borderRadius: 16 },
   inputRow: {
     height: 32, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8,
     backgroundColor: p.inputBg, borderBottomWidth: 2, borderBottomColor: p.actionLine,

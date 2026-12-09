@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Speaker } from '../../core/musicAssistant';
 import type { Track } from '../../api/types';
@@ -10,6 +10,7 @@ import {
   next,
 } from '../../player/player';
 import { TitleBarBackground } from './drawn';
+import { Glass, GlassPane } from './glass';
 import { downloadStore } from '../../downloads/manager';
 import { ignoredStore, loadIgnored, toggleIgnored } from '../../core/ignored';
 import { effectiveFavorite, favoriteStore, toggleFavorite } from '../../core/favorites';
@@ -404,6 +405,7 @@ export function QuickMenu() {
 
 function QuickMenuPanel({ context }: { context: QuickContext }) {
   const { styles, palette } = useThemedStyles(makeStyles);
+  const glass = useContext(Glass);
   const [selected, setSelected] = useState(context.start ?? 0);
   // A list longer than the screen shows the rows around the highlighted one.
   const [height, setHeight] = useState(0);
@@ -438,17 +440,19 @@ function QuickMenuPanel({ context }: { context: QuickContext }) {
   return (
     <Pressable style={styles.backdrop} onPress={closeQuickMenu} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
       {/* Inner Pressable swallows taps so tapping the panel doesn't close it. */}
-      <Pressable style={styles.panel} onPress={() => {}}>
-        <View style={styles.header}>
-          <TitleBarBackground />
+      <Pressable style={[styles.panel, glass && styles.glassPanel]} onPress={() => {}}>
+        {glass ? <GlassPane style={styles.glassShape} /> : null}
+        <View style={[styles.header, glass && styles.glassHeader]}>
+          {glass ? null : <TitleBarBackground />}
           <Text style={styles.headerText}>{context.title}</Text>
         </View>
         {context.settings.slice(first, first + fits).map((item, at) => {
           const i = first + at;
           const hi = i === selected;
           return (
-            <Pressable key={item.key} style={[styles.row, { height: rowHeight }]} onPress={() => { setSelected(i); item.next(); }}>
-              {hi ? <LinearGradient colors={palette.highlight} style={StyleSheet.absoluteFill} /> : null}
+            <Pressable key={item.key} style={[styles.row, { height: rowHeight }, glass && styles.glassRow]} onPress={() => { setSelected(i); item.next(); }}>
+              {!hi ? null : glass ? <GlassPane style={styles.glassRowShape} tint={palette.highlight[1]} />
+                : <LinearGradient colors={palette.highlight} style={StyleSheet.absoluteFill} />}
               {item.thumb !== undefined ? (
                 <View style={styles.thumb}>
                   {item.thumb ? <Image source={{ uri: item.thumb }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="disk" />
@@ -472,6 +476,11 @@ const makeStyles = (p: Palette) => StyleSheet.create({
     width: '80%', backgroundColor: p.bg, overflow: 'hidden',
     borderWidth: 1, borderColor: p.panelBorder,
   },
+  glassPanel: { backgroundColor: 'transparent', borderWidth: 0, borderRadius: 20, paddingBottom: 6 },
+  glassShape: { borderRadius: 20 },
+  glassHeader: { borderBottomWidth: 0, height: 28 },
+  glassRow: { marginHorizontal: 6, borderRadius: 13, overflow: 'hidden' },
+  glassRowShape: { borderRadius: 13 },
   header: { height: 22, justifyContent: 'center', paddingHorizontal: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: p.titleBorder },
   headerText: { fontSize: 13, fontWeight: '600', color: p.titleText },
   row: { height: screen.rowHeight, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 },

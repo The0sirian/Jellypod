@@ -12,6 +12,8 @@ export const barStore = createStore({ open: false });
 export const wakeStore = createStore({ at: 0 });
 export const wake = () => wakeStore.set({ at: Date.now() });
 /** Room the floating glass title bar takes at the top of the screen. */
+/** The top bar's height; menus start a little lower (GLASS_BAR), other screens right below it. */
+export const BAR_HEIGHT = 22;
 export const GLASS_BAR = 30;
 
 /** A pane of Apple's Liquid Glass; before iOS 26, a see-through pane in its place. */

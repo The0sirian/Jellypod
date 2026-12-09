@@ -9,7 +9,7 @@ import type { ColorKey } from './colors';
 import { ColorPickerView } from './ColorPickerView';
 import { CoverFlowView } from './CoverFlowView';
 import { BlurView } from 'expo-blur';
-import { Glass, GLASS_BAR } from './glass';
+import { BAR_HEIGHT, Glass, GLASS_BAR } from './glass';
 import { MenuView } from './MenuView';
 import { navStore, type Page } from '../../core/nav';
 import { NowPlayingView } from './NowPlayingView';
@@ -150,7 +150,7 @@ export function ScreenStack() {
         key={layer.uid}
         style={[
           isHalfLayer ? StyleSheet.absoluteFill : styles.full,
-          glass && styles.underBar,
+          glass && { paddingTop: layer.page.kind === 'menu' ? GLASS_BAR : BAR_HEIGHT },
           { zIndex: sheet ? 3 : isCurrent ? 2 : 1, transformOrigin: 'top', transform: [{ translateX: move(isCurrent ? curX : prevX) }, { scaleY: move(scale) }] },
         ]}
       >
@@ -188,7 +188,6 @@ export function ScreenStack() {
 
 const styles = StyleSheet.create({
   area: { flex: 1, overflow: 'hidden' },
-  underBar: { paddingTop: GLASS_BAR },
   full: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
   halfClip: { position: 'absolute', left: 0, top: 0, bottom: 0, overflow: 'hidden', zIndex: 5 },
   art: { position: 'absolute', right: 0, top: 0, bottom: 0, zIndex: 6 },

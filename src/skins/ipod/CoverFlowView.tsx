@@ -197,7 +197,7 @@ export function CoverFlowView({ page, active }: { page: CoverFlowPage; active: b
             </Animated.View>
           );
         })}
-      <View style={styles.captionBox}>
+      <View style={[styles.captionBox, { height: Math.max(CAPTION_HEIGHT, box.h - top - cover * (1 + reflection)) }]}>
         <Text numberOfLines={1} style={styles.title}>{current?.title}</Text>
         {current?.subtitle ? <Text numberOfLines={1} style={styles.caption}>{current.subtitle}</Text> : null}
       </View>

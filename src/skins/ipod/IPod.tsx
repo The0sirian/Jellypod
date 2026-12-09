@@ -291,8 +291,9 @@ export function IPod() {
   // Classic: a 4:3 display (like 320×240) inside a thin bezel. Modern: square, unless a short phone
   // would leave the wheel too little room.
   const side = Math.min(size.w, size.h * 0.55);
-  const screenBox = modern ? { height: side } : { height: (size.w - BEZEL * 2) * 0.75 + BEZEL * 2 };
-  const wheelSize = modern ? Math.min(size.w * 0.84, (size.h - side) * 0.88) : Math.min(size.w * 0.8, (size.h - screenBox.height) * 0.85);
+  // The classic UI's title bar sits above the cover, so the screen is that much taller and the cover stays square.
+  const screenBox = modern ? { height: side + (glass ? 0 : 22) } : { height: (size.w - BEZEL * 2) * 0.75 + BEZEL * 2 };
+  const wheelSize = modern ? Math.min(size.w * 0.84, (size.h - screenBox.height) * 0.88) : Math.min(size.w * 0.8, (size.h - screenBox.height) * 0.85);
 
   return (
     <View onTouchStart={wake} style={[styles.root, { paddingTop: insets.top + (modern ? 16 : 12), paddingBottom: insets.bottom + 8 }]}>

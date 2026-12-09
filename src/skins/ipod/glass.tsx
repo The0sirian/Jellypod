@@ -8,6 +8,9 @@ import { usePalette } from './theme';
 export const Glass = createContext(false);
 /** Whether Now Playing's top bar is open (it is a dot otherwise). */
 export const barStore = createStore({ open: false });
+/** When the screen or the wheel was last touched: Now Playing's song info fades after a few seconds without. */
+export const wakeStore = createStore({ at: 0 });
+export const wake = () => wakeStore.set({ at: Date.now() });
 /** Room the floating glass title bar takes at the top of the screen. */
 export const GLASS_BAR = 32;
 

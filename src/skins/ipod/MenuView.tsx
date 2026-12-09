@@ -226,7 +226,7 @@ export function MenuView({ page, active }: { page: MenuPage; active: boolean }) 
                 >
                   {!hi ? null : glass ? <GlassPane style={styles.glassShape} tint={palette.highlight[1]} />
                     : <LinearGradient colors={palette.highlight} style={StyleSheet.absoluteFill} />}
-                  {rich && !item.header ? <Thumb uri={item.thumb} size={rowHeight} palette={palette} /> : null}
+                  {rich && !item.header ? <Thumb uri={item.thumb} size={rowHeight - 4} palette={palette} round={glass} /> : null}
                   {item.icon ? <Ionicons name={item.icon} size={17} color={color} style={styles.rowIcon} /> : null}
                   {rich && !item.header ? (
                     <View style={styles.richText}>
@@ -339,10 +339,10 @@ const scrollbarResponder = (() => {
   });
 })();
 
-/** Cover thumbnail, as tall as its row and flush with the left edge. */
-function Thumb({ uri, size, palette }: { uri?: string | null; size: number; palette: Palette }) {
+/** Cover thumbnail, a little smaller than its row so neighbouring covers don't touch. */
+function Thumb({ uri, size, palette, round }: { uri?: string | null; size: number; palette: Palette; round?: boolean }) {
   return (
-    <View style={{ width: size, height: size, backgroundColor: palette.placeholderBg, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: size, height: size, margin: 2, borderRadius: round ? 6 : 0, overflow: 'hidden', backgroundColor: palette.placeholderBg, alignItems: 'center', justifyContent: 'center' }}>
       {uri ? (
         <ExpoImage source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="disk" />
       ) : (

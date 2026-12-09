@@ -48,7 +48,7 @@ let lastBox = { w: 0, h: 0 };
 export const CoverLayout = createContext(false);
 
 /** Set where Now Playing lies under the menus: 0 while they cover it, 1 once it is on show. */
-export const Reveal = createContext<Animated.Value | null>(null);
+export const Reveal = createContext<Animated.AnimatedNode | null>(null);
 
 export function NowPlayingView({ active }: { active: boolean }) {
   const full = useContext(CoverLayout);

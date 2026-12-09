@@ -7,7 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import { next, playerStore, playQueue, previous, seek, setRepeat, setShuffle, togglePlay } from '../../player/player';
 import { getHistory } from '../../db/database';
 import { BodyShell } from './BodyShell';
-import { barStore, Glass } from './glass';
+import { barStore, Glass, wake, wakeStore } from './glass';
 import { TopBar } from './TopBar';
 import { ClickWheel, type WheelActions } from './ClickWheel';
 import { counterStore, input, navStore, closeQuickMenu, openDevices, openQuickMenu, pop, push, quickMenuStore, resetNav, type Page } from '../../core/nav';
@@ -28,6 +28,8 @@ import { CoverLayout, NEXT_REPEAT, NowPlayingView, Reveal } from './NowPlayingVi
 const onSpeaker = () => !!deviceStore.get().speaker;
 
 /** The Modern iPod's Now Playing with nothing queued shows the last cover, and play starts the last song. */
+const glassOn = () => ipodSettingsStore.get().model === 'modern' && ipodSettingsStore.get().glass;
+const BAR_OPEN_MS = 380;
 const idleModern = () => ipodSettingsStore.get().model === 'modern' && !deviceStore.get().speaker && playerStore.get().index < 0;
 const playLast = () => void getHistory(1).then(([last]) => (last ? playQueue([last], 0) : undefined)).catch(() => {});
 
@@ -68,8 +70,13 @@ export const wheelActions: WheelActions = {
   select: input.select,
   // On the main menu there is nowhere to go back to, so MENU goes to Now Playing.
   menu: () => {
-    if (navStore.get().stack.length === 1 && !quickMenuStore.get().open) push(nowPlayingPage);
-    else input.menu();
+    const { stack } = navStore.get();
+    if (stack.length === 1 && !quickMenuStore.get().open) push(nowPlayingPage);
+    else if (stack[stack.length - 1]?.kind === 'nowPlaying' && glassOn() && !barStore.get().open) {
+      // The menu waits for the top bar to finish opening.
+      barStore.set({ open: true });
+      setTimeout(input.menu, BAR_OPEN_MS);
+    } else input.menu();
   },
   // Only opens where the current screen has quick settings.
   longSelect: () => { if (!input.pauseMenu() && canOpenQuickMenu()) openQuickMenu(); },
@@ -206,6 +213,8 @@ export function TitleBar({ title, device, centered, light }: { title: string; de
 
 /** How long Now Playing's top bar stays open. */
 const BAR_MS = 5000;
+/** How long without a touch before Now Playing's song info fades. */
+const CALM_MS = 4000;
 
 /** What is on the display: the title bar and the screens. */
 function Display({ page, modern, centered }: { page: Page; modern: boolean; centered: boolean }) {
@@ -226,6 +235,16 @@ function Display({ page, modern, centered }: { page: Page; modern: boolean; cent
   useEffect(() => {
     Animated.timing(reveal, { toValue: player ? 1 : 0, duration: 220, delay: player ? 120 : 0, useNativeDriver: true }).start();
   }, [reveal, player]);
+  // With nothing touched for a few seconds the info fades, leaving the cover; any touch brings it back.
+  const touchedAt = wakeStore.use((s) => s.at);
+  const [awake] = useState(() => new Animated.Value(1));
+  useEffect(() => {
+    Animated.timing(awake, { toValue: 1, duration: 200, useNativeDriver: true }).start();
+    if (!player) return;
+    const timer = setTimeout(() => Animated.timing(awake, { toValue: 0, duration: 600, useNativeDriver: true }).start(), CALM_MS);
+    return () => clearTimeout(timer);
+  }, [awake, touchedAt, player]);
+  const [shown] = useState(() => Animated.multiply(reveal, awake));
   const bar = <TitleBar title={glass && player ? mainMenu.title : page.title} device={glass ? player : !modern && player} centered={centered} light={glass} />;
 
   if (!glass) {
@@ -241,7 +260,7 @@ function Display({ page, modern, centered }: { page: Page; modern: boolean; cent
     <>
       {/* Now Playing is always there; the menus lie over it. */}
       <View style={StyleSheet.absoluteFill}>
-        <Reveal.Provider value={reveal}>
+        <Reveal.Provider value={shown}>
           <NowPlayingView active={player} />
         </Reveal.Provider>
       </View>
@@ -282,7 +301,7 @@ export function IPod() {
   const wheelSize = modern ? Math.min(size.w * 0.84, (size.h - side) * 0.88) : Math.min(size.w * 0.8, (size.h - screenBox.height) * 0.85);
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + (modern ? 16 : 12), paddingBottom: insets.bottom + 8 }]}>
+    <View onTouchStart={wake} style={[styles.root, { paddingTop: insets.top + (modern ? 16 : 12), paddingBottom: insets.bottom + 8 }]}>
       <BodyShell />
       <StatusBar style={theme.statusBar} />
       <View style={styles.body} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>

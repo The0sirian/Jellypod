@@ -366,6 +366,8 @@ function prepareRandomAlbum() {
   readyAlbum = { token, tracks: randomAlbumTracks().catch(() => null) };
 }
 
+export const startRandomAlbum = () => withBusy('random-album', playRandomAlbum);
+
 /** Starts a random album from the first track. Offline it picks from the downloaded albums. */
 async function playRandomAlbum() {
   if (networkStore.get().online) {
@@ -425,6 +427,8 @@ async function playRandomShuffled() {
   if (!tracks.length) throw new Error('Nothing downloaded');
   await playAndShow(tracks, randomIndex(tracks), true);
 }
+
+export const startShuffleAll = () => withBusy('random-shuffled', playRandomShuffled);
 
 export const mainMenu: Page = {
   kind: 'menu', id: 'main', title: 'Jellypod',

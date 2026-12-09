@@ -1,6 +1,8 @@
 import { ActionSheetIOS } from 'react-native';
 import type { Album, Track } from '../../api/types';
 import { effectiveFavorite, toggleFavorite } from '../../core/favorites';
+import { effectiveIgnored, toggleIgnored } from '../../core/ignored';
+import { instantMix } from '../../core/pages';
 import * as library from '../../core/library';
 import { downloadStore, downloadTracks, removeDownload } from '../../downloads/manager';
 import { addToQueue, playerStore, playNext, playQueue } from '../../player/player';
@@ -39,6 +41,8 @@ export function showItemMenu(target: MenuTarget) {
       },
     },
   ];
+  actions.push({ label: 'Instant Mix', run: () => instantMix(item.id) });
+  actions.push({ label: effectiveIgnored(item.id, item.ignored) ? 'Stop Ignoring' : 'Ignore', run: () => toggleIgnored(item.id) });
   actions.push({ label: favorite ? 'Unfavourite' : 'Favourite', run: () => toggleFavorite(item.id, item.favorite) });
   if (downloaded) {
     actions.push({

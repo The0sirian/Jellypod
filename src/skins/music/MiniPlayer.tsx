@@ -2,7 +2,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { deviceStore, speakerControls } from '../../core/devices';
 import { next, playerStore, togglePlay } from '../../player/player';
+import { useShownDevice } from '../ipod/NowPlayingView';
 import { Cover } from './Cover';
 import { useMusicColors } from './theme';
 import { useTrackArt } from './useTrackArt';
@@ -11,9 +13,14 @@ import { useTrackArt } from './useTrackArt';
 export function MiniPlayer() {
   const c = useMusicColors();
   const compact = NativeTabs.BottomAccessory.usePlacement() === 'inline';
-  const track = playerStore.use((s) => s.queue[s.index]);
-  const playing = playerStore.use((s) => s.playing);
-  const art = useTrackArt(track, 120);
+  const d = useShownDevice(true);
+  const local = playerStore.use((s) => s.queue[s.index]);
+  const localPlaying = playerStore.use((s) => s.playing);
+  const localArt = useTrackArt(local, 120);
+  const track = d.track;
+  const speakerPlaying = deviceStore.use((s) => !!s.state?.playing);
+  const playing = d.speaker ? speakerPlaying : localPlaying;
+  const art = d.speaker ? d.art ?? null : localArt;
   if (!track) return null;
   return (
     <Pressable onPress={() => router.navigate('/now-playing')} style={styles.bar}>
@@ -22,11 +29,11 @@ export function MiniPlayer() {
         <Text numberOfLines={1} style={[styles.title, { color: c.text }]}>{track.name}</Text>
         {compact ? null : <Text numberOfLines={1} style={[styles.artist, { color: c.muted }]}>{track.artist}</Text>}
       </View>
-      <Pressable onPress={togglePlay} hitSlop={10} accessibilityLabel={playing ? 'Pause' : 'Play'}>
+      <Pressable onPress={() => void (d.speaker ? speakerControls.playPause() : togglePlay())} hitSlop={10} accessibilityLabel={playing ? 'Pause' : 'Play'}>
         <Ionicons name={playing ? 'pause' : 'play'} size={24} color={c.text} />
       </Pressable>
       {compact ? null : (
-        <Pressable onPress={() => void next()} hitSlop={10} accessibilityLabel="Next">
+        <Pressable onPress={() => void (d.speaker ? speakerControls.next() : next())} hitSlop={10} accessibilityLabel="Next">
           <Ionicons name="play-forward" size={24} color={c.text} />
         </Pressable>
       )}

@@ -2,7 +2,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, Stack } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as library from '../../core/library';
+import { busyStore } from '../../core/nav';
+import { startRandomAlbum, startShuffleAll } from '../../core/pages';
 import { networkStore } from '../../sync/sync';
+import { SpeakerButton } from './SpeakerButton';
 import { AlbumTile, GRID_PAD } from './AlbumTile';
 import { Row } from './rows';
 import { Status } from './Status';
@@ -21,12 +24,14 @@ const SECTIONS = [
 export function MusicHome() {
   const c = useMusicColors();
   const online = networkStore.use((s) => s.online);
+  const busy = busyStore.use((s) => s.key);
   const { data, error, reload } = useLoad(() => library.recent(), 'recent');
   return (
     <>
       <Stack.Screen options={{
         title: 'Music',
         headerLargeTitleEnabled: true,
+        headerLeft: () => <SpeakerButton />,
         headerRight: () => (
           <Pressable onPress={() => router.push('/settings')} hitSlop={12} accessibilityLabel="Settings">
             <Ionicons name="settings-outline" size={22} color={ACCENT} />
@@ -37,6 +42,8 @@ export function MusicHome() {
         {SECTIONS.filter((s) => online || s.kind !== 'downloaded').map((s) => (
           <Row key={s.kind} title={s.title} icon={s.icon} link onPress={() => router.push(`/browse/${s.kind}`)} />
         ))}
+        <Row title={busy === 'random-album' ? 'Loading…' : 'Random Album'} icon="dice-outline" onPress={() => void startRandomAlbum()} />
+        <Row title={busy === 'random-shuffled' ? 'Loading…' : 'Shuffle All Songs'} icon="shuffle" onPress={() => void startShuffleAll()} />
         <Text style={[styles.heading, { color: c.text }]}>Recently Added</Text>
         {data?.length ? (
           <View style={styles.grid}>{data.map((a) => <AlbumTile key={a.id} album={a} />)}</View>

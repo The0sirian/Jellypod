@@ -4,6 +4,7 @@ import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native
 import type { Album, Track } from '../../api/types';
 import * as library from '../../core/library';
 import { downloadStore, downloadTracks, removeDownload } from '../../downloads/manager';
+import { effectiveIgnored, ignoredStore } from '../../core/ignored';
 import { playerStore } from '../../player/player';
 import { networkStore } from '../../sync/sync';
 import { Cover } from './Cover';
@@ -49,6 +50,7 @@ function Tracks({ data, error, reload, album, numbered, title, art, line, detail
   const c = useMusicColors();
   const tracks = data ?? [];
   const current = playerStore.use((s) => s.queue[s.index]?.id);
+  ignoredStore.use((s) => s.ids);
   const online = networkStore.use((s) => s.online);
   const rows = downloadStore.use((s) => s.rows);
   const done = tracks.filter((t) => rows[t.id]?.status === 'done').length;
@@ -108,7 +110,7 @@ function Tracks({ data, error, reload, album, numbered, title, art, line, detail
         ) : undefined}
         renderItem={({ item: t, index }) => (
           <Row
-            title={t.name} playing={t.id === current} onPress={() => play(tracks, index)}
+            title={t.name} playing={t.id === current} dim={effectiveIgnored(t.id, t.ignored)} onPress={() => play(tracks, index)}
             onMenu={() => showItemMenu({ track: t })}
             lead={numbered ? String(t.indexNumber ?? index + 1) : undefined}
             art={numbered ? undefined : t.art}

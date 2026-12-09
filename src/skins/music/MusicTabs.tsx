@@ -2,13 +2,14 @@ import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
 import { StatusBar } from 'expo-status-bar';
 import { useColorScheme } from 'react-native';
-import { playerStore } from '../../player/player';
+import { useShownDevice } from '../ipod/NowPlayingView';
 import { useShortcuts } from '../../shortcuts/useShortcuts';
 import { MiniPlayer } from './MiniPlayer';
 import { ACCENT } from './theme';
 
 export function MusicTabs() {
-  const hasTrack = playerStore.use((s) => !!s.queue[s.index]);
+  // The iPhone's song or the chosen speaker's.
+  const hasTrack = !!useShownDevice(true).track;
   useShortcuts();
   const dark = useColorScheme() === 'dark';
   return (

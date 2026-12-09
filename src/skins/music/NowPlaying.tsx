@@ -6,9 +6,12 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { effectiveFavorite, favoriteStore, toggleFavorite } from '../../core/favorites';
+import { deviceStore, speakerControls } from '../../core/devices';
 import { formatTime } from '../../lib/store';
+import { useShownDevice } from '../ipod/NowPlayingView';
+import { SpeakerButton } from './SpeakerButton';
 import { lyricsStore } from '../../lyrics/lyrics';
-import { next, playerStore, previous, refreshVolume, seek, setVolume, togglePlay } from '../../player/player';
+import { next, playerStore, previous, refreshVolume, togglePlay } from '../../player/player';
 import { AirPlayButton } from './AirPlayButton';
 import { Cover } from './Cover';
 import { showItemMenu } from './itemMenu';
@@ -21,19 +24,23 @@ import { useTrackArt } from './useTrackArt';
 export function NowPlaying() {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const track = playerStore.use((s) => s.queue[s.index]);
-  const playing = playerStore.use((s) => s.playing);
-  const position = playerStore.use((s) => s.position);
-  const duration = playerStore.use((s) => s.duration);
-  const volume = playerStore.use((s) => s.volume);
-  const error = playerStore.use((s) => s.error);
-  const favorite = favoriteStore.use(() => (track ? effectiveFavorite(track.id, track.favorite) : false));
-  const art = useTrackArt(track, 800);
+  // The iPhone's player, or the chosen speaker's.
+  const d = useShownDevice(true);
+  const speaker = d.speaker;
+  const track = d.track;
+  const local = playerStore.use((s) => s.queue[s.index]);
+  const localPlaying = playerStore.use((s) => s.playing);
+  const speakerPlaying = deviceStore.use((s) => !!s.state?.playing);
+  const playing = speaker ? speakerPlaying : localPlaying;
+  const { position, duration, volume, error } = d;
+  const favorite = favoriteStore.use(() => (local ? effectiveFavorite(local.id, local.favorite) : false));
+  const localArt = useTrackArt(local, 800);
+  const art = speaker ? d.art ?? null : localArt;
   const [scrub, setScrub] = useState<number | null>(null);
   const [panel, setPanel] = useState<'cover' | 'lyrics' | 'queue'>('cover');
   const lyricsTrack = lyricsStore.use((s) => s.trackId);
   const lines = lyricsStore.use((s) => s.lines);
-  const lyrics = track && lyricsTrack === track.id && lines?.length ? lines : null;
+  const lyrics = local && !speaker && lyricsTrack === local.id && lines?.length ? lines : null;
   // A song without lyrics shows its cover again.
   const shown = panel === 'lyrics' && !lyrics ? 'cover' : panel;
 
@@ -50,6 +57,7 @@ export function NowPlaying() {
   if (!track) return <View style={styles.page} />;
 
   const at = scrub !== null ? scrub * duration : position;
+  const toggleSpeaker = () => void (speaker ? speakerControls.playPause() : togglePlay());
   const coverSize = Math.min(width - 52, height * 0.45);
   const control = (icon: 'play-back' | 'play' | 'pause' | 'play-forward', label: string, size: number, press: () => unknown) => (
     <Pressable onPress={() => void press()} hitSlop={16} accessibilityLabel={label} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
@@ -84,12 +92,16 @@ export function NowPlaying() {
             <Text numberOfLines={1} style={styles.title}>{track.name}</Text>
             <Text numberOfLines={1} style={styles.artist}>{track.artist}</Text>
           </View>
-          <Pressable onPress={() => void toggleFavorite(track.id, track.favorite)} hitSlop={12} accessibilityLabel="Favourite">
-            <Ionicons name={favorite ? 'star' : 'star-outline'} size={28} color="#ffffff" />
-          </Pressable>
-          <Pressable onPress={() => showItemMenu({ track })} hitSlop={12} accessibilityLabel="More">
-            <Ionicons name="ellipsis-horizontal" size={26} color="#ffffff" />
-          </Pressable>
+          {local && !speaker ? (
+            <>
+              <Pressable onPress={() => void toggleFavorite(local.id, local.favorite)} hitSlop={12} accessibilityLabel="Favourite">
+                <Ionicons name={favorite ? 'star' : 'star-outline'} size={28} color="#ffffff" />
+              </Pressable>
+              <Pressable onPress={() => showItemMenu({ track: local })} hitSlop={12} accessibilityLabel="More">
+                <Ionicons name="ellipsis-horizontal" size={26} color="#ffffff" />
+              </Pressable>
+            </>
+          ) : null}
         </View>
         {error ? <Text numberOfLines={2} style={styles.time}>{error}</Text> : null}
 
@@ -97,7 +109,7 @@ export function NowPlaying() {
           <Slider
             label="Position" value={duration ? position / duration : 0}
             onChange={setScrub}
-            onDone={(v) => { void seek(v * duration); setScrub(null); }}
+            onDone={(v) => { d.doSeek(v * duration); setScrub(null); }}
           />
           <View style={styles.times}>
             <Text style={styles.time}>{formatTime(at)}</Text>
@@ -106,23 +118,24 @@ export function NowPlaying() {
         </View>
 
         <View style={styles.controls}>
-          {control('play-back', 'Previous', 44, previous)}
-          {control(playing ? 'pause' : 'play', playing ? 'Pause' : 'Play', 60, togglePlay)}
-          {control('play-forward', 'Next', 44, next)}
+          {control('play-back', 'Previous', 44, speaker ? speakerControls.previous : previous)}
+          {control(playing ? 'pause' : 'play', playing ? 'Pause' : 'Play', 60, toggleSpeaker)}
+          {control('play-forward', 'Next', 44, speaker ? speakerControls.next : next)}
         </View>
 
         <View style={styles.volume}>
           <Ionicons name="volume-low" size={18} color={DIM} />
           <View style={styles.words}>
-            <Slider label="Volume" value={volume} onChange={setVolume} />
+            <Slider label="Volume" value={volume} onChange={d.doVolume} />
           </View>
           <Ionicons name="volume-high" size={18} color={DIM} />
         </View>
 
         <View style={styles.bottom}>
-          {toggle('lyrics', 'chatbox-ellipses-outline', 'Lyrics', !lyrics)}
+          {toggle('lyrics', 'chatbox-ellipses-outline', 'Lyrics', !lyrics || !!speaker)}
+          <SpeakerButton color={DIM} />
           <View style={styles.airplay}><AirPlayButton /></View>
-          {toggle('queue', 'list', 'Queue')}
+          {toggle('queue', 'list', 'Queue', !!speaker)}
         </View>
       </View>
     </View>

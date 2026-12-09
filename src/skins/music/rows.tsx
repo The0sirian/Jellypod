@@ -15,16 +15,18 @@ interface Props {
   lead?: string;
   icon?: keyof typeof Ionicons.glyphMap;
   playing?: boolean;
+  /** Greyed out (an ignored song). */
+  dim?: boolean;
   link?: boolean;
   onPress: () => void;
   /** Long press, and a ⋯ button. */
   onMenu?: () => void;
 }
 
-export function Row({ title, subtitle, art, lead, icon, playing, link, onPress, onMenu }: Props) {
+export function Row({ title, subtitle, art, lead, icon, playing, dim, link, onPress, onMenu }: Props) {
   const c = useMusicColors();
   return (
-    <Pressable onPress={onPress} onLongPress={onMenu} style={({ pressed }) => [styles.row, pressed && { backgroundColor: c.fill }]}>
+    <Pressable onPress={onPress} onLongPress={onMenu} style={({ pressed }) => [styles.row, dim && { opacity: 0.4 }, pressed && { backgroundColor: c.fill }]}>
       {art !== undefined ? <Cover uri={art} size={48} /> : null}
       {lead !== undefined ? <Text style={[styles.lead, { color: c.muted }]}>{lead}</Text> : null}
       {icon ? <Ionicons name={icon} size={24} color={ACCENT} /> : null}

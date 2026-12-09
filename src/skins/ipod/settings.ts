@@ -27,15 +27,16 @@ export interface IpodSettings {
   nowPlayingTheme: ThemeChoice;
   coverFlowTheme: ThemeChoice;
   textScroll: TextScroll;
-  /** The Now Playing cover reacts to how the phone is tilted. */
-  parallax: boolean;
   /** Body grain, 0 (smooth) to 1 (full). */
   textureStrength: number;
-  /** Modern skin: how round the screen is, and where its title sits. */
-  modernCorners: 'round' | 'classic';
+  /** Which iPod: the 4:3 Classic, or the Modern one with a large square display. */
+  model: 'classic' | 'modern';
+  /** Liquid Glass menus instead of the iPod's own. */
+  glass: boolean;
+  /** Where the title sits, per model. */
+  classicTitle: 'left' | 'center';
   modernTitle: 'left' | 'center';
-  /** Modern skin: Liquid Glass menus. */
-  modernGlass: boolean;
+  modernCorners: 'round' | 'classic';
 }
 
 const KEY = 'jellypod.skin.ipod';
@@ -44,7 +45,7 @@ const APP_KEY = 'jellypod.settings';
 
 export const ipodSettingsStore = createStore<IpodSettings>({
   bodyColor: DEFAULT_BODY, clicker: 'vibration', uiTheme: 'light', nowPlayingTheme: 'light', coverFlowTheme: 'dark',
-  textScroll: 'loop', textureStrength: 1, modernCorners: 'round', modernTitle: 'left', modernGlass: true, parallax: false, accentColor: '', wheelColor: '', centerColor: '', labelColor: '',
+  textScroll: 'loop', textureStrength: 1, model: 'classic', glass: false, classicTitle: 'left', modernTitle: 'left', modernCorners: 'round', accentColor: '', wheelColor: '', centerColor: '', labelColor: '',
 });
 
 let loading: Promise<void> | null = null;

@@ -13,7 +13,6 @@ import { QuickMenu } from '../ipod/QuickMenu';
 import { NowPlayingScreen, ScreenStack } from '../ipod/ScreenStack';
 import { loadIpodSettings } from '../ipod/settings';
 import { PaletteOverride } from '../ipod/theme';
-import { useTiltSensor } from '../ipod/tilt';
 import { tapePalette } from './palette';
 import { PianoKey } from './PianoKey';
 import { TapeNowPlaying } from './TapeNowPlaying';
@@ -57,7 +56,6 @@ export function TapeDeck() {
   const stack = navStore.use((s) => s.stack);
   const [size, setSize] = useState({ w: 0, h: 0 });
 
-  useTiltSensor();
 
   useEffect(() => {
     void loadIpodSettings();

@@ -8,10 +8,11 @@ import { SudokuView } from './SudokuView';
 import type { ColorKey } from './colors';
 import { ColorPickerView } from './ColorPickerView';
 import { CoverFlowView } from './CoverFlowView';
-import { Glass } from './glass';
+import { Backdrop } from './Backdrop';
+import { Glass, GLASS_BAR } from './glass';
 import { MenuView } from './MenuView';
 import { navStore, type Page } from '../../core/nav';
-import { NowPlayingView } from './NowPlayingView';
+import { CoverLayout, NowPlayingView } from './NowPlayingView';
 import { QuizView } from './QuizView';
 import { SearchView } from './SearchView';
 import { SkinGridView } from './SkinGridView';
@@ -73,6 +74,7 @@ export function ScreenStack() {
   // Glass menus use the whole screen, over their own blurred cover.
   const glass = useContext(Glass);
   const isHalf = (page: Page) => !glass && hasPane(page);
+  const fullCover = useContext(CoverLayout);
   const top = stack[stack.length - 1];
   const [width, setWidth] = useState(0);
   const [anim] = useState(() => new Animated.Value(1));
@@ -107,10 +109,16 @@ export function ScreenStack() {
   const prevHalf = !!previous && isHalf(previous.page);
   const push = dir === 'push';
 
+  // On glass, Now Playing lies behind the menus: they fold up into the title bar to show it, and unfold again.
+  const toPlayer = current?.page.kind === 'nowPlaying';
+  const fold = glass && !!previous && toPlayer !== (previous.page.kind === 'nowPlaying');
+
   // Where each part starts and ends (horizontal offsets). Everything ends at rest, with the current page at 0.
   let curX: Range = [0, 0];
   let prevX: Range = [0, 0];
-  if (previous && curHalf && prevHalf) {
+  if (fold) {
+    // Neither slides.
+  } else if (previous && curHalf && prevHalf) {
     prevX = push ? [0, -half] : [0, half];
     curX = push ? [half, 0] : [-half, 0];
   } else if (previous && prevHalf) {
@@ -130,14 +138,20 @@ export function ScreenStack() {
   const layers = [state.previous, state.current].filter((l): l is Layer => !!l);
   const render = (layer: Layer, isHalfLayer: boolean) => {
     const isCurrent = layer === current;
+    const player = layer.page.kind === 'nowPlaying';
+    const sheet = fold && !player;
+    const scale: Range = !sheet ? [1, 1] : isCurrent ? [0, 1] : [1, 0];
     return (
       <Animated.View
         key={layer.uid}
         style={[
           isHalfLayer ? StyleSheet.absoluteFill : styles.full,
-          { zIndex: isCurrent ? 2 : 1, transform: [{ translateX: move(isCurrent ? curX : prevX) }] },
+          // The full cover runs under the glass title bar; everything else starts below it.
+          glass && !(player && fullCover) && styles.underBar,
+          { zIndex: sheet ? 3 : isCurrent ? 2 : 1, transformOrigin: 'top', transform: [{ translateX: move(isCurrent ? curX : prevX) }, { scaleY: move(scale) }] },
         ]}
       >
+        {sheet ? <Backdrop still /> : null}
         <PageView page={layer.page} active={isCurrent} />
       </Animated.View>
     );
@@ -166,6 +180,7 @@ export function ScreenStack() {
 
 const styles = StyleSheet.create({
   area: { flex: 1, overflow: 'hidden' },
+  underBar: { paddingTop: GLASS_BAR },
   full: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
   halfClip: { position: 'absolute', left: 0, top: 0, bottom: 0, overflow: 'hidden', zIndex: 5 },
   art: { position: 'absolute', right: 0, top: 0, bottom: 0, zIndex: 6 },

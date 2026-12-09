@@ -21,7 +21,6 @@ import { groupVolumes, type MemberVolume } from '../../core/speakerGroup';
 import { GroupVolume } from './GroupVolume';
 import { cycleDevice, deviceStore, preloadNeighbours, refreshSpeakers, seenState, setMemberVolume, speakerControls, watchSpeaker } from '../../core/devices';
 import { speakerPosition } from '../../core/speakerState';
-import { tilt } from './tilt';
 import { PaletteOverride, useDarkPalette, usePalette, useThemedStyles, type Palette } from './theme';
 
 type Mode = 'progress' | 'group' | 'volume' | 'scrub' | 'shuffle' | 'repeat';
@@ -355,16 +354,9 @@ function PlayerCard({ active, pinned, onSwipe }: { active: boolean; pinned?: Spe
       ) : (
       <View style={styles.main}>
         {box.w > 0 ? (
-          // The tilt lives inside its own clipped box, so any iOS 3D layering stays within the cover area.
+          // The turned cover lives inside its own clipped box, so any iOS 3D layering stays within the cover area.
           <View style={{ width: cover + room * 2, height: cover * (1 + REFLECTION) + room * 2, padding: room, marginLeft: -room, overflow: 'hidden' }}>
-          <Animated.View style={{ width: cover, height: cover * (1 + REFLECTION), transform: [
-            { perspective: 600 },
-            { rotateY: tilt.x.interpolate({ inputRange: [-1, 1], outputRange: [`${TILT_DEG - PARALLAX_DEG}deg`, `${TILT_DEG + PARALLAX_DEG}deg`] }) },
-            { rotateX: tilt.y.interpolate({ inputRange: [-1, 1], outputRange: [`${-PARALLAX_DEG}deg`, `${PARALLAX_DEG}deg`] }) },
-            { translateX: Animated.multiply(tilt.x, room * 0.3) },
-            { translateY: Animated.multiply(tilt.y, room * 0.3) },
-            { scale: 0.97 },
-          ] }}>
+          <View style={{ width: cover, height: cover * (1 + REFLECTION), transform: [{ perspective: 600 }, { rotateY: `${TILT_DEG}deg` }, { scale: 0.97 }] }}>
             <Art uri={art} size={cover} />
             {/* Reflection fading into the screen. */}
             <View style={{ height: cover * REFLECTION, overflow: 'hidden' }}>
@@ -373,7 +365,7 @@ function PlayerCard({ active, pinned, onSwipe }: { active: boolean; pinned?: Spe
               </View>
               <LinearGradient colors={palette.fade} locations={[0, 0.9]} style={StyleSheet.absoluteFill} />
             </View>
-          </Animated.View>
+          </View>
           </View>
         ) : null}
 
@@ -494,8 +486,6 @@ const DOUBLE_TAP_MS = 320;
 /** Cover turned slightly away on its right edge, like the original. */
 const TILT_DEG = 18;
 const REFLECTION = 0.22;
-/** The most Tilt Effects turns the cover either way. */
-const PARALLAX_DEG = 6;
 /** Margin around the tilted cover, as a fraction of its size. */
 const TILT_ROOM = 0.05;
 const STATUS_ICON = 14;

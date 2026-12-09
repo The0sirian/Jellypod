@@ -6,7 +6,7 @@ import { IPod } from './IPod';
 import { ipodSettingsRows } from './pages';
 
 export const ipodSkin: Skin = {
-  id: 'ipod', name: 'iPod Classic', Root: IPod,
+  id: 'ipod', name: 'iPod', Root: IPod,
   hooks: {
     settingsRows: ipodSettingsRows, features: { coverFlow: true }, feedback: { tick, click },
     showNowPlaying: () => push(nowPlayingPage),

@@ -1397,7 +1397,7 @@ const settingsMenu: Page = {
   // The skin's own settings, then the app's: those are a screen of their own, the same for every skin.
   items: () => [
     ...skinHooks().settingsRows(),
-    { key: 'app-settings', label: 'App Settings', chevron: true, action: () => router.push('/settings') },
+    { key: 'app-settings', label: 'Jellypod Settings', chevron: true, action: () => router.push('/settings') },
   ],
 };
 

@@ -1,15 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useBatteryLevel } from 'expo-battery';
 import { useContext, useEffect, useState } from 'react';
-import { PanResponder, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
+import { Animated, PanResponder, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { Battery, PauseIcon, PlayIcon, TitleBarBackground } from './drawn';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { next, playerStore, previous, seek, togglePlay } from '../../player/player';
 import { BodyShell } from './BodyShell';
-import { Glass, GlassPane } from './glass';
+import { Glass, GLASS_BAR, GlassPane } from './glass';
 import { ClickWheel, type WheelActions } from './ClickWheel';
-import { counterStore, input, navStore, closeQuickMenu, openDevices, openQuickMenu, pop, push, quickMenuStore, resetNav } from '../../core/nav';
+import { counterStore, input, navStore, closeQuickMenu, openDevices, openQuickMenu, pop, push, quickMenuStore, resetNav, type Page } from '../../core/nav';
 import { BootScreen } from './BootScreen';
 import { QuickMenu, canOpenQuickMenu } from './QuickMenu';
 import { ScreenStack } from './ScreenStack';
@@ -21,7 +21,8 @@ import { useShortcuts } from '../../shortcuts/useShortcuts';
 import { makeBodyTheme } from './colors';
 import { ipodSettingsStore, loadIpodSettings } from './settings';
 import { usePalette } from './theme';
-import { useTiltSensor } from './tilt';
+import { Backdrop } from './Backdrop';
+import { CoverLayout } from './NowPlayingView';
 
 /** Whether the wheel's playback buttons are for a speaker. */
 const onSpeaker = () => !!deviceStore.get().speaker;
@@ -169,14 +170,51 @@ export function TitleBar({ title, device, centered }: { title: string; device: b
   );
 }
 
+/** What is on the display: the title bar and the screens. */
+function Display({ page, modern, centered }: { page: Page; modern: boolean; centered: boolean }) {
+  const glass = useContext(Glass);
+  const player = page.kind === 'nowPlaying';
+  // On the Modern iPod the cover fills Now Playing, with the device switch drawn on it.
+  const hideBar = modern && player;
+  const [barY] = useState(() => new Animated.Value(hideBar ? 1 : 0));
+  useEffect(() => {
+    // The glass bar waits for the menu to fold into it before it leaves.
+    Animated.timing(barY, { toValue: hideBar ? 1 : 0, duration: 200, delay: hideBar ? 250 : 0, useNativeDriver: true }).start();
+  }, [barY, hideBar]);
+  const bar = <TitleBar title={page.title} device={!modern && player} centered={centered} />;
+
+  if (!glass) {
+    return (
+      <>
+        {hideBar ? null : bar}
+        <ScreenStack />
+        <QuickMenu />
+      </>
+    );
+  }
+  return (
+    <>
+      <Backdrop />
+      <ScreenStack />
+      <Animated.View pointerEvents={hideBar ? 'none' : 'box-none'}
+        style={[styles.floatingBar, { transform: [{ translateY: barY.interpolate({ inputRange: [0, 1], outputRange: [0, -GLASS_BAR - 4] }) }] }]}>
+        {bar}
+      </Animated.View>
+      <QuickMenu />
+    </>
+  );
+}
+
 export function IPod() {
   const insets = useSafeAreaInsets();
   const stack = navStore.use((s) => s.stack);
   const theme = makeBodyTheme(ipodSettingsStore.use((s) => s.bodyColor));
   const palette = usePalette();
+  const modern = ipodSettingsStore.use((s) => s.model) === 'modern';
+  const glass = ipodSettingsStore.use((s) => s.glass);
+  const round = ipodSettingsStore.use((s) => s.modernCorners) === 'round';
+  const centered = ipodSettingsStore.use((s) => (s.model === 'modern' ? s.modernTitle : s.classicTitle)) === 'center';
   const [size, setSize] = useState({ w: 0, h: 0 });
-
-  useTiltSensor();
 
   useEffect(() => {
     void loadIpodSettings();
@@ -187,33 +225,34 @@ export function IPod() {
   useShortcuts();
 
   const page = stack[stack.length - 1];
-  // The display is 4:3 landscape (like a 320×240 screen) inside a thin bezel.
-  const screenWidth = size.w;
-  const screenHeight = (screenWidth - BEZEL * 2) * 0.75 + BEZEL * 2;
-  const wheelSize = Math.min(size.w * 0.8, (size.h - screenHeight) * 0.85);
+  // Classic: a 4:3 display (like 320×240) inside a thin bezel. Modern: square, unless a short phone
+  // would leave the wheel too little room.
+  const side = Math.min(size.w, size.h * 0.55);
+  const screenBox = modern ? { width: side, height: side } : { height: (size.w - BEZEL * 2) * 0.75 + BEZEL * 2 };
+  const wheelSize = modern ? Math.min(size.w * 0.88, (size.h - side) * 0.88) : Math.min(size.w * 0.8, (size.h - screenBox.height) * 0.85);
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 8 }]}>
+    <View style={[styles.root, modern && styles.modernRoot, { paddingTop: insets.top + (modern ? 16 : 12), paddingBottom: insets.bottom + 8 }]}>
       <BodyShell />
       <StatusBar style={theme.statusBar} />
       <View style={styles.body} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
         {size.h > 0 && page ? (
-          <>
-            <View {...swipeBack.panHandlers} style={[styles.screenBezel, { height: screenHeight }]}>
-              <View style={[styles.screen, { backgroundColor: palette.bg }]}>
-                <TitleBar title={page.title} device={page.kind === 'nowPlaying'} />
-                <ScreenStack />
-                <QuickMenu />
-                <BootScreen />
+          <CoverLayout.Provider value={modern}>
+            <Glass.Provider value={glass}>
+              <View {...swipeBack.panHandlers} style={[styles.screenBezel, modern && styles.modernBezel, modern && round && styles.roundBezel, screenBox]}>
+                <View style={[styles.screen, modern && round && styles.roundScreen, { backgroundColor: palette.bg }]}>
+                  <Display page={page} modern={modern} centered={centered} />
+                  {modern ? null : <BootScreen />}
+                </View>
               </View>
-            </View>
-            <View style={styles.wheelArea} {...bodySwipe}>
-              {/* A touch that starts on the wheel is the wheel's, never a swipe to Search. */}
-              <View onTouchStart={onWheelTouch}>
-                <ClickWheel size={wheelSize} actions={wheelActions} />
+              <View style={styles.wheelArea} {...bodySwipe}>
+                {/* A touch that starts on the wheel is the wheel's, never a swipe to Search. */}
+                <View onTouchStart={onWheelTouch}>
+                  <ClickWheel size={wheelSize} actions={wheelActions} />
+                </View>
               </View>
-            </View>
-          </>
+            </Glass.Provider>
+          </CoverLayout.Provider>
         ) : null}
       </View>
     </View>
@@ -229,6 +268,11 @@ const styles = StyleSheet.create({
   // Rounded black frame around a square display, like the original.
   screenBezel: { backgroundColor: '#111', borderRadius: 10, padding: BEZEL },
   screen: { flex: 1, overflow: 'hidden' },
+  modernRoot: { paddingHorizontal: 28 },
+  modernBezel: { alignSelf: 'center', backgroundColor: '#050505', padding: 6 },
+  roundBezel: { borderRadius: 22 },
+  roundScreen: { borderRadius: 16 },
+  floatingBar: { position: 'absolute', left: 0, right: 0, top: 0, zIndex: 10 },
   titleBar: { height: 22, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 7, borderBottomWidth: StyleSheet.hairlineWidth },
   // Left-aligned grey title, like the original.
   title: { flex: 1, fontWeight: '600', fontSize: 14 },

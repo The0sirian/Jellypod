@@ -24,7 +24,6 @@ import { lyricsStore } from '../../lyrics/lyrics';
 import { networkStore } from '../../sync/sync';
 import { settingsStore, updateSettings, updateSort } from '../../core/settings';
 import { ALBUM_SORT, currentSort, sortOption, type SortConfig } from '../../core/sorting';
-import { ipodSettingsStore, updateIpodSettings } from './settings';
 import { screen, useThemedStyles, type Palette } from './theme';
 
 /** The popup's contents depend on the screen it was opened on. */
@@ -79,15 +78,6 @@ const lyricsSettings: QuickSetting[] = [{
   },
   next: () => changeLyricsTiming(settingsStore.get().lyricsOffset >= LYRICS_OFFSET_MAX ? -99 : 1),
   change: changeLyricsTiming,
-}];
-
-const toggleParallax = () => updateIpodSettings({ parallax: !ipodSettingsStore.get().parallax });
-const parallaxSettings: QuickSetting[] = [{
-  key: 'parallax',
-  label: 'Tilt Effects',
-  value: () => (ipodSettingsStore.get().parallax ? 'On' : 'Off'),
-  next: toggleParallax,
-  change: toggleParallax,
 }];
 
 const LYRICS_OFFSET_MIN = -2;
@@ -288,7 +278,7 @@ function contextFor(page: Page | undefined): QuickContext | null {
     const speaker = deviceStore.get().speaker;
     if (speaker) {
       const group: QuickSetting = { key: 'group', label: 'Group Speakers', value: () => '', next: () => { closeQuickMenu(); push(groupPage(speaker)); } };
-      return { id: 'speaker', title: 'Quick Settings', settings: [...speakerSettings, group, ...parallaxSettings] };
+      return { id: 'speaker', title: 'Quick Settings', settings: [...speakerSettings, group] };
     }
     // Favorite applies to the song that is playing.
     const { queue, index } = playerStore.get();
@@ -304,7 +294,6 @@ function contextFor(page: Page | undefined): QuickContext | null {
         ...trackSettings(track), ...moveSettings(track), ...mixSettings(track?.id), ...playbackSettings, ...favoriteSettings(target), ...ignoreSettings(track?.id, true),
         // Timing only matters while the lyrics are on screen.
         ...(haveLyrics ? lyricsSettings.slice(0, settingsStore.get().showLyrics ? 2 : 1) : []),
-        ...parallaxSettings,
         { key: 'up-next', label: 'Queue', value: () => `${Math.max(0, queue.length - 1 - index)}`, next: openUpNext },
       ],
     };
@@ -397,7 +386,6 @@ export function QuickMenu() {
   }, [addTo]);
   busyStore.use((s) => s.key);
   settingsStore.use((s) => s.showLyrics);
-  ipodSettingsStore.use((s) => s.parallax);
   ignoredStore.use((s) => s.ids);
   // Read from the server each time the popup opens, so it shows what is really saved.
   // The row Ignore applies to: the playing song on Now Playing, otherwise the highlighted one.

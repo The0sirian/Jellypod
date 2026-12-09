@@ -292,7 +292,7 @@ export function IPod() {
   // would leave the wheel too little room.
   const side = Math.min(size.w, size.h * 0.55);
   // The classic UI's title bar sits above the cover, so the screen is that much taller and the cover stays square.
-  const screenBox = modern ? { height: side + (glass ? 0 : 22) } : { height: (size.w - BEZEL * 2) * 0.75 + BEZEL * 2 };
+  const screenBox = modern ? { height: side + 22 } : { height: (size.w - BEZEL * 2) * 0.75 + BEZEL * 2 };
   const wheelSize = modern ? Math.min(size.w * 0.84, (size.h - screenBox.height) * 0.88) : Math.min(size.w * 0.8, (size.h - screenBox.height) * 0.85);
 
   return (
@@ -345,7 +345,7 @@ const styles = StyleSheet.create({
   titleIcons: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   // Keeps the icons off rounded corners without making the bar taller.
   insetBar: { paddingHorizontal: 14 },
-  glassBar: { flex: 1, height: 24, borderBottomWidth: 0, paddingHorizontal: 10 },
+  glassBar: { flex: 1, height: 22, borderBottomWidth: 0, paddingHorizontal: 10 },
   centerTitle: { textAlign: 'center' },
   sideEnd: { justifyContent: 'flex-end' },
   side: { width: 76, flexDirection: 'row', alignItems: 'center', gap: 5 },

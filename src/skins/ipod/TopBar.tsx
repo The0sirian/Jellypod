@@ -6,7 +6,7 @@ import { GlassPane } from './glass';
 export type BarMode = 'dot' | 'black' | 'glass';
 
 const DOT = 12;
-const BAR = 24;
+const BAR = 22;
 /** The same gap on the top and both sides. */
 export const BAR_MARGIN = 0;
 

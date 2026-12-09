@@ -1,10 +1,13 @@
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import { createContext } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { createStore } from '../../lib/store';
 import { usePalette } from './theme';
 
 /** A skin that draws its menus and title bar as glass over a blurred cover. */
 export const Glass = createContext(false);
+/** Whether Now Playing's top bar is open (it is a dot otherwise). */
+export const barStore = createStore({ open: false });
 /** Room the floating glass title bar takes at the top of the screen. */
 export const GLASS_BAR = 32;
 

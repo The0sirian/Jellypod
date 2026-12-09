@@ -1,12 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useContext, useEffect, useState } from 'react';
 import { Animated, PanResponder, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
-import { PauseIcon, PlayIcon, TitleBarBackground } from './drawn';
+import { PauseIcon, PlayIcon, RepeatIcon, ShuffleIcon, TitleBarBackground } from './drawn';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { next, playerStore, previous, seek, togglePlay } from '../../player/player';
+import { next, playerStore, playQueue, previous, seek, setRepeat, setShuffle, togglePlay } from '../../player/player';
+import { getHistory } from '../../db/database';
 import { BodyShell } from './BodyShell';
-import { Glass, GlassPane } from './glass';
+import { barStore, Glass } from './glass';
+import { TopBar } from './TopBar';
 import { ClickWheel, type WheelActions } from './ClickWheel';
 import { counterStore, input, navStore, closeQuickMenu, openDevices, openQuickMenu, pop, push, quickMenuStore, resetNav, type Page } from '../../core/nav';
 import { BootScreen } from './BootScreen';
@@ -20,10 +22,14 @@ import { useShortcuts } from '../../shortcuts/useShortcuts';
 import { makeBodyTheme } from './colors';
 import { ipodSettingsStore, loadIpodSettings } from './settings';
 import { usePalette } from './theme';
-import { CoverLayout, NowPlayingView, Reveal } from './NowPlayingView';
+import { CoverLayout, NEXT_REPEAT, NowPlayingView, Reveal } from './NowPlayingView';
 
 /** Whether the wheel's playback buttons are for a speaker. */
 const onSpeaker = () => !!deviceStore.get().speaker;
+
+/** The Modern iPod's Now Playing with nothing queued shows the last cover, and play starts the last song. */
+const idleModern = () => ipodSettingsStore.get().model === 'modern' && !deviceStore.get().speaker && playerStore.get().index < 0;
+const playLast = () => void getHistory(1).then(([last]) => (last ? playQueue([last], 0) : undefined)).catch(() => {});
 
 const toggleDevices = () => (quickMenuStore.get().devices ? closeQuickMenu() : openDevices());
 
@@ -77,7 +83,11 @@ export const wheelActions: WheelActions = {
     }
     else push(nowPlayingPage);
   },
-  playPause: () => { if (!input.playPause()) void (onSpeaker() ? speakerControls.playPause() : togglePlay()); },
+  playPause: () => {
+    if (input.playPause()) return;
+    if (idleModern()) playLast();
+    else void (onSpeaker() ? speakerControls.playPause() : togglePlay());
+  },
   // The left and right buttons change a highlighted setting when there is one (Settings rows, the quick menu);
   // otherwise they skip tracks.
   prev: () => { if (!input.adjust(-1)) void (onSpeaker() ? speakerControls.previous() : previous()); },
@@ -115,7 +125,8 @@ export const bodySwipe = {
   },
 };
 
-export function TitleBar({ title, device, centered }: { title: string; device: boolean; centered?: boolean }) {
+/** `light`: white on the black bar (Now Playing on glass); on glass the shuffle and repeat icons are here too. */
+export function TitleBar({ title, device, centered, light }: { title: string; device: boolean; centered?: boolean; light?: boolean }) {
   const glass = useContext(Glass);
   // On Now Playing with Music Assistant set up, the title is the device shown; tapping it opens the list.
   maStore.use((s) => s.token);
@@ -125,15 +136,34 @@ export function TitleBar({ title, device, centered }: { title: string; device: b
   const switcher = device && speakersConfigured();
   const localPlaying = playerStore.use((s) => s.playing);
   const localTrack = playerStore.use((s) => s.index >= 0);
+  const localShuffle = playerStore.use((s) => s.shuffle);
+  const localRepeat = playerStore.use((s) => s.repeat);
   const playing = speaker ? !!speakerState?.playing : localPlaying;
   const hasTrack = speaker ? !!speakerState?.title : localTrack;
+  const shuffle = speaker ? !!speakerState?.shuffle : localShuffle;
+  const repeat = speaker ? speakerState?.repeat ?? 'off' : localRepeat;
   const counter = counterStore.use((s) => s.text);
   const palette = usePalette();
+  const fg = light ? '#fff' : palette.titleText;
 
   const playIcon = hasTrack ? (playing ? <PlayIcon size={12} /> : <PauseIcon size={12} />) : null;
-  const count = counter ? <Text numberOfLines={1} style={[styles.counter, { color: palette.titleText }]}>{counter}</Text> : null;
+  const count = counter ? <Text numberOfLines={1} style={[styles.counter, { color: fg }]}>{counter}</Text> : null;
+  // Dimmed when off, like on the cover.
+  const modes = glass && hasTrack ? (
+    <>
+      <Pressable hitSlop={8} accessibilityRole="button" accessibilityLabel="Shuffle" style={{ opacity: shuffle ? 1 : 0.4 }}
+        onPress={() => (speaker ? speakerControls.setShuffle(!shuffle) : setShuffle(!shuffle))}>
+        <ShuffleIcon height={10} color={fg} />
+      </Pressable>
+      <Pressable hitSlop={8} accessibilityRole="button" accessibilityLabel="Repeat" style={{ opacity: repeat === 'off' ? 0.4 : 1 }}
+        onPress={() => (speaker ? speakerControls.setRepeat(NEXT_REPEAT[repeat]) : setRepeat(NEXT_REPEAT[repeat]))}>
+        <RepeatIcon height={10} one={repeat === 'one'} color={fg} />
+      </Pressable>
+    </>
+  ) : null;
 
-  const background = glass ? <GlassPane style={styles.glassShape} /> : <TitleBarBackground />;
+  // On glass the bar around this (TopBar) draws the background.
+  const background = glass ? null : <TitleBarBackground />;
   const barStyle = [styles.titleBar, glass ? styles.glassBar : { borderBottomColor: palette.titleBorder }];
 
   // Equal sides keep the title in the middle, and the extra inset keeps them off rounded corners.
@@ -142,9 +172,9 @@ export function TitleBar({ title, device, centered }: { title: string; device: b
       <View style={[barStyle, styles.insetBar]}>
         {background}
         <View style={styles.side}>{playIcon}{count}</View>
-        <Text numberOfLines={1} style={[styles.title, styles.centerTitle, { color: palette.titleText }, palette.font]}>{name ? `${title} - ${name}` : title}</Text>
+        <Text numberOfLines={1} style={[styles.title, styles.centerTitle, { color: fg }, palette.font]}>{name ? `${title} - ${name}` : title}</Text>
         {/* As wide as the left side, so the title stays in the middle. */}
-        <View style={styles.side} />
+        <View style={[styles.side, styles.sideEnd]}>{modes}</View>
       </View>
     );
   }
@@ -155,20 +185,24 @@ export function TitleBar({ title, device, centered }: { title: string; device: b
       {switcher ? (
         <Pressable style={styles.switcher} onPress={toggleDevices} hitSlop={8} accessibilityRole="button" accessibilityLabel="Devices">
           {/* The icon says this isn't the iPhone playing. */}
-          {speaker ? <Ionicons name="volume-medium" size={14} color={palette.titleText} style={styles.speakerIcon} /> : null}
-          <Text numberOfLines={1} style={[styles.title, { color: palette.titleText }]}>{name ?? 'iPhone'}</Text>
+          {speaker ? <Ionicons name="volume-medium" size={14} color={fg} style={styles.speakerIcon} /> : null}
+          <Text numberOfLines={1} style={[styles.title, { color: fg }]}>{name ?? 'iPhone'}</Text>
         </Pressable>
       ) : (
-        <Text numberOfLines={1} style={[styles.title, { color: palette.titleText }, palette.font]}>{name ? `${title} - ${name}` : title}</Text>
+        <Text numberOfLines={1} style={[styles.title, { color: fg }, palette.font]}>{name ? `${title} - ${name}` : title}</Text>
       )}
       {/* Which item of the list is highlighted, e.g. "12 / 340". */}
       {count}
       <View style={styles.titleIcons}>
         {playIcon}
+        {modes}
       </View>
     </View>
   );
 }
+
+/** How long Now Playing's top bar stays open. */
+const BAR_MS = 5000;
 
 /** What is on the display: the title bar and the screens. */
 function Display({ page, modern, centered }: { page: Page; modern: boolean; centered: boolean }) {
@@ -176,17 +210,20 @@ function Display({ page, modern, centered }: { page: Page; modern: boolean; cent
   const player = page.kind === 'nowPlaying';
   // On the Modern iPod the cover fills Now Playing, with the device switch drawn on it.
   const hideBar = modern && player;
-  const [barY] = useState(() => new Animated.Value(hideBar ? 1 : 0));
+  const barOpen = barStore.use((s) => s.open);
+  // On glass, Now Playing's bar is a dot until swiped down; it closes by itself, or when the menu comes back.
   useEffect(() => {
-    // The glass bar waits for the menu to fold into it before it shrinks away.
-    Animated.timing(barY, { toValue: hideBar ? 1 : 0, duration: 200, delay: hideBar ? 250 : 0, useNativeDriver: true }).start();
-  }, [barY, hideBar]);
+    if (!barOpen) return;
+    if (!player) { barStore.set({ open: false }); return; }
+    const timer = setTimeout(() => barStore.set({ open: false }), BAR_MS);
+    return () => clearTimeout(timer);
+  }, [barOpen, player]);
   // Song, artist and progress fade in as the menu folds away, and out as it comes back.
   const [reveal] = useState(() => new Animated.Value(player ? 1 : 0));
   useEffect(() => {
     Animated.timing(reveal, { toValue: player ? 1 : 0, duration: 220, delay: player ? 120 : 0, useNativeDriver: true }).start();
   }, [reveal, player]);
-  const bar = <TitleBar title={page.title} device={!modern && player} centered={centered} />;
+  const bar = <TitleBar title={page.title} device={glass ? player : !modern && player} centered={centered} light={glass && player} />;
 
   if (!glass) {
     return (
@@ -206,10 +243,9 @@ function Display({ page, modern, centered }: { page: Page; modern: boolean; cent
         </Reveal.Provider>
       </View>
       <ScreenStack />
-      <Animated.View pointerEvents={hideBar ? 'none' : 'box-none'}
-        style={[styles.floatingBar, { transform: [{ scale: barY.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }] }]}>
-        {bar}
-      </Animated.View>
+      <View pointerEvents="box-none" style={styles.floatingBar}>
+        <TopBar mode={!player ? 'glass' : barOpen ? 'black' : 'dot'} onDot={() => barStore.set({ open: true })}>{bar}</TopBar>
+      </View>
       <QuickMenu />
     </>
   );
@@ -292,9 +328,9 @@ const styles = StyleSheet.create({
   titleIcons: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   // Keeps the icons off rounded corners without making the bar taller.
   insetBar: { paddingHorizontal: 14 },
-  glassBar: { height: 24, marginHorizontal: 8, marginTop: 6, marginBottom: 2, borderBottomWidth: 0 },
-  glassShape: { borderRadius: 12 },
+  glassBar: { flex: 1, height: 24, borderBottomWidth: 0, paddingHorizontal: 10 },
   centerTitle: { textAlign: 'center' },
+  sideEnd: { justifyContent: 'flex-end' },
   side: { width: 76, flexDirection: 'row', alignItems: 'center', gap: 5 },
   wheelArea: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 });

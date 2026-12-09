@@ -209,7 +209,9 @@ export function MenuView({ page, active }: { page: MenuPage; active: boolean }) 
               const index = firstRow + i;
               const hi = index === selected;
               const ignored = !!item.ignoreId && effectiveIgnored(item.ignoreId, item.ignored);
-              const color = hi ? palette.highlightText : item.dim || ignored ? palette.dim : item.header ? palette.accent : palette.text;
+              // On glass the grey is nearly invisible, so dimmed rows are normal text at half strength.
+              const faded = glass && !hi && (item.dim || ignored);
+              const color = hi ? palette.highlightText : faded ? palette.text : item.dim || ignored ? palette.dim : item.header ? palette.accent : palette.text;
               return (
                 <Pressable
                   key={item.key}
@@ -222,6 +224,7 @@ export function MenuView({ page, active }: { page: MenuPage; active: boolean }) 
                     glass && styles.glassRow,
                     item.groupEnd && styles.groupEnd,
                     item.indent && styles.indent,
+                    faded && { opacity: 0.5 },
                   ]}
                 >
                   {!hi ? null : glass ? <GlassPane style={styles.glassShape} tint={palette.highlight[1]} />

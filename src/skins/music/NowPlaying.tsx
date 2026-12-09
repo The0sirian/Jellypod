@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { effectiveFavorite, favoriteStore, toggleFavorite } from '../../core/favorites';
@@ -36,6 +36,7 @@ export function NowPlaying() {
   const favorite = favoriteStore.use(() => (local ? effectiveFavorite(local.id, local.favorite) : false));
   const localArt = useTrackArt(local, 800);
   const art = speaker ? d.art ?? null : localArt;
+  const swipe = useRef(0);
   const [scrub, setScrub] = useState<number | null>(null);
   const [panel, setPanel] = useState<'cover' | 'lyrics' | 'queue'>('cover');
   const lyricsTrack = lyricsStore.use((s) => s.trackId);
@@ -74,35 +75,43 @@ export function NowPlaying() {
     </Pressable>
   );
 
+  const titleRow = (
+    <View style={styles.titleRow}>
+      <View style={styles.words}>
+        <Text numberOfLines={1} style={styles.title}>{track.name}</Text>
+        <Text numberOfLines={1} style={styles.artist}>{track.artist}</Text>
+      </View>
+      {local && !speaker ? (
+        <>
+          <Pressable onPress={() => void toggleFavorite(local.id, local.favorite)} hitSlop={12} accessibilityLabel="Favourite">
+            <Ionicons name={favorite ? 'star' : 'star-outline'} size={28} color="#ffffff" />
+          </Pressable>
+          <Pressable onPress={() => showItemMenu({ track: local })} hitSlop={12} accessibilityLabel="More">
+            <Ionicons name="ellipsis-horizontal" size={26} color="#ffffff" />
+          </Pressable>
+        </>
+      ) : null}
+    </View>
+  );
+
   return (
-    <View style={styles.page}>
+    <View style={styles.page} onTouchStart={(e) => { swipe.current = e.nativeEvent.pageY; }}
+      onTouchEnd={(e) => {
+        // A full screen has no handle to pull: a swipe down from the top closes it.
+        if (swipe.current < insets.top + 160 && e.nativeEvent.pageY - swipe.current > 90) router.back();
+      }}>
       <StatusBar style="light" />
       {art ? <Image source={{ uri: art }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={80} /> : null}
       <View style={[StyleSheet.absoluteFill, styles.shade]} />
-      <View style={[styles.content, { paddingBottom: insets.bottom + 16 }]}>
-        <View style={styles.grabber} />
+      <View style={[styles.content, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16 }]}>
+        {shown === 'queue' ? <View style={styles.queueHead}><Cover uri={art} size={88} radius={10} />{titleRow}</View> : null}
         <View style={[styles.main, shown === 'cover' && styles.coverArea]}>
           {shown === 'lyrics' && lyrics ? <Lyrics key={track.id} lines={lyrics} />
             : shown === 'queue' ? <Queue />
             : <Cover uri={art} size={coverSize} radius={12} />}
         </View>
 
-        <View style={styles.titleRow}>
-          <View style={styles.words}>
-            <Text numberOfLines={1} style={styles.title}>{track.name}</Text>
-            <Text numberOfLines={1} style={styles.artist}>{track.artist}</Text>
-          </View>
-          {local && !speaker ? (
-            <>
-              <Pressable onPress={() => void toggleFavorite(local.id, local.favorite)} hitSlop={12} accessibilityLabel="Favourite">
-                <Ionicons name={favorite ? 'star' : 'star-outline'} size={28} color="#ffffff" />
-              </Pressable>
-              <Pressable onPress={() => showItemMenu({ track: local })} hitSlop={12} accessibilityLabel="More">
-                <Ionicons name="ellipsis-horizontal" size={26} color="#ffffff" />
-              </Pressable>
-            </>
-          ) : null}
-        </View>
+        {shown === 'queue' ? null : titleRow}
         {error ? <Text numberOfLines={2} style={styles.time}>{error}</Text> : null}
 
         <View>
@@ -148,7 +157,7 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: '#1c1c1e' },
   shade: { backgroundColor: 'rgba(0,0,0,0.4)' },
   content: { flex: 1, paddingHorizontal: 26, gap: 18 },
-  grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.45)', marginTop: 10 },
+  queueHead: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   main: { flex: 1 },
   coverArea: { alignItems: 'center', justifyContent: 'center' },
   bottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' },

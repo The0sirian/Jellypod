@@ -16,18 +16,24 @@ export function Queue() {
       <Ionicons name={icon} size={20} color="#ffffff" />
     </Pressable>
   );
-  const mode = (on: boolean, label: string, press: () => void) => (
-    <Pressable onPress={press} style={[styles.mode, on && styles.modeOn]}>
-      <Text style={[styles.modeText, on && styles.modeTextOn]}>{label}</Text>
+  const mode = (on: boolean, icon: 'shuffle' | 'repeat', label: string, press: () => void) => (
+    <Pressable onPress={press} accessibilityLabel={label} accessibilityState={{ selected: on }} style={[styles.mode, on && styles.modeOn]}>
+      <Ionicons name={icon} size={22} color={on ? '#000000' : '#ffffff'} />
     </Pressable>
   );
 
   return (
     <View style={styles.box}>
       <View style={styles.modes}>
-        {mode(shuffle, 'Shuffle', () => setShuffle(!shuffle))}
-        {mode(repeat !== 'off', repeat === 'one' ? 'Repeat One' : 'Repeat', () => setRepeat(NEXT_REPEAT[repeat]))}
+        {mode(shuffle, 'shuffle', 'Shuffle', () => setShuffle(!shuffle))}
+        {mode(repeat !== 'off', 'repeat', 'Repeat', () => setRepeat(NEXT_REPEAT[repeat]))}
       </View>
+      {repeat === 'off' ? null : (
+        <View style={styles.status}>
+          <Ionicons name="repeat" size={18} color={DIM} />
+          <Text style={styles.artist}>{repeat === 'one' ? 'Repeating this song' : 'Repeating all'}</Text>
+        </View>
+      )}
       <Text style={styles.heading}>Queue</Text>
       <FlatList
         data={queue.slice(index + 1)}
@@ -59,8 +65,7 @@ const styles = StyleSheet.create({
   modes: { flexDirection: 'row', gap: 12 },
   mode: { flex: 1, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.15)' },
   modeOn: { backgroundColor: '#ffffff' },
-  modeText: { color: '#ffffff', fontSize: 15, fontWeight: '600' },
-  modeTextOn: { color: '#000000' },
+  status: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   heading: { color: '#ffffff', fontSize: 18, fontWeight: '700' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 52 },
   words: { flex: 1 },

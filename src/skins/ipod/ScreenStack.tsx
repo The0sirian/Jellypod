@@ -1,4 +1,4 @@
-import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import { ArtPane } from './ArtPane';
 import { BrickView } from './BrickView';
@@ -113,6 +113,13 @@ export function ScreenStack() {
 
   // On glass, Now Playing lies behind the menus: they fold up into the title bar to show it, and unfold again.
   const toPlayer = current?.page.kind === 'nowPlaying';
+  // How far the menus are open (1) or folded away (0). It always runs to where the stack says, whatever came before, so
+  // an interrupted change can't leave the blur or the menu text behind.
+  const wantOpen = top?.kind !== 'nowPlaying' ? 1 : 0;
+  const [open] = useState(() => new Animated.Value(wantOpen));
+  useEffect(() => {
+    Animated.timing(open, { toValue: wantOpen, duration: DURATION_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [open, wantOpen]);
   const fold = glass && !!previous && toPlayer !== (previous.page.kind === 'nowPlaying');
 
   // Where each part starts and ends (horizontal offsets). Everything ends at rest, with the current page at 0.
@@ -144,14 +151,13 @@ export function ScreenStack() {
     const sheet = fold && !player;
     // On glass, Now Playing is not a page of the stack: it already lies underneath.
     if (glass && player) return null;
-    const scale: Range = !sheet ? [1, 1] : isCurrent ? [0, 1] : [1, 0];
     return (
       <Animated.View
         key={layer.uid}
         style={[
           isHalfLayer ? StyleSheet.absoluteFill : styles.full,
           glass && { paddingTop: layer.page.kind === 'menu' ? GLASS_BAR : BAR_HEIGHT },
-          { zIndex: sheet ? 3 : isCurrent ? 2 : 1, transformOrigin: 'top', transform: [{ translateX: move(isCurrent ? curX : prevX) }, { scaleY: move(scale) }] },
+          { zIndex: sheet ? 3 : isCurrent ? 2 : 1, transformOrigin: 'top', transform: [{ translateX: move(isCurrent ? curX : prevX) }, { scaleY: glass && !player ? open : 1 }] },
         ]}
       >
         <PageView page={layer.page} active={isCurrent} />
@@ -166,7 +172,7 @@ export function ScreenStack() {
     <View style={styles.area} pointerEvents={glass ? 'box-none' : 'auto'} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       {glass ? (
         // The menus' real blur over Now Playing; it folds up into the title bar with them.
-        <Animated.View style={[styles.full, { transformOrigin: 'top', transform: [{ scaleY: move([previous?.page.kind === 'nowPlaying' ? 0 : 1, toPlayer ? 0 : 1]) }] }]}>
+        <Animated.View style={[styles.full, { transformOrigin: 'top', transform: [{ scaleY: open }] }]}>
           <BlurView intensity={60} tint={dark ? 'systemThinMaterialDark' : 'systemThinMaterialLight'} style={StyleSheet.absoluteFill} />
         </Animated.View>
       ) : null}

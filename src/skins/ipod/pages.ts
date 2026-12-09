@@ -20,28 +20,28 @@ const themePage: Page = {
   kind: 'menu', id: 'ipod-theme', title: 'iPod Theme',
   items: () => MODELS.map((model) => ({
     key: model, label: MODEL_LABEL[model], detail: ipodSettingsStore.get().model === model ? TICK : undefined,
-    // Choosing a model puts it on, then shows its own settings.
-    open: () => { updateIpodSettings({ model }); return modelPages[model]; },
+    // Choosing a model puts it on; the Modern one then shows its own settings, the Classic has none.
+    ...(model === 'modern'
+      ? { open: () => { updateIpodSettings({ model }); return modernPage; } }
+      : { chevron: false, action: () => updateIpodSettings({ model }) }),
   })),
 };
 
-function titleRow(key: 'classicTitle' | 'modernTitle'): MenuItem {
+function titleRow(): MenuItem {
+  const key = 'modernTitle';
   const toggle = () => updateIpodSettings({ [key]: ipodSettingsStore.get()[key] === 'left' ? 'center' : 'left' });
   return { key, label: 'Title Alignment', detail: ipodSettingsStore.get()[key] === 'left' ? 'Left' : 'Centred', chevron: false, action: toggle, adjust: toggle };
 }
 
 const toggleCorners = () => updateIpodSettings({ modernCorners: ipodSettingsStore.get().modernCorners === 'round' ? 'classic' : 'round' });
 
-const modelPages: Record<(typeof MODELS)[number], Page> = {
-  classic: { kind: 'menu', id: 'ipod-classic', title: MODEL_LABEL.classic, items: () => [titleRow('classicTitle')] },
-  modern: {
-    kind: 'menu', id: 'ipod-modern', title: MODEL_LABEL.modern,
-    items: () => [
-      { key: 'corners', label: 'Screen Corners', detail: ipodSettingsStore.get().modernCorners === 'round' ? 'Round' : 'Classic', chevron: false,
-        action: toggleCorners, adjust: toggleCorners },
-      titleRow('modernTitle'),
-    ],
-  },
+const modernPage: Page = {
+  kind: 'menu', id: 'ipod-modern', title: MODEL_LABEL.modern,
+  items: () => [
+    { key: 'corners', label: 'Screen Corners', detail: ipodSettingsStore.get().modernCorners === 'round' ? 'Round' : 'Classic', chevron: false,
+      action: toggleCorners, adjust: toggleCorners },
+    titleRow(),
+  ],
 };
 
 const toggleGlass = () => updateIpodSettings({ glass: !ipodSettingsStore.get().glass });

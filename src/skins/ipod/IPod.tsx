@@ -281,7 +281,7 @@ export function IPod() {
   // The Classic never had Liquid Glass.
   const glass = ipodSettingsStore.use((s) => s.glass) && modern;
   const round = ipodSettingsStore.use((s) => s.modernCorners) === 'round';
-  const centered = ipodSettingsStore.use((s) => (s.model === 'modern' ? s.modernTitle : s.classicTitle)) === 'center';
+  const centered = ipodSettingsStore.use((s) => s.model === 'modern' && s.modernTitle === 'center');
   const [size, setSize] = useState({ w: 0, h: 0 });
 
   useEffect(() => {

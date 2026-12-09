@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { next, playerStore, previous, seek, togglePlay } from '../../player/player';
 import { BodyShell } from './BodyShell';
-import { Glass, GLASS_BAR, GlassPane } from './glass';
+import { Glass, GlassPane } from './glass';
 import { ClickWheel, type WheelActions } from './ClickWheel';
 import { counterStore, input, navStore, closeQuickMenu, openDevices, openQuickMenu, pop, push, quickMenuStore, resetNav, type Page } from '../../core/nav';
 import { BootScreen } from './BootScreen';
@@ -174,7 +174,7 @@ function Display({ page, modern, centered }: { page: Page; modern: boolean; cent
   const hideBar = modern && player;
   const [barY] = useState(() => new Animated.Value(hideBar ? 1 : 0));
   useEffect(() => {
-    // The glass bar waits for the menu to fold into it before it leaves.
+    // The glass bar waits for the menu to fold into it before it shrinks into the island.
     Animated.timing(barY, { toValue: hideBar ? 1 : 0, duration: 200, delay: hideBar ? 250 : 0, useNativeDriver: true }).start();
   }, [barY, hideBar]);
   // Song, artist and progress fade in as the menu folds away, and out as it comes back.
@@ -203,7 +203,7 @@ function Display({ page, modern, centered }: { page: Page; modern: boolean; cent
       </View>
       <ScreenStack />
       <Animated.View pointerEvents={hideBar ? 'none' : 'box-none'}
-        style={[styles.floatingBar, { transform: [{ translateY: barY.interpolate({ inputRange: [0, 1], outputRange: [0, -GLASS_BAR - 4] }) }] }]}>
+        style={[styles.floatingBar, { transform: [{ scale: barY.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }] }]}>
         {bar}
       </Animated.View>
       <QuickMenu />

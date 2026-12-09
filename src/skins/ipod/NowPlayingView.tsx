@@ -4,6 +4,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent } from 'react-native';
 import { ProgressBar, RepeatIcon, ShuffleIcon } from './drawn';
+import { Glass } from './glass';
+import { Island } from './Island';
 import { MarqueeText } from './MarqueeText';
 import { LyricsView } from './LyricsView';
 import { lyricsStore } from '../../lyrics/lyrics';
@@ -95,6 +97,10 @@ function PlayerCard({ active, pinned, onSwipe }: { active: boolean; pinned?: Spe
   const { styles, palette } = useThemedStyles(makeStyles);
   const full = useContext(CoverLayout);
   const reveal = useContext(Reveal);
+  // On the Modern iPod's glass the top of Now Playing is an island; a swipe down opens it.
+  const glass = useContext(Glass);
+  const [island, setIsland] = useState(false);
+  if (island && !active) setIsland(false);
   const lastCover = settingsStore.use((s) => s.lastCover);
   const lastArt = useArtwork(lastCover?.imageItemId, lastCover?.albumId, 700);
   const { track, position, duration, volume, shuffle, repeat, counter, error, art, speaker, doSeek, doVolume, doShuffle, doRepeat } = useShownDevice(active, pinned);
@@ -105,6 +111,12 @@ function PlayerCard({ active, pinned, onSwipe }: { active: boolean; pinned?: Spe
   const lyricsAvailable = !speaker && !!track && lyricsTrack === track.id && !!lyrics && lyrics.length > 0;
   const haveLyrics = showLyrics && lyricsAvailable;
   const lyricsOffset = settingsStore.use((s) => s.lyricsOffset);
+  // It closes by itself, counting again after a change to shuffle or repeat.
+  useEffect(() => {
+    if (!island) return;
+    const timer = setTimeout(() => setIsland(false), ISLAND_MS);
+    return () => clearTimeout(timer);
+  }, [island, shuffle, repeat]);
   /** Set while the touch is on a control of its own (progress bar, shuffle, repeat): no swipe or double tap then. */
   const onControl = useRef(false);
   const claim = () => { onControl.current = true; };
@@ -123,6 +135,7 @@ function PlayerCard({ active, pinned, onSwipe }: { active: boolean; pinned?: Spe
     }
     if (Math.abs(dy) > SWIPE_PX && Math.abs(dy) > Math.abs(dx) * 1.5) {
       if (haveLyrics) return;
+      if (glass && track && (dy > 0 || island)) return setIsland(dy > 0);
       if (dy < 0) push(searchPage);
       else if (speakersConfigured()) openDevices();
       return;
@@ -322,7 +335,7 @@ function PlayerCard({ active, pinned, onSwipe }: { active: boolean; pinned?: Spe
         <Animated.View style={[StyleSheet.absoluteFill, reveal && { opacity: reveal }]} pointerEvents="box-none">
         {haveLyrics && lyrics ? (
           <View style={styles.lyricsShade}><LyricsView lines={lyrics} position={shown} lead={lyricsOffset} onSeek={doSeek} /></View>
-        ) : (
+        ) : glass ? null : (
           <>
             <LinearGradient colors={['rgba(0,0,0,0.6)', 'transparent']} style={styles.topShade} pointerEvents="none" />
             <View style={styles.topRow}>
@@ -352,6 +365,16 @@ function PlayerCard({ active, pinned, onSwipe }: { active: boolean; pinned?: Spe
           {group}
         </LinearGradient>
         </Animated.View>
+        {glass && active ? (
+          <Island open={island} onOpen={() => setIsland(true)}>
+            <Text style={styles.overText}>{counter}</Text>
+            <Pressable onTouchStart={claim} onPress={openDevices} disabled={!speakersConfigured()} hitSlop={8} style={styles.islandName}
+              accessibilityRole="button" accessibilityLabel="Devices">
+              <Text numberOfLines={1} style={styles.overText}>{speaker?.name ?? 'iPhone'}</Text>
+            </Pressable>
+            <View style={styles.topIcons}>{icons}</View>
+          </Island>
+        ) : null}
       </View>
     );
   }
@@ -494,6 +517,8 @@ const GROUP_MS = 5000;
 const SWIPE_PX = 50;
 const EDGE_PX = 70;
 const NEXT_REPEAT = { off: 'all', all: 'one', one: 'off' } as const;
+/** How long the opened island stays. */
+const ISLAND_MS = 4000;
 /** Two taps within this many milliseconds are a double tap. */
 const DOUBLE_TAP_MS = 320;
 /** Cover turned slightly away on its right edge, like the original. */
@@ -530,6 +555,7 @@ const makeStyles = (p: Palette) => StyleSheet.create({
   topShade: { position: 'absolute', top: 0, left: 0, right: 0, height: 64 },
   topRow: { position: 'absolute', top: 12, left: 16, right: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   topIcons: { flexDirection: 'row', gap: 10 },
+  islandName: { flexShrink: 1 },
   overText: { fontSize: 13, fontWeight: '700', color: '#fff', minWidth: 48, textAlign: 'center' },
   bottomShade: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 48, paddingHorizontal: 8, paddingBottom: 10 },
   overInfo: { paddingHorizontal: 8 },

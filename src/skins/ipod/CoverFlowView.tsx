@@ -130,9 +130,10 @@ export function CoverFlowView({ page, active }: { page: CoverFlowPage; active: b
 
   // Vertical layout: [top margin][cover][reflection][caption strip]
   const top = 6;
-  const reflection = 0.22;
+  const reflection = 0.16;
   // Height is what limits the size here: a shorter caption strip and reflection leave room for a bigger cover.
-  const cover = Math.min(box.w * 0.5, (box.h - CAPTION_HEIGHT - top) / (1 + reflection));
+  // Bigger than the original: outer covers may be cut off a little at the sides.
+  const cover = Math.min(box.w * 0.64, (box.h - CAPTION_HEIGHT - top) / (1 + reflection));
   // Sized so the third cover on each side still fits on screen: side + 2 * gap + half a tilted cover
   // (about 0.11 of a cover) must stay under half the screen width. With the cover at about 0.48 of the
   // screen width that allows up to about 1.04 covers: 0.60 + 0.30 + 0.11 = 1.01.

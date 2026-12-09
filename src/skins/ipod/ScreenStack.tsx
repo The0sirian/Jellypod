@@ -89,6 +89,8 @@ export function ScreenStack() {
       dir: stack.length > state.depth ? 'push' : 'pop',
       depth: stack.length,
     });
+    // Start the new animation from its first frame, not the last one of the old one.
+    anim.setValue(0);
   }
 
   const uid = state.current?.uid;

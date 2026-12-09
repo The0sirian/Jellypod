@@ -31,6 +31,8 @@ const onSpeaker = () => !!deviceStore.get().speaker;
 const idleModern = () => ipodSettingsStore.get().model === 'modern' && !deviceStore.get().speaker && playerStore.get().index < 0;
 const playLast = () => void getHistory(1).then(([last]) => (last ? playQueue([last], 0) : undefined)).catch(() => {});
 
+const onGlassIdle = () => idleModern();
+
 const toggleDevices = () => (quickMenuStore.get().devices ? closeQuickMenu() : openDevices());
 
 /** Where the held arrow has got to: kept here because the player reports its position a little late. */
@@ -139,7 +141,8 @@ export function TitleBar({ title, device, centered, light }: { title: string; de
   const localShuffle = playerStore.use((s) => s.shuffle);
   const localRepeat = playerStore.use((s) => s.repeat);
   const playing = speaker ? !!speakerState?.playing : localPlaying;
-  const hasTrack = speaker ? !!speakerState?.title : localTrack;
+  // On glass, with nothing queued the last song is shown paused.
+  const hasTrack = speaker ? !!speakerState?.title : localTrack || (glass && onGlassIdle());
   const shuffle = speaker ? !!speakerState?.shuffle : localShuffle;
   const repeat = speaker ? speakerState?.repeat ?? 'off' : localRepeat;
   const counter = counterStore.use((s) => s.text);
@@ -223,7 +226,7 @@ function Display({ page, modern, centered }: { page: Page; modern: boolean; cent
   useEffect(() => {
     Animated.timing(reveal, { toValue: player ? 1 : 0, duration: 220, delay: player ? 120 : 0, useNativeDriver: true }).start();
   }, [reveal, player]);
-  const bar = <TitleBar title={page.title} device={glass ? player : !modern && player} centered={centered} light={glass && player} />;
+  const bar = <TitleBar title={glass && player ? mainMenu.title : page.title} device={glass ? player : !modern && player} centered={centered} light={glass} />;
 
   if (!glass) {
     return (
@@ -244,7 +247,7 @@ function Display({ page, modern, centered }: { page: Page; modern: boolean; cent
       </View>
       <ScreenStack />
       <View pointerEvents="box-none" style={styles.floatingBar}>
-        <TopBar mode={!player ? 'glass' : barOpen ? 'black' : 'dot'} onDot={() => barStore.set({ open: true })}>{bar}</TopBar>
+        <TopBar mode={player && !barOpen ? 'dot' : 'black'} onDot={() => barStore.set({ open: true })}>{bar}</TopBar>
       </View>
       <QuickMenu />
     </>

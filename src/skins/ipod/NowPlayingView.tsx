@@ -9,6 +9,8 @@ import { MarqueeText } from './MarqueeText';
 import { LyricsView } from './LyricsView';
 import { lyricsStore } from '../../lyrics/lyrics';
 import { settingsStore, updateSettings } from '../../core/settings';
+import type { Track } from '../../api/types';
+import { getHistory } from '../../db/database';
 import { IdleNowPlaying } from './IdleNowPlaying';
 import { effectiveFavorite, favoriteStore } from '../../core/favorites';
 import { effectiveIgnored, ignoredStore } from '../../core/ignored';
@@ -100,6 +102,9 @@ function PlayerCard({ active, pinned, onSwipe }: { active: boolean; pinned?: Spe
   const glass = useContext(Glass);
   const lastCover = settingsStore.use((s) => s.lastCover);
   const lastArt = useArtwork(lastCover?.imageItemId, lastCover?.albumId, 700);
+  // The last song, shown on the Modern iPod's cover while nothing is queued.
+  const [lastTrack, setLastTrack] = useState<Track>();
+  useEffect(() => { if (full) void getHistory(1).then(([t]) => setLastTrack(t)).catch(() => {}); }, [full, active]);
   const { track, position, duration, volume, shuffle, repeat, counter, error, art, speaker, doSeek, doVolume, doShuffle, doRepeat } = useShownDevice(active, pinned);
   // Synced lyrics replace the cover and song info while on (Quick Settings > Lyrics), for songs that have them.
   const showLyrics = settingsStore.use((s) => s.showLyrics);
@@ -267,7 +272,26 @@ function PlayerCard({ active, pinned, onSwipe }: { active: boolean; pinned?: Spe
   // Under the menus with nothing to play: the last cover, not the "Nothing playing" screen.
   // On the Modern iPod it is also what Now Playing shows with nothing queued; play starts the last song (see IPod).
   if ((reveal && !active && !track) || (full && idle)) {
-    return <View style={styles.fill} {...swipes}>{lastArt ? <ExpoImage source={{ uri: lastArt }} style={StyleSheet.absoluteFill} contentFit="cover" /> : <View style={styles.noArt} />}</View>;
+    return (
+      <View style={styles.fill} {...swipes}>
+        {lastArt ? <ExpoImage source={{ uri: lastArt }} style={StyleSheet.absoluteFill} contentFit="cover" /> : <View style={styles.noArt} />}
+        {lastTrack ? (
+          <Animated.View style={[StyleSheet.absoluteFill, reveal && { opacity: reveal }]} pointerEvents="none">
+            <LinearGradient colors={['transparent', 'rgba(0,0,0,0.88)']} style={styles.bottomShade}>
+              <View style={styles.overInfo}>
+                <Text numberOfLines={1} style={[styles.title, styles.shadow]}>{lastTrack.name}</Text>
+                <Text numberOfLines={1} style={[styles.line, styles.shadow]}>{[lastTrack.artist, lastTrack.albumName].filter(Boolean).join(' · ')}</Text>
+              </View>
+              <View style={styles.barRow}>
+                <Text style={[styles.time, styles.timeLeft]}>0:00</Text>
+                <View style={styles.barTouch}><ProgressBar fraction={0} knob={false} /></View>
+                <Text style={[styles.time, styles.timeRight]}>{lastTrack.duration ? `-${formatTime(Math.floor(lastTrack.duration))}` : ''}</Text>
+              </View>
+            </LinearGradient>
+          </Animated.View>
+        ) : null}
+      </View>
+    );
   }
 
   if (idle) return <View style={styles.fill} {...swipes}><IdleNowPlaying active={active} /></View>;

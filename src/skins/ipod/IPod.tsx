@@ -58,7 +58,11 @@ export const wheelActions: WheelActions = {
   },
   scroll: input.scroll,
   select: input.select,
-  menu: input.menu,
+  // On the main menu there is nowhere to go back to, so MENU goes to Now Playing.
+  menu: () => {
+    if (navStore.get().stack.length === 1 && !quickMenuStore.get().open) push(nowPlayingPage);
+    else input.menu();
+  },
   // Only opens where the current screen has quick settings.
   longSelect: () => { if (!input.pauseMenu() && canOpenQuickMenu()) openQuickMenu(); },
   // Hold play/pause: straight to Now Playing from anywhere. Hold it there for the device list (without Music Assistant: back).
@@ -174,7 +178,7 @@ function Display({ page, modern, centered }: { page: Page; modern: boolean; cent
   const hideBar = modern && player;
   const [barY] = useState(() => new Animated.Value(hideBar ? 1 : 0));
   useEffect(() => {
-    // The glass bar waits for the menu to fold into it before it shrinks into the island.
+    // The glass bar waits for the menu to fold into it before it shrinks away.
     Animated.timing(barY, { toValue: hideBar ? 1 : 0, duration: 200, delay: hideBar ? 250 : 0, useNativeDriver: true }).start();
   }, [barY, hideBar]);
   // Song, artist and progress fade in as the menu folds away, and out as it comes back.

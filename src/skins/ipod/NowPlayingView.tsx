@@ -5,11 +5,12 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import { Animated, Pressable, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent } from 'react-native';
 import { ProgressBar, RepeatIcon, ShuffleIcon } from './drawn';
 import { Glass } from './glass';
-import { Island } from './Island';
+import { GlassBar } from './GlassBar';
 import { MarqueeText } from './MarqueeText';
 import { LyricsView } from './LyricsView';
 import { lyricsStore } from '../../lyrics/lyrics';
 import { settingsStore, updateSettings } from '../../core/settings';
+import { ipodSettingsStore } from './settings';
 import { IdleNowPlaying } from './IdleNowPlaying';
 import { effectiveFavorite, favoriteStore } from '../../core/favorites';
 import { effectiveIgnored, ignoredStore } from '../../core/ignored';
@@ -97,8 +98,9 @@ function PlayerCard({ active, pinned, onSwipe }: { active: boolean; pinned?: Spe
   const { styles, palette } = useThemedStyles(makeStyles);
   const full = useContext(CoverLayout);
   const reveal = useContext(Reveal);
-  // On the Modern iPod's glass the top of Now Playing is an island; a swipe down opens it.
+  // On the Modern iPod's glass the glass bar on Now Playing is hidden; a swipe down opens it.
   const glass = useContext(Glass);
+  const centered = ipodSettingsStore.use((s) => s.modernTitle) === 'center';
   const [island, setIsland] = useState(false);
   if (island && !active) setIsland(false);
   const lastCover = settingsStore.use((s) => s.lastCover);
@@ -366,14 +368,16 @@ function PlayerCard({ active, pinned, onSwipe }: { active: boolean; pinned?: Spe
         </LinearGradient>
         </Animated.View>
         {glass && active ? (
-          <Island open={island} onOpen={() => setIsland(true)}>
-            <Text style={styles.overText}>{counter}</Text>
-            <Pressable onTouchStart={claim} onPress={openDevices} disabled={!speakersConfigured()} hitSlop={8} style={styles.islandName}
+          // Laid out like the menus' title bar, so it reads as the same bar.
+          <GlassBar open={island} inset={centered ? 14 : 7}>
+            {centered ? <Text numberOfLines={1} style={[styles.barCounter, styles.barSide]}>{counter}</Text> : null}
+            <Pressable onTouchStart={claim} onPress={openDevices} disabled={!speakersConfigured()} hitSlop={8} style={styles.barName}
               accessibilityRole="button" accessibilityLabel="Devices">
-              <Text numberOfLines={1} style={styles.overText}>{speaker?.name ?? 'iPhone'}</Text>
+              <Text numberOfLines={1} style={[styles.barTitle, centered && styles.barCentered]}>{speaker?.name ?? 'iPhone'}</Text>
             </Pressable>
-            <View style={styles.topIcons}>{icons}</View>
-          </Island>
+            {centered ? null : <Text numberOfLines={1} style={[styles.barCounter, styles.barGap]}>{counter}</Text>}
+            <View style={[styles.topIcons, centered && styles.barSide, styles.barIcons]}>{icons}</View>
+          </GlassBar>
         ) : null}
       </View>
     );
@@ -555,7 +559,13 @@ const makeStyles = (p: Palette) => StyleSheet.create({
   topShade: { position: 'absolute', top: 0, left: 0, right: 0, height: 64 },
   topRow: { position: 'absolute', top: 12, left: 16, right: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   topIcons: { flexDirection: 'row', gap: 10 },
-  islandName: { flexShrink: 1 },
+  barName: { flex: 1 },
+  barTitle: { fontSize: 14, fontWeight: '600', color: '#fff' },
+  barCentered: { textAlign: 'center' },
+  barCounter: { fontSize: 12, fontWeight: '700', color: '#fff' },
+  barSide: { width: 76 },
+  barGap: { marginRight: 8 },
+  barIcons: { justifyContent: 'flex-end' },
   overText: { fontSize: 13, fontWeight: '700', color: '#fff', minWidth: 48, textAlign: 'center' },
   bottomShade: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 48, paddingHorizontal: 8, paddingBottom: 10 },
   overInfo: { paddingHorizontal: 8 },

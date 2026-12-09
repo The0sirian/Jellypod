@@ -96,7 +96,7 @@ export function TapeDeck() {
                 {knob > 60 ? <View style={[styles.knobRing, { borderRadius: knob }]}><Knob size={knob} /></View> : null}
               </View>
               <View style={[styles.keys, { height: keys }]}>
-                <PianoKey label="Menu, hold to search" text="MENU" press={input.menu} hold={wheelActions.search} />
+                <PianoKey label="Menu, hold to search" text="MENU" press={wheelActions.menu} hold={wheelActions.search} />
                 <PianoKey label="Previous, hold to rewind" icons={['play-back']} press={wheelActions.prev} repeat={(n) => wheelActions.scrub(-1, n)} />
                 <PianoKey label="Play or pause, hold for Now Playing" icons={['play', 'pause']} press={wheelActions.playPause} hold={wheelActions.nowPlaying} />
                 <PianoKey label="Next, hold to wind forward" icons={['play-forward']} press={wheelActions.next} repeat={(n) => wheelActions.scrub(1, n)} />

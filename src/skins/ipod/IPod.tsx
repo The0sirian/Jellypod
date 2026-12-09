@@ -29,7 +29,7 @@ const onSpeaker = () => !!deviceStore.get().speaker;
 
 /** The Modern iPod's Now Playing with nothing queued shows the last cover, and play starts the last song. */
 const glassOn = () => ipodSettingsStore.get().model === 'modern' && ipodSettingsStore.get().glass;
-const BAR_OPEN_MS = 380;
+const BAR_OPEN_MS = 150;
 const idleModern = () => ipodSettingsStore.get().model === 'modern' && !deviceStore.get().speaker && playerStore.get().index < 0;
 const playLast = () => void getHistory(1).then(([last]) => (last ? playQueue([last], 0) : undefined)).catch(() => {});
 
@@ -179,7 +179,7 @@ export function TitleBar({ title, device, centered, light }: { title: string; de
   // Equal sides keep the title in the middle, and the extra inset keeps them off rounded corners.
   if (centered) {
     return (
-      <View style={[barStyle, styles.insetBar]}>
+      <View style={[barStyle, !glass && styles.insetBar]}>
         {background}
         <View style={styles.side}>{playIcon}{count}</View>
         <Text numberOfLines={1} style={[styles.title, styles.centerTitle, { color: fg }, palette.font]}>{name ? `${title} - ${name}` : title}</Text>
@@ -233,7 +233,8 @@ function Display({ page, modern, centered }: { page: Page; modern: boolean; cent
   // Song, artist and progress fade in as the menu folds away, and out as it comes back.
   const [reveal] = useState(() => new Animated.Value(player ? 1 : 0));
   useEffect(() => {
-    Animated.timing(reveal, { toValue: player ? 1 : 0, duration: 220, delay: player ? 120 : 0, useNativeDriver: true }).start();
+    // Test: the info stays when the menu opens (it used to fade: toValue player ? 1 : 0).
+    Animated.timing(reveal, { toValue: 1, duration: 220, useNativeDriver: true }).start();
   }, [reveal, player]);
   // With nothing touched for a few seconds the info fades, leaving the cover; any touch brings it back.
   const touchedAt = wakeStore.use((s) => s.at);

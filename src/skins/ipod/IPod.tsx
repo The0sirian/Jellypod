@@ -28,6 +28,7 @@ import { CoverLayout, NEXT_REPEAT, NowPlayingView, Reveal } from './NowPlayingVi
 const onSpeaker = () => !!deviceStore.get().speaker;
 
 /** The Modern iPod's Now Playing with nothing queued shows the last cover, and play starts the last song. */
+const glassOn = () => ipodSettingsStore.get().model === 'modern' && ipodSettingsStore.get().glass;
 const idleModern = () => ipodSettingsStore.get().model === 'modern' && !deviceStore.get().speaker && playerStore.get().index < 0;
 const playLast = () => void getHistory(1).then(([last]) => (last ? playQueue([last], 0) : undefined)).catch(() => {});
 
@@ -124,7 +125,11 @@ export const bodySwipe = {
     const dy = e.nativeEvent.pageY - swipeFrom.y;
     swipeFrom = null;
     const { stack } = navStore.get();
-    if (dy < -50 && -dy > Math.abs(dx) * 1.5 && !['search', 'quiz', 'brick', 'snake', 'solitaire', 'sudoku'].includes(stack[stack.length - 1]?.kind ?? '')) wheelActions.search();
+    const kind = stack[stack.length - 1]?.kind ?? '';
+    if (dy < -50 && -dy > Math.abs(dx) * 1.5 && !['search', 'quiz', 'brick', 'snake', 'solitaire', 'sudoku', 'nowPlaying'].includes(kind)) {
+      // On the glass iPod the menus lie over Now Playing: a swipe up closes them (searching is for holding MENU).
+      if (glassOn()) { closeQuickMenu(); push(nowPlayingPage); } else wheelActions.search();
+    }
   },
 };
 

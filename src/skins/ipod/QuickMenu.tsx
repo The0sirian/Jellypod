@@ -444,7 +444,7 @@ function QuickMenuPanel({ context }: { context: QuickContext }) {
         {glass ? <GlassPane style={styles.glassShape} /> : null}
         <View style={[styles.header, glass && styles.glassHeader]}>
           {glass ? null : <TitleBarBackground />}
-          <Text style={styles.headerText}>{context.title}</Text>
+          <Text numberOfLines={1} style={[styles.headerText, glass && styles.centred]}>{context.title}</Text>
         </View>
         {context.settings.slice(first, first + fits).map((item, at) => {
           const i = first + at;
@@ -479,6 +479,7 @@ const makeStyles = (p: Palette) => StyleSheet.create({
   glassPanel: { backgroundColor: 'transparent', borderWidth: 0, borderRadius: 20, paddingBottom: 6 },
   glassShape: { borderRadius: 20 },
   glassHeader: { borderBottomWidth: 0, height: 28 },
+  centred: { textAlign: 'center' },
   glassRow: { marginHorizontal: 6, borderRadius: 13, overflow: 'hidden' },
   glassRowShape: { borderRadius: 13 },
   header: { height: 22, justifyContent: 'center', paddingHorizontal: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: p.titleBorder },

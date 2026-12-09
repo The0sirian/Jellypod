@@ -24,33 +24,6 @@ export function TitleBarBackground() {
   );
 }
 
-// ---------- battery (battery.png 36×19, interior 32×16 at 1,1) ----------
-
-const GREEN = [['#aff152', 0], ['#bfff66', 0.13], ['#cfff8c', 0.27], ['#a4e647', 0.4], ['#6bad0e', 0.53], ['#63a506', 0.6], ['#63a506', 1]] as const;
-const RED = [['#ff7676', 0], ['#ff9898', 0.13], ['#ffb0b0', 0.27], ['#ff8080', 0.4], ['#e31e1e', 0.53], ['#d71212', 0.6], ['#d81313', 1]] as const;
-
-export function Battery({ level, height }: { level: number; height: number }) {
-  const width = (height * 36) / 19;
-  const fill = Math.max(0, Math.min(1, level)) * 32;
-  const stops = level < 0.2 ? RED : GREEN;
-  return (
-    <Svg width={width} height={height} viewBox="0 0 36 19">
-      <Defs>
-        <SvgGradient id="batt-in" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor="#515151" />
-          <Stop offset="1" stopColor="#979797" />
-        </SvgGradient>
-        <SvgGradient id="batt-fill" x1="0" y1="0" x2="0" y2="1">
-          {stops.map(([c, o]) => <Stop key={o} offset={o} stopColor={c} />)}
-        </SvgGradient>
-      </Defs>
-      <Rect x={0.5} y={0.5} width={33} height={17} fill="url(#batt-in)" stroke="#5a5a5a" strokeWidth={1} />
-      <Rect x={34} y={5} width={2} height={8} fill="#5a5a5a" />
-      {fill > 0 ? <Rect x={1} y={1} width={fill} height={16} fill="url(#batt-fill)" /> : null}
-    </Svg>
-  );
-}
-
 // ---------- play / pause (19×20) ----------
 
 /** Glossy blue, light in the middle and darker at the top and bottom edges. */

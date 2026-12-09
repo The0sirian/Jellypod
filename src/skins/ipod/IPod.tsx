@@ -1,8 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useBatteryLevel } from 'expo-battery';
 import { useContext, useEffect, useState } from 'react';
 import { Animated, PanResponder, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
-import { Battery, PauseIcon, PlayIcon, TitleBarBackground } from './drawn';
+import { PauseIcon, PlayIcon, TitleBarBackground } from './drawn';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { next, playerStore, previous, seek, togglePlay } from '../../player/player';
@@ -21,8 +20,7 @@ import { useShortcuts } from '../../shortcuts/useShortcuts';
 import { makeBodyTheme } from './colors';
 import { ipodSettingsStore, loadIpodSettings } from './settings';
 import { usePalette } from './theme';
-import { Backdrop } from './Backdrop';
-import { CoverLayout } from './NowPlayingView';
+import { CoverLayout, NowPlayingView, Reveal } from './NowPlayingView';
 
 /** Whether the wheel's playback buttons are for a speaker. */
 const onSpeaker = () => !!deviceStore.get().speaker;
@@ -125,8 +123,6 @@ export function TitleBar({ title, device, centered }: { title: string; device: b
   const localTrack = playerStore.use((s) => s.index >= 0);
   const playing = speaker ? !!speakerState?.playing : localPlaying;
   const hasTrack = speaker ? !!speakerState?.title : localTrack;
-  const battery = useBatteryLevel();
-  const level = battery >= 0 ? battery : 1;
   const counter = counterStore.use((s) => s.text);
   const palette = usePalette();
 
@@ -143,7 +139,8 @@ export function TitleBar({ title, device, centered }: { title: string; device: b
         {background}
         <View style={styles.side}>{playIcon}{count}</View>
         <Text numberOfLines={1} style={[styles.title, styles.centerTitle, { color: palette.titleText }, palette.font]}>{name ? `${title} - ${name}` : title}</Text>
-        <View style={[styles.side, styles.rightSide]}><Battery level={level} height={12} /></View>
+        {/* As wide as the left side, so the title stays in the middle. */}
+        <View style={styles.side} />
       </View>
     );
   }
@@ -164,7 +161,6 @@ export function TitleBar({ title, device, centered }: { title: string; device: b
       {count}
       <View style={styles.titleIcons}>
         {playIcon}
-        <Battery level={level} height={12} />
       </View>
     </View>
   );
@@ -181,6 +177,11 @@ function Display({ page, modern, centered }: { page: Page; modern: boolean; cent
     // The glass bar waits for the menu to fold into it before it leaves.
     Animated.timing(barY, { toValue: hideBar ? 1 : 0, duration: 200, delay: hideBar ? 250 : 0, useNativeDriver: true }).start();
   }, [barY, hideBar]);
+  // Song, artist and progress fade in as the menu folds away, and out as it comes back.
+  const [reveal] = useState(() => new Animated.Value(player ? 1 : 0));
+  useEffect(() => {
+    Animated.timing(reveal, { toValue: player ? 1 : 0, duration: 220, delay: player ? 120 : 0, useNativeDriver: true }).start();
+  }, [reveal, player]);
   const bar = <TitleBar title={page.title} device={!modern && player} centered={centered} />;
 
   if (!glass) {
@@ -194,7 +195,12 @@ function Display({ page, modern, centered }: { page: Page; modern: boolean; cent
   }
   return (
     <>
-      <Backdrop />
+      {/* Now Playing is always there; the menus lie over it. */}
+      <View style={StyleSheet.absoluteFill}>
+        <Reveal.Provider value={reveal}>
+          <NowPlayingView active={player} />
+        </Reveal.Provider>
+      </View>
       <ScreenStack />
       <Animated.View pointerEvents={hideBar ? 'none' : 'box-none'}
         style={[styles.floatingBar, { transform: [{ translateY: barY.interpolate({ inputRange: [0, 1], outputRange: [0, -GLASS_BAR - 4] }) }] }]}>
@@ -211,7 +217,8 @@ export function IPod() {
   const theme = makeBodyTheme(ipodSettingsStore.use((s) => s.bodyColor));
   const palette = usePalette();
   const modern = ipodSettingsStore.use((s) => s.model) === 'modern';
-  const glass = ipodSettingsStore.use((s) => s.glass);
+  // The Classic never had Liquid Glass.
+  const glass = ipodSettingsStore.use((s) => s.glass) && modern;
   const round = ipodSettingsStore.use((s) => s.modernCorners) === 'round';
   const centered = ipodSettingsStore.use((s) => (s.model === 'modern' ? s.modernTitle : s.classicTitle)) === 'center';
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -228,11 +235,11 @@ export function IPod() {
   // Classic: a 4:3 display (like 320×240) inside a thin bezel. Modern: square, unless a short phone
   // would leave the wheel too little room.
   const side = Math.min(size.w, size.h * 0.55);
-  const screenBox = modern ? { width: side, height: side } : { height: (size.w - BEZEL * 2) * 0.75 + BEZEL * 2 };
-  const wheelSize = modern ? Math.min(size.w * 0.88, (size.h - side) * 0.88) : Math.min(size.w * 0.8, (size.h - screenBox.height) * 0.85);
+  const screenBox = modern ? { height: side } : { height: (size.w - BEZEL * 2) * 0.75 + BEZEL * 2 };
+  const wheelSize = modern ? Math.min(size.w * 0.84, (size.h - side) * 0.88) : Math.min(size.w * 0.8, (size.h - screenBox.height) * 0.85);
 
   return (
-    <View style={[styles.root, modern && styles.modernRoot, { paddingTop: insets.top + (modern ? 16 : 12), paddingBottom: insets.bottom + 8 }]}>
+    <View style={[styles.root, { paddingTop: insets.top + (modern ? 16 : 12), paddingBottom: insets.bottom + 8 }]}>
       <BodyShell />
       <StatusBar style={theme.statusBar} />
       <View style={styles.body} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
@@ -268,8 +275,7 @@ const styles = StyleSheet.create({
   // Rounded black frame around a square display, like the original.
   screenBezel: { backgroundColor: '#111', borderRadius: 10, padding: BEZEL },
   screen: { flex: 1, overflow: 'hidden' },
-  modernRoot: { paddingHorizontal: 28 },
-  modernBezel: { alignSelf: 'center', backgroundColor: '#050505', padding: 6 },
+  modernBezel: { backgroundColor: '#050505', padding: 6 },
   roundBezel: { borderRadius: 22 },
   roundScreen: { borderRadius: 16 },
   floatingBar: { position: 'absolute', left: 0, right: 0, top: 0, zIndex: 10 },
@@ -286,6 +292,5 @@ const styles = StyleSheet.create({
   glassShape: { borderRadius: 12 },
   centerTitle: { textAlign: 'center' },
   side: { width: 76, flexDirection: 'row', alignItems: 'center', gap: 5 },
-  rightSide: { justifyContent: 'flex-end' },
   wheelArea: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 });

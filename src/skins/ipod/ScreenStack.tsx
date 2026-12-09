@@ -8,15 +8,15 @@ import { SudokuView } from './SudokuView';
 import type { ColorKey } from './colors';
 import { ColorPickerView } from './ColorPickerView';
 import { CoverFlowView } from './CoverFlowView';
-import { Backdrop } from './Backdrop';
+import { BlurView } from 'expo-blur';
 import { Glass, GLASS_BAR } from './glass';
 import { MenuView } from './MenuView';
 import { navStore, type Page } from '../../core/nav';
-import { CoverLayout, NowPlayingView } from './NowPlayingView';
+import { NowPlayingView } from './NowPlayingView';
 import { QuizView } from './QuizView';
 import { SearchView } from './SearchView';
 import { SkinGridView } from './SkinGridView';
-import { ThemeKey } from './theme';
+import { ThemeKey, usePalette } from './theme';
 
 /** How long a screen change takes. */
 const DURATION_MS = 280;
@@ -74,7 +74,7 @@ export function ScreenStack() {
   // Glass menus use the whole screen, over their own blurred cover.
   const glass = useContext(Glass);
   const isHalf = (page: Page) => !glass && hasPane(page);
-  const fullCover = useContext(CoverLayout);
+  const { dark } = usePalette();
   const top = stack[stack.length - 1];
   const [width, setWidth] = useState(0);
   const [anim] = useState(() => new Animated.Value(1));
@@ -140,18 +140,18 @@ export function ScreenStack() {
     const isCurrent = layer === current;
     const player = layer.page.kind === 'nowPlaying';
     const sheet = fold && !player;
+    // On glass, Now Playing is not a page of the stack: it already lies underneath.
+    if (glass && player) return null;
     const scale: Range = !sheet ? [1, 1] : isCurrent ? [0, 1] : [1, 0];
     return (
       <Animated.View
         key={layer.uid}
         style={[
           isHalfLayer ? StyleSheet.absoluteFill : styles.full,
-          // The full cover runs under the glass title bar; everything else starts below it.
-          glass && !(player && fullCover) && styles.underBar,
+          glass && styles.underBar,
           { zIndex: sheet ? 3 : isCurrent ? 2 : 1, transformOrigin: 'top', transform: [{ translateX: move(isCurrent ? curX : prevX) }, { scaleY: move(scale) }] },
         ]}
       >
-        {sheet ? <Backdrop still /> : null}
         <PageView page={layer.page} active={isCurrent} />
       </Animated.View>
     );
@@ -161,7 +161,13 @@ export function ScreenStack() {
   const halves = layers.filter((l) => isHalf(l.page));
 
   return (
-    <View style={styles.area} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+    <View style={styles.area} pointerEvents={glass ? 'box-none' : 'auto'} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      {glass ? (
+        // The menus' real blur over Now Playing; it folds up into the title bar with them.
+        <Animated.View style={[styles.full, { transformOrigin: 'top', transform: [{ scaleY: move([previous?.page.kind === 'nowPlaying' ? 0 : 1, toPlayer ? 0 : 1]) }] }]}>
+          <BlurView intensity={60} tint={dark ? 'systemThinMaterialDark' : 'systemThinMaterialLight'} style={StyleSheet.absoluteFill} />
+        </Animated.View>
+      ) : null}
       {fulls.map((l) => render(l, false))}
       {halves.length ? (
         // Clips the list to the left half, so a new menu slides in from the middle of the screen.

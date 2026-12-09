@@ -99,8 +99,8 @@ Now Playing's title is the device shown (iPhone or a speaker): tap it, or hold *
 ## Skins and settings
 
 **The iPod's settings:** **iPod Theme** picks iPod Classic or iPod Modern (a large square display, where the cover fills
-Now Playing) with that model's colours, title alignment and, for Modern, screen corners. **UI** has the UI Theme (iPod
-Classic or Liquid Glass), accent colour, clicker, text scrolling and dark/light mode. **Jellypod Settings** is the rest.
+Now Playing) with that model's title alignment and, for Modern, screen corners. **iPod Colours** colours the body and
+wheel. **UI** has the UI Theme (Modern only: iPod Classic or Liquid Glass), accent colour, clicker, text scrolling and dark/light mode. **Jellypod Settings** is the rest.
 
 **Design your own:** open `tools/skin-builder.html` in a browser, arrange it, and save the `.jellyskin.json` file. The app
 does not load these itself; a skin is built from the file.

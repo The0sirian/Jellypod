@@ -7,6 +7,7 @@ export function ipodSettingsRows(): MenuItem[] {
   const s = ipodSettingsStore.get();
   return [
     { key: 'ipod-theme', label: 'iPod Theme', detail: MODEL_LABEL[s.model], open: () => themePage },
+    { key: 'ipod-colours', label: 'iPod Colours', open: () => coloursPage },
     { key: 'ipod-ui', label: 'UI', open: () => uiPage },
   ];
 }
@@ -24,8 +25,6 @@ const themePage: Page = {
   })),
 };
 
-const coloursRow = (): MenuItem => ({ key: 'ipod-colours', label: 'iPod Colours', open: () => coloursPage });
-
 function titleRow(key: 'classicTitle' | 'modernTitle'): MenuItem {
   const toggle = () => updateIpodSettings({ [key]: ipodSettingsStore.get()[key] === 'left' ? 'center' : 'left' });
   return { key, label: 'Title Alignment', detail: ipodSettingsStore.get()[key] === 'left' ? 'Left' : 'Centred', chevron: false, action: toggle, adjust: toggle };
@@ -34,11 +33,10 @@ function titleRow(key: 'classicTitle' | 'modernTitle'): MenuItem {
 const toggleCorners = () => updateIpodSettings({ modernCorners: ipodSettingsStore.get().modernCorners === 'round' ? 'classic' : 'round' });
 
 const modelPages: Record<(typeof MODELS)[number], Page> = {
-  classic: { kind: 'menu', id: 'ipod-classic', title: MODEL_LABEL.classic, items: () => [coloursRow(), titleRow('classicTitle')] },
+  classic: { kind: 'menu', id: 'ipod-classic', title: MODEL_LABEL.classic, items: () => [titleRow('classicTitle')] },
   modern: {
     kind: 'menu', id: 'ipod-modern', title: MODEL_LABEL.modern,
     items: () => [
-      coloursRow(),
       { key: 'corners', label: 'Screen Corners', detail: ipodSettingsStore.get().modernCorners === 'round' ? 'Round' : 'Classic', chevron: false,
         action: toggleCorners, adjust: toggleCorners },
       titleRow('modernTitle'),
@@ -46,16 +44,7 @@ const modelPages: Record<(typeof MODELS)[number], Page> = {
   },
 };
 
-const uiThemeLabel = () => (ipodSettingsStore.get().glass ? 'Liquid Glass' : 'iPod Classic');
-
-const uiThemePage: Page = {
-  kind: 'menu', id: 'ui-theme', title: 'UI Theme',
-  items: () => [false, true].map((glass) => ({
-    key: `glass-${glass}`, label: glass ? 'Liquid Glass' : 'iPod Classic', chevron: false,
-    detail: ipodSettingsStore.get().glass === glass ? TICK : undefined,
-    action: () => updateIpodSettings({ glass }),
-  })),
-};
+const toggleGlass = () => updateIpodSettings({ glass: !ipodSettingsStore.get().glass });
 
 /** How the screens look and the wheel behaves, whichever iPod is chosen. */
 function uiRows(): MenuItem[] {
@@ -65,7 +54,9 @@ function uiRows(): MenuItem[] {
   const themes = themeKeys.map((k) => s[k.key]);
   const common = themes.every((t) => t === themes[0]) ? themes[0] : null;
   return [
-    { key: 'ui-theme', label: 'UI Theme', detail: uiThemeLabel(), open: () => uiThemePage },
+    // Only the Modern iPod has a choice: the Classic never had Liquid Glass.
+    ...(s.model === 'modern' ? [{ key: 'ui-theme', label: 'UI Theme', detail: s.glass ? 'Liquid Glass' : 'iPod Classic', chevron: false,
+      action: toggleGlass, adjust: toggleGlass }] : []),
     { key: 'accent', label: 'Accent Colour', detail: accentPresets.find((p) => p.color === s.accentColor)?.name ?? 'Custom',
       open: () => accentPage, adjust: cycleAccent },
     { key: 'clicker', label: 'Clicker', detail: CLICKER_LABEL[s.clicker], chevron: false,

@@ -44,6 +44,9 @@ let lastBox = { w: 0, h: 0 };
 /** A skin that draws Now Playing as the full cover, with everything else on top of it. */
 export const CoverLayout = createContext(false);
 
+/** Set where Now Playing lies under the menus: 0 while they cover it, 1 once it is on show. */
+export const Reveal = createContext<Animated.Value | null>(null);
+
 export function NowPlayingView({ active }: { active: boolean }) {
   const full = useContext(CoverLayout);
   const dark = useDarkPalette();
@@ -91,6 +94,9 @@ function PlayerCards({ active }: { active: boolean }) {
 function PlayerCard({ active, pinned, onSwipe }: { active: boolean; pinned?: Speaker | null; onSwipe: (dir: 1 | -1) => void }) {
   const { styles, palette } = useThemedStyles(makeStyles);
   const full = useContext(CoverLayout);
+  const reveal = useContext(Reveal);
+  const lastCover = settingsStore.use((s) => s.lastCover);
+  const lastArt = useArtwork(lastCover?.imageItemId, lastCover?.albumId, 700);
   const { track, position, duration, volume, shuffle, repeat, counter, error, art, speaker, doSeek, doVolume, doShuffle, doRepeat } = useShownDevice(active, pinned);
   // Synced lyrics replace the cover and song info while on (Quick Settings > Lyrics), for songs that have them.
   const showLyrics = settingsStore.use((s) => s.showLyrics);
@@ -249,6 +255,11 @@ function PlayerCard({ active, pinned, onSwipe }: { active: boolean; pinned?: Spe
   };
   const swipes = { onTouchStart, onTouchEnd };
 
+  // Under the menus with nothing to play: the last cover, not the "Nothing playing" screen.
+  if (reveal && !active && !track) {
+    return <View style={styles.fill}>{lastArt ? <ExpoImage source={{ uri: lastArt }} style={StyleSheet.absoluteFill} contentFit="cover" /> : <View style={styles.noArt} />}</View>;
+  }
+
   if (idle) return <View style={styles.fill} {...swipes}><IdleNowPlaying active={active} /></View>;
 
   if (!track) {
@@ -308,6 +319,7 @@ function PlayerCard({ active, pinned, onSwipe }: { active: boolean; pinned?: Spe
       <View style={styles.fill} {...swipes}>
         {art ? <ExpoImage source={{ uri: art }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} />
           : <View style={styles.noArt}><Ionicons name="musical-notes" size={90} color={palette.placeholderIcon} /></View>}
+        <Animated.View style={[StyleSheet.absoluteFill, reveal && { opacity: reveal }]} pointerEvents="box-none">
         {haveLyrics && lyrics ? (
           <View style={styles.lyricsShade}><LyricsView lines={lyrics} position={shown} lead={lyricsOffset} onSeek={doSeek} /></View>
         ) : (
@@ -339,6 +351,7 @@ function PlayerCard({ active, pinned, onSwipe }: { active: boolean; pinned?: Spe
           {barRow}
           {group}
         </LinearGradient>
+        </Animated.View>
       </View>
     );
   }

@@ -4,7 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent } from 'react-native';
 import { ProgressBar, RepeatIcon, ShuffleIcon } from './drawn';
-import { barStore, Glass } from './glass';
+import { Glass } from './glass';
 import { MarqueeText } from './MarqueeText';
 import { LyricsView } from './LyricsView';
 import { lyricsStore } from '../../lyrics/lyrics';
@@ -132,10 +132,8 @@ function PlayerCard({ active, pinned, onSwipe }: { active: boolean; pinned?: Spe
     if (Math.abs(dy) > SWIPE_PX && Math.abs(dy) > Math.abs(dx) * 1.5) {
       if (haveLyrics) return;
       if (glass) {
-        const open = barStore.get().open;
-        // Down opens the bar, down again brings the menu back; up closes the bar before it searches.
-        if (dy > 0) { if (open) { barStore.set({ open: false }); pop(); } else barStore.set({ open: true }); return; }
-        if (open) return barStore.set({ open: false });
+        // The bar is always there; down brings the menu back.
+        if (dy > 0) return pop();
       }
       if (dy < 0) push(searchPage);
       else if (speakersConfigured()) openDevices();
@@ -356,7 +354,7 @@ function PlayerCard({ active, pinned, onSwipe }: { active: boolean; pinned?: Spe
         <Animated.View style={[StyleSheet.absoluteFill, reveal && { opacity: reveal }]} pointerEvents="box-none">
         {haveLyrics && lyrics ? (
           <View style={styles.lyricsShade}><LyricsView lines={lyrics} position={shown} lead={lyricsOffset} onSeek={doSeek} /></View>
-       ) : null}
+        ) : null}
         <LinearGradient colors={['transparent', 'rgba(0,0,0,0.88)']} style={[styles.bottomShade, haveLyrics && { paddingTop: 0 }]}>
           {haveLyrics ? null : (
             <View style={styles.overInfo}>

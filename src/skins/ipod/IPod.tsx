@@ -28,8 +28,6 @@ import { CoverLayout, NEXT_REPEAT, NowPlayingView, Reveal } from './NowPlayingVi
 const onSpeaker = () => !!deviceStore.get().speaker;
 
 /** The Modern iPod's Now Playing with nothing queued shows the last cover, and play starts the last song. */
-const glassOn = () => ipodSettingsStore.get().model === 'modern' && ipodSettingsStore.get().glass;
-const BAR_OPEN_MS = 150;
 const idleModern = () => ipodSettingsStore.get().model === 'modern' && !deviceStore.get().speaker && playerStore.get().index < 0;
 const playLast = () => void getHistory(1).then(([last]) => (last ? playQueue([last], 0) : undefined)).catch(() => {});
 
@@ -72,11 +70,7 @@ export const wheelActions: WheelActions = {
   menu: () => {
     const { stack } = navStore.get();
     if (stack.length === 1 && !quickMenuStore.get().open) push(nowPlayingPage);
-    else if (stack[stack.length - 1]?.kind === 'nowPlaying' && glassOn() && !barStore.get().open) {
-      // The menu waits for the top bar to finish opening.
-      barStore.set({ open: true });
-      setTimeout(input.menu, BAR_OPEN_MS);
-    } else input.menu();
+    else input.menu();
   },
   // Only opens where the current screen has quick settings.
   longSelect: () => { if (!input.pauseMenu() && canOpenQuickMenu()) openQuickMenu(); },
@@ -266,7 +260,7 @@ function Display({ page, modern, centered }: { page: Page; modern: boolean; cent
       </View>
       <ScreenStack />
       <View pointerEvents="box-none" style={styles.floatingBar}>
-        <TopBar mode={player && !barOpen ? 'dot' : 'black'} onDot={() => barStore.set({ open: true })}>{bar}</TopBar>
+        <TopBar mode="black" onDot={() => barStore.set({ open: true })}>{bar}</TopBar>
       </View>
       <QuickMenu />
     </>

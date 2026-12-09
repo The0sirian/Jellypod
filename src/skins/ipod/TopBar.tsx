@@ -8,7 +8,7 @@ export type BarMode = 'dot' | 'black' | 'glass';
 const DOT = 12;
 const BAR = 24;
 /** The same gap on the top and both sides. */
-export const BAR_MARGIN = 5;
+export const BAR_MARGIN = 0;
 
 /** The one top bar of the Modern iPod's glass. Its `children` (the title bar) sit on it once it is open. */
 export function TopBar({ mode, onDot, children }: { mode: BarMode; onDot: () => void; children: ReactNode }) {
@@ -37,7 +37,7 @@ export function TopBar({ mode, onDot, children }: { mode: BarMode; onDot: () => 
 
 const styles = StyleSheet.create({
   row: { marginHorizontal: BAR_MARGIN, marginTop: BAR_MARGIN, alignItems: 'center' },
-  bar: { borderRadius: BAR / 2, overflow: 'hidden', alignItems: 'center' },
+  bar: { borderRadius: 0, overflow: 'hidden', alignItems: 'center' },
   black: { backgroundColor: '#000' },
   content: { height: BAR, flexDirection: 'row' },
 });

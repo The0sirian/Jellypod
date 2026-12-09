@@ -360,7 +360,7 @@ async function randomAlbumTracks(tries = 0): Promise<Track[]> {
 
 /** The next random album, fetched ahead so a click on Random Album starts at once. */
 let readyAlbum: { token: string; tracks: Promise<Track[] | null> } | null = null;
-function prepareRandomAlbum() {
+export function prepareRandomAlbum() {
   const token = getCurrent().session?.token;
   if (!token || readyAlbum?.token === token) return;
   readyAlbum = { token, tracks: randomAlbumTracks().catch(() => null) };

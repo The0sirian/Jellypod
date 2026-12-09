@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, Stack } from 'expo-router';
+import { useEffect } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as library from '../../core/library';
 import { busyStore } from '../../core/nav';
-import { startRandomAlbum, startShuffleAll } from '../../core/pages';
+import { prepareRandomAlbum, startRandomAlbum, startShuffleAll } from '../../core/pages';
 import { networkStore } from '../../sync/sync';
 import { SpeakerButton } from './SpeakerButton';
 import { AlbumTile, GRID_PAD } from './AlbumTile';
@@ -25,6 +26,8 @@ export function MusicHome() {
   const c = useMusicColors();
   const online = networkStore.use((s) => s.online);
   const busy = busyStore.use((s) => s.key);
+  // Fetched ahead, so Random Album starts at once, like on the iPod.
+  useEffect(() => { if (online) prepareRandomAlbum(); }, [online]);
   const { data, error, reload } = useLoad(() => library.recent(), 'recent');
   return (
     <>

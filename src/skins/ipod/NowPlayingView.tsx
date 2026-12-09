@@ -356,20 +356,7 @@ function PlayerCard({ active, pinned, onSwipe }: { active: boolean; pinned?: Spe
         <Animated.View style={[StyleSheet.absoluteFill, reveal && { opacity: reveal }]} pointerEvents="box-none">
         {haveLyrics && lyrics ? (
           <View style={styles.lyricsShade}><LyricsView lines={lyrics} position={shown} lead={lyricsOffset} onSeek={doSeek} /></View>
-        ) : glass ? null : (
-          <>
-            <LinearGradient colors={['rgba(0,0,0,0.6)', 'transparent']} style={styles.topShade} pointerEvents="none" />
-            <View style={styles.topRow}>
-              <Text style={styles.overText}>{counter}</Text>
-              {speakersConfigured() ? (
-                <Pressable onTouchStart={claim} onPress={openDevices} hitSlop={8} accessibilityRole="button" accessibilityLabel="Devices">
-                  <Text numberOfLines={1} style={styles.overText}>{speaker?.name ?? 'iPhone'}</Text>
-                </Pressable>
-              ) : null}
-              <View style={styles.topIcons}>{icons}</View>
-            </View>
-          </>
-        )}
+       ) : null}
         <LinearGradient colors={['transparent', 'rgba(0,0,0,0.88)']} style={[styles.bottomShade, haveLyrics && { paddingTop: 0 }]}>
           {haveLyrics ? null : (
             <View style={styles.overInfo}>

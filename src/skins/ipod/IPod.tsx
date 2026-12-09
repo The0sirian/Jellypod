@@ -135,7 +135,7 @@ export const bodySwipe = {
 };
 
 /** `light`: white on the black bar (Now Playing on glass); on glass the shuffle and repeat icons are here too. */
-export function TitleBar({ title, device, centered, light }: { title: string; device: boolean; centered?: boolean; light?: boolean }) {
+export function TitleBar({ title, device, centered, light, modes: modes_ }: { title: string; device: boolean; centered?: boolean; light?: boolean; modes?: boolean }) {
   const glass = useContext(Glass);
   // On Now Playing with Music Assistant set up, the title is the device shown; tapping it opens the list.
   maStore.use((s) => s.token);
@@ -159,7 +159,7 @@ export function TitleBar({ title, device, centered, light }: { title: string; de
   const playIcon = hasTrack ? (playing ? <PlayIcon size={12} /> : <PauseIcon size={12} />) : null;
   const count = counter ? <Text numberOfLines={1} style={[styles.counter, { color: fg }]}>{counter}</Text> : null;
   // Dimmed when off, like on the cover.
-  const modes = glass && hasTrack ? (
+  const modes = modes_ && hasTrack ? (
     <>
       <Pressable hitSlop={8} accessibilityRole="button" accessibilityLabel="Shuffle" style={{ opacity: shuffle ? 1 : 0.4 }}
         onPress={() => (speaker ? speakerControls.setShuffle(!shuffle) : setShuffle(!shuffle))}>
@@ -221,7 +221,6 @@ function Display({ page, modern, centered }: { page: Page; modern: boolean; cent
   const glass = useContext(Glass);
   const player = page.kind === 'nowPlaying';
   // On the Modern iPod the cover fills Now Playing, with the device switch drawn on it.
-  const hideBar = modern && player;
   const barOpen = barStore.use((s) => s.open);
   // On glass, Now Playing's bar is a dot until swiped down; it closes by itself, or when the menu comes back.
   useEffect(() => {
@@ -246,12 +245,12 @@ function Display({ page, modern, centered }: { page: Page; modern: boolean; cent
     return () => clearTimeout(timer);
   }, [awake, touchedAt, player]);
   const [shown] = useState(() => Animated.multiply(reveal, awake));
-  const bar = <TitleBar title={glass && player ? mainMenu.title : page.title} device={glass ? player : !modern && player} centered={centered} light={glass} />;
+  const bar = <TitleBar title={glass && player ? mainMenu.title : page.title} device={glass || modern ? player : false} modes={glass || modern} centered={centered} light={glass} />;
 
   if (!glass) {
     return (
       <>
-        {hideBar ? null : bar}
+        {bar}
         <ScreenStack />
         <QuickMenu />
       </>

@@ -16,6 +16,7 @@ import { withoutIgnored } from '../../core/skipIgnored';
 import { decadeYears, bestKey, type QuizFilter } from '../../core/quizFilter';
 import { settingsStore, updateSettings } from '../../core/settings';
 import { useThemedStyles, type Palette } from './theme';
+import { useClear } from './glass';
 
 /** Questions per game, answers per question, and the time to answer (a faster answer scores more). */
 const ROUNDS = 10;
@@ -174,6 +175,7 @@ export function QuizView({ active, filter }: { active: boolean; filter: QuizFilt
 
 function QuizGame({ active, filter, onRestart, onQuit }: { active: boolean; filter: QuizFilter; onRestart: () => void; onQuit: () => void }) {
   const { styles, palette } = useThemedStyles(makeStyles);
+  const clear = useClear();
   const [phase, setPhase] = useState<Phase>('loading');
   const [message, setMessage] = useState('');
   const [questions, setQuestions] = useState<Question[]>([]);
@@ -312,13 +314,13 @@ function QuizGame({ active, filter, onRestart, onQuit }: { active: boolean; filt
     return () => registerInput(null);
   }, [active, finishRound, onRestart, onQuit, resume]);
 
-  if (phase === 'loading') return <View style={styles.center}><Text style={styles.line}>Getting songs…</Text></View>;
-  if (phase === 'error') return <View style={styles.center}><Text style={styles.line}>{message}</Text></View>;
+  if (phase === 'loading') return <View style={[styles.center, clear]}><Text style={styles.line}>Getting songs…</Text></View>;
+  if (phase === 'error') return <View style={[styles.center, clear]}><Text style={styles.line}>{message}</Text></View>;
 
   if (phase === 'done') {
     const record = score > 0 && score >= best;
     return (
-      <View style={styles.center}>
+      <View style={[styles.center, clear]}>
         <Text style={styles.bigTitle}>Quiz finished</Text>
         <Text style={styles.bigScore}>{score}</Text>
         <Text style={styles.line}>{correctCount} of {questions.length} right</Text>
@@ -335,7 +337,7 @@ function QuizGame({ active, filter, onRestart, onQuit }: { active: boolean; filt
   const fraction = remaining / TIME_MS;
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, clear]}>
       <View style={styles.status}>
         <Text style={styles.statusText}>Question {round + 1} of {questions.length}</Text>
         <Text style={styles.statusText}>

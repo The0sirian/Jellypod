@@ -5,6 +5,7 @@ import { BALL, BRICK, FIELD, PADDLE, launch, movePaddle, newGame, over, step } f
 import { registerInput } from '../../core/nav';
 import { settingsStore, updateSettings } from '../../core/settings';
 import { useThemedStyles, type Palette } from './theme';
+import { useClear } from './glass';
 
 const ROW_COLOURS = ['#c8323b', '#e8791a', '#d8b023', '#4f9a34', '#2d7fe0'];
 /** Field units the paddle moves per wheel notch, and per press of the left or right button. */
@@ -13,6 +14,7 @@ const NOTCH = 5;
 /** The classic iPod game. Wheel moves the paddle, centre launches and pauses, MENU leaves. Music plays on. */
 export function BrickView({ active }: { active: boolean }) {
   const { styles, palette } = useThemedStyles(makeStyles);
+  const clear = useClear();
   const [game, setGame] = useState(newGame);
   const [paused, setPaused] = useState(false);
   const best = settingsStore.use((s) => s.brickBest);
@@ -56,7 +58,7 @@ export function BrickView({ active }: { active: boolean }) {
 
   const note = over(game) ? 'Game over. Press centre' : paused ? 'Paused' : game.held ? 'Press centre to launch' : ' ';
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, clear]}>
       <Text style={styles.line}>Score {game.score}   Lives {game.lives}   Best {Math.max(best, game.score)}</Text>
       <Svg style={styles.field} viewBox={`0 0 ${FIELD.w} ${FIELD.h}`}>
         {game.bricks.map((b) => (

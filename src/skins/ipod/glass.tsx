@@ -1,5 +1,5 @@
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
-import { createContext } from 'react';
+import { createContext, useContext } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { createStore } from '../../lib/store';
 import { usePalette } from './theme';
@@ -24,3 +24,6 @@ export function GlassPane({ style, tint }: { style?: StyleProp<ViewStyle>; tint?
   }
   return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: tint ?? (dark ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.6)') }, style]} />;
 }
+
+/** For game screens: see-through on glass, so the blur shows. */
+export const useClear = () => (useContext(Glass) ? { backgroundColor: 'transparent' as const } : null);

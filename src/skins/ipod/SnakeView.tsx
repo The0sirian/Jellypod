@@ -6,6 +6,7 @@ import { settingsStore, updateSettings } from '../../core/settings';
 import { GRID, advance, face, newSnake, turn } from '../../core/snake';
 import { GameMenu } from './GameMenu';
 import { useThemedStyles, type Palette } from './theme';
+import { useClear } from './glass';
 
 const TICK_MS = 190;
 
@@ -15,6 +16,7 @@ const TICK_MS = 190;
  */
 export function SnakeView({ active }: { active: boolean }) {
   const { styles, palette } = useThemedStyles(makeStyles);
+  const clear = useClear();
   const [game, setGame] = useState(() => newSnake());
   const [paused, setPaused] = useState(true);
   const [menu, setMenu] = useState(false);
@@ -55,7 +57,7 @@ export function SnakeView({ active }: { active: boolean }) {
   }, [game, best]);
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, clear]}>
       <Text style={styles.line}>Score {game.score}   Best {Math.max(best, game.score)}</Text>
       <Svg style={styles.field} viewBox={`-0.2 -0.2 ${GRID.w + 0.4} ${GRID.h + 0.4}`}>
         <Rect x={-0.1} y={-0.1} width={GRID.w + 0.2} height={GRID.h + 0.2} fill="none" stroke={palette.muted} strokeWidth={0.15} />

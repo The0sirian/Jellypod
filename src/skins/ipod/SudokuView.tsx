@@ -4,6 +4,7 @@ import { pop, registerInput } from '../../core/nav';
 import { clashes, newPuzzle, solved, type Puzzle } from '../../core/sudoku';
 import { GameMenu } from './GameMenu';
 import { useThemedStyles, type Palette } from './theme';
+import { useClear } from './glass';
 
 // The puzzle is kept while the app runs, so leaving and coming back carries on.
 let saved: Puzzle | null = null;
@@ -27,6 +28,7 @@ function seek(given: number[], from: number, step: number): number {
  */
 export function SudokuView({ active }: { active: boolean }) {
   const { styles } = useThemedStyles(makeStyles);
+  const clear = useClear();
   const [state, setState] = useState(() => {
     const puzzle = saved ?? newPuzzle();
     return { puzzle, at: seek(puzzle.given, 80, 1), editing: false };
@@ -56,7 +58,7 @@ export function SudokuView({ active }: { active: boolean }) {
   }, [active]);
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, clear]}>
       <View style={styles.board}>
         {Array.from({ length: 9 }, (_, r) => (
           <View key={r} style={[styles.row, r % 3 === 0 && styles.thickTop]}>

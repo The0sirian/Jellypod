@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { registerInput } from '../../core/nav';
 import { SPOTS, deal, draw, move, rank, sendHome, suit, won, type Card, type Spot, type Table } from '../../core/solitaire';
 import { useThemedStyles, type Palette } from './theme';
+import { useClear } from './glass';
 
 const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 const SUITS = ['♠', '♥', '♣', '♦'];
@@ -15,6 +16,7 @@ const spotIndex = (spot: Spot) => SPOTS.findIndex((x) => x.kind === spot.kind &&
 /** Wheel moves the marker, centre picks up and puts down (twice on a card sends it home), MENU leaves. */
 export function SolitaireView({ active }: { active: boolean }) {
   const { styles, palette } = useThemedStyles(makeStyles);
+  const clear = useClear();
   const [state, setState] = useState(() => ({ table: saved ?? deal(), at: 0, held: null as number | null }));
   const { table, at, held } = state;
   useEffect(() => { saved = table; }, [table]);
@@ -52,7 +54,7 @@ export function SolitaireView({ active }: { active: boolean }) {
   );
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, clear]}>
       <View style={styles.row}>
         <View style={styles.cell}>
           <View style={[styles.slot, table.stock.length ? styles.back : null, mark({ kind: 'stock' })]}>

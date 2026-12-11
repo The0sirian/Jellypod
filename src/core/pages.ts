@@ -296,13 +296,15 @@ async function inPlaylist(playlistId: string, trackId: string): Promise<boolean>
   return (await getPlaylistTracks(api, session.userId, playlistId)).some((t) => t.id === trackId);
 }
 
+/** Jellyfin 12 keeps a song twice when asked to (10.11 silently didn't), so it is asked first. */
+const confirmDuplicate = (name: string) => new Promise<boolean>((resolve) => Alert.alert(
+  'Already in Playlist', `“${name}” already has this song. Add it again?`,
+  [{ text: 'Cancel', style: 'cancel', onPress: () => resolve(false) }, { text: 'Add', onPress: () => resolve(true) }],
+));
+
 export const addTrackToPlaylist = (playlistId: string, name: string, trackId: string, done: () => void) =>
   withBusy(`add:${playlistId}`, async () => {
-    // Jellyfin 10.11 silently drops a song a playlist already has, so there is no "add anyway" to ask about.
-    if (await inPlaylist(playlistId, trackId)) {
-      Alert.alert('Already in Playlist', `“${name}” already has this song. Jellyfin keeps a song only once in a playlist.`);
-      return;
-    }
+    if ((await inPlaylist(playlistId, trackId)) && !(await confirmDuplicate(name))) return;
     if (!networkStore.get().online || isLocalPlaylist(playlistId)) {
       await editPlaylist({ kind: 'add', playlistId, trackId });
     } else {

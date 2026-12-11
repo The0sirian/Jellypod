@@ -1,7 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import { createStore } from '../lib/store';
 import type { RepeatMode } from '../player/player';
-import type { QuickPick } from './picks';
+import { slotsFromPicks, type QuickPick } from './picks';
 import type { SortChoice } from './sorting';
 
 export interface Settings {
@@ -35,15 +35,15 @@ export interface Settings {
   lastCover?: { albumId?: string; imageItemId?: string };
   /** The playlist a song was last added to: listed first. */
   lastPlaylistId?: string;
-  /** The two albums or playlists of the app icon's long press. */
-  quickPicks: (QuickPick | null)[];
+  /** The app icon's long press, one entry per slot. */
+  quickSlots: (QuickPick | null)[];
 }
 
 const KEY = 'jellypod.settings';
 
 export const settingsStore = createStore<Settings>({
   skin: 'ipod', sorts: {}, repeat: 'all',
-  offlineMode: false, wifiOnlyDownloads: true, gaplessEngine: true, appIcon: null, showLyrics: false, lyricsOffset: 0.3, quizBests: {}, quizClip: 'random', brickBest: 0, snakeBest: 0, skipIgnored: true, quickPicks: [],
+  offlineMode: false, wifiOnlyDownloads: true, gaplessEngine: true, appIcon: null, showLyrics: false, lyricsOffset: 0.3, quizBests: {}, quizClip: 'random', brickBest: 0, snakeBest: 0, skipIgnored: true, quickSlots: [{ kind: 'random-album' }],
 });
 
 let loading: Promise<void> | null = null;
@@ -57,7 +57,7 @@ export function loadSettings(): Promise<void> {
 async function readSettings() {
   const raw = await SecureStore.getItemAsync(KEY);
   if (!raw) return;
-  const saved = JSON.parse(raw) as Partial<Settings> & { coverSort?: string; coverDesc?: boolean; quizBest?: number };
+  const saved = JSON.parse(raw) as Partial<Settings> & { coverSort?: string; coverDesc?: boolean; quizBest?: number; quickPicks?: (QuickPick | null)[] };
   // Older versions stored the Cover Flow sort on its own; it's now the shared "albums" sort (same keys).
   if (saved.coverSort && !saved.sorts?.albums) {
     saved.sorts = { ...saved.sorts, albums: { key: saved.coverSort, desc: !!saved.coverDesc } };
@@ -65,6 +65,8 @@ async function readSettings() {
   // Older versions kept one best score for the whole quiz; it is now the best for All Songs.
   if (saved.quizBest !== undefined && !saved.quizBests) saved.quizBests = { all: saved.quizBest };
   delete saved.quizBest;
+  if (saved.quickPicks && !saved.quickSlots) saved.quickSlots = slotsFromPicks(saved.quickPicks);
+  delete saved.quickPicks;
   delete saved.coverSort;
   delete saved.coverDesc;
   settingsStore.set(saved);

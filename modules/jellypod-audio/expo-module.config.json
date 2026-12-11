@@ -1,6 +1,7 @@
 {
   "platforms": ["apple"],
   "apple": {
-    "modules": ["JellypodAudioModule"]
+    "modules": ["JellypodAudioModule"],
+    "appDelegateSubscribers": ["JellypodQuickActions"]
   }
 }

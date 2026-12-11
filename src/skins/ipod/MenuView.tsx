@@ -231,6 +231,9 @@ export function MenuView({ page, active }: { page: MenuPage; active: boolean }) 
                 >
                   {!hi ? null : glass ? <GlassPane style={[styles.glassShape, tiles && { borderRadius: 10 }]} tint={palette.highlight[1]} />
                     : <LinearGradient colors={palette.highlight} style={StyleSheet.absoluteFill} />}
+                  {!rich && item.thumb !== undefined ? (
+                    <View style={styles.smallThumb}><Thumb uri={item.thumb} size={rowHeight - 6} palette={palette} small /></View>
+                  ) : null}
                   {rich && !item.header ? <Thumb uri={item.thumb} size={tiles ? rowHeight - TILE_GAP : rowHeight - 4} palette={palette} tiles={tiles} /> : null}
                   {item.icon ? <Ionicons name={item.icon} size={17} color={color} style={styles.rowIcon} /> : null}
                   {rich && !item.header ? (
@@ -347,9 +350,9 @@ const scrollbarResponder = (() => {
 })();
 
 /** Cover thumbnail, a little smaller than its row so neighbouring covers don't touch. */
-function Thumb({ uri, size, palette, tiles }: { uri?: string | null; size: number; palette: Palette; tiles?: boolean }) {
+function Thumb({ uri, size, palette, tiles, small }: { uri?: string | null; size: number; palette: Palette; tiles?: boolean; small?: boolean }) {
   return (
-    <View style={{ width: size, height: size, margin: tiles ? 0 : 2, borderRadius: tiles ? 10 : 0, overflow: 'hidden', backgroundColor: palette.placeholderBg, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: size, height: size, margin: tiles || small ? 0 : 2, borderRadius: tiles ? 10 : 0, overflow: 'hidden', backgroundColor: palette.placeholderBg, alignItems: 'center', justifyContent: 'center' }}>
       {uri ? (
         <ExpoImage source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="disk" />
       ) : (
@@ -378,6 +381,8 @@ const makeStyles = (p: Palette) => StyleSheet.create({
   headerRow: { backgroundColor: p.actionBg },
   groupEnd: { borderBottomWidth: 2, borderBottomColor: p.actionLine },
   rowIcon: { marginRight: 8, width: 18 },
+  // The small picture in front of a song or artist, with its corners barely rounded.
+  smallThumb: { marginRight: 8, borderRadius: 4, overflow: 'hidden' },
   label: { flex: 1, fontSize: 16, fontWeight: '700' },
   detail: { fontSize: 13, fontWeight: '600', marginLeft: 6 },
   scrollZone: { position: 'absolute', right: 0, top: 0, bottom: 0, width: 22 },

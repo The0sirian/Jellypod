@@ -16,6 +16,7 @@ import { networkStore } from '../sync/sync';
  * shortcut a name ("Play Chromatica") and Siri runs it by voice. The link lands on app/play.tsx, which hands the request
  * here once the iPod screen is up. Without a connection the request is answered from the downloaded music.
  *
+ *   albumId=ID  playlistId=ID (home screen quick actions)
  *   album=NAME  playlist=NAME  artist=NAME  genre=NAME  song=NAME  favorites=1  all=1  random=album|songs
  *   shuffle=1 (or 0) overrides the default: albums, playlists and songs play in order, the rest shuffled.
  */
@@ -54,6 +55,8 @@ async function resolveOnline(p: ShortcutParams): Promise<Resolved | null> {
   const { api, session } = getCurrent();
   if (!api || !session) return null;
   const user = session.userId;
+  if (p.albumId) return { tracks: await getAlbumTracks(api, user, p.albumId), shuffle: false };
+  if (p.playlistId) return { tracks: await getPlaylistTracks(api, user, p.playlistId), shuffle: false };
   if (p.album) {
     const found = await searchLibrary(api, user, p.album);
     const album = best(found.albums, (a) => a.name, p.album);
@@ -91,6 +94,12 @@ async function resolveOffline(p: ShortcutParams): Promise<Resolved | null> {
   const tracks = (await getCachedTracks()).filter((t) => rows[t.id]?.status === 'done');
   const albums = (await getCachedAlbums()).filter((a) => tracks.some((t) => t.albumId === a.id));
   const ofAlbum = (id: string) => tracks.filter((t) => t.albumId === id).sort(byDisc);
+  if (p.albumId) return { tracks: ofAlbum(p.albumId), shuffle: false };
+  if (p.playlistId) {
+    const ids = (await getCachedPlaylists()).find((x) => x.id === p.playlistId)?.trackIds ?? [];
+    const byId = new Map(tracks.map((t) => [t.id, t]));
+    return { tracks: ids.map((id) => byId.get(id)).filter((t): t is Track => !!t), shuffle: false };
+  }
   if (p.album) {
     const album = best(albums, (a) => a.name, p.album);
     return album ? { tracks: ofAlbum(album.id), shuffle: false } : null;

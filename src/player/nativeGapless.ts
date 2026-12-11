@@ -32,6 +32,7 @@ interface NativeModule {
   excludeFromBackup(uri: string): void;
   getSystemVolume(): number;
   setSystemVolume(volume: number): Promise<void>;
+  setQuickActions(items: { title: string; icon: string; link: string }[]): Promise<void>;
   iconNames(): string[];
   getIcon(): Promise<string | null>;
   setIcon(name: string | null): Promise<void>;
@@ -123,6 +124,11 @@ export const excludeFromBackup = (uri: string): void => {
   } catch (e) {
     console.warn('[backup]', e instanceof Error ? e.message : e);
   }
+};
+
+/** The home screen quick actions (standalone build only). */
+export const setQuickActions = (items: { title: string; icon: string; link: string }[]): void => {
+  void native?.setQuickActions?.(items).catch((e) => console.warn('[quick actions]', e instanceof Error ? e.message : e));
 };
 
 /** Alternate app icons (standalone build only). null is the default icon. */

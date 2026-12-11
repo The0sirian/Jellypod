@@ -1,9 +1,10 @@
-import { ActionSheetIOS } from 'react-native';
+import { ActionSheetIOS, Alert } from 'react-native';
 import type { Album, Track } from '../../api/types';
 import { effectiveFavorite, toggleFavorite } from '../../core/favorites';
 import { effectiveIgnored, toggleIgnored } from '../../core/ignored';
-import { instantMix } from '../../core/pages';
+import { addTrackToPlaylist, instantMix, newPlaylist, playlistChoices } from '../../core/pages';
 import * as library from '../../core/library';
+import { busyStore } from '../../core/nav';
 import { downloadStore, downloadTracks, removeDownload } from '../../downloads/manager';
 import { addToQueue, playerStore, playNext, playQueue } from '../../player/player';
 import { networkStore } from '../../sync/sync';
@@ -11,6 +12,25 @@ import { networkStore } from '../../sync/sync';
 export type MenuTarget = { track: Track } | { album: Album };
 
 const warn = (e: unknown) => console.warn('[menu]', e instanceof Error ? e.message : e);
+
+/** A second sheet with the playlists, the one used last first. */
+async function addToPlaylistMenu(track: Track) {
+  const playlists = await playlistChoices().catch(() => null);
+  if (!playlists) return Alert.alert('Can’t load playlists');
+  ActionSheetIOS.showActionSheetWithOptions(
+    { title: 'Add to Playlist', options: ['New Playlist…', ...playlists.map((p) => p.name), 'Cancel'], cancelButtonIndex: playlists.length + 1 },
+    (i) => {
+      if (i === 0) return newPlaylist(track.id, () => {});
+      const p = playlists[i - 1];
+      if (!p) return;
+      let added = false;
+      void addTrackToPlaylist(p.id, p.name, track.id, () => { added = true; }).then(() => {
+        // The sheet is gone by now, so a failure has to say so itself.
+        if (!added && busyStore.get().key === `add:${p.id}:failed`) Alert.alert('Couldn’t add to the playlist');
+      });
+    },
+  );
+}
 
 /** The ⋯ and long-press menu of a song or an album. */
 export function showItemMenu(target: MenuTarget) {
@@ -41,6 +61,7 @@ export function showItemMenu(target: MenuTarget) {
       },
     },
   ];
+  if ('track' in target) actions.push({ label: 'Add to Playlist…', run: () => addToPlaylistMenu(target.track) });
   actions.push({ label: 'Instant Mix', run: () => instantMix(item.id) });
   actions.push({ label: effectiveIgnored(item.id, item.ignored) ? 'Stop Ignoring' : 'Ignore', run: () => toggleIgnored(item.id) });
   actions.push({ label: favorite ? 'Unfavourite' : 'Favourite', run: () => toggleFavorite(item.id, item.favorite) });

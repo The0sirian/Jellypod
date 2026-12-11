@@ -1,6 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import { createStore } from '../lib/store';
 import type { RepeatMode } from '../player/player';
+import type { QuickPick } from './picks';
 import type { SortChoice } from './sorting';
 
 export interface Settings {
@@ -32,13 +33,17 @@ export interface Settings {
   quizBests: Record<string, number>;
   /** Cover of the last played album, shown on the main and Music menus. */
   lastCover?: { albumId?: string; imageItemId?: string };
+  /** The playlist a song was last added to: listed first. */
+  lastPlaylistId?: string;
+  /** The two albums or playlists of the app icon's long press. */
+  quickPicks: (QuickPick | null)[];
 }
 
 const KEY = 'jellypod.settings';
 
 export const settingsStore = createStore<Settings>({
   skin: 'ipod', sorts: {}, repeat: 'all',
-  offlineMode: false, wifiOnlyDownloads: true, gaplessEngine: true, appIcon: null, showLyrics: false, lyricsOffset: 0.3, quizBests: {}, quizClip: 'random', brickBest: 0, snakeBest: 0, skipIgnored: true,
+  offlineMode: false, wifiOnlyDownloads: true, gaplessEngine: true, appIcon: null, showLyrics: false, lyricsOffset: 0.3, quizBests: {}, quizClip: 'random', brickBest: 0, snakeBest: 0, skipIgnored: true, quickPicks: [],
 });
 
 let loading: Promise<void> | null = null;

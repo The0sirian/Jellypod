@@ -84,6 +84,19 @@ public class JellypodAudioModule: Module {
       try url.setResourceValues(values)
     }
 
+    // The home screen quick actions (tapped ones: JellypodQuickActions.swift).
+    AsyncFunction("setQuickActions") { (items: [[String: String]]) in
+      UIApplication.shared.shortcutItems = items.map { item in
+        UIApplicationShortcutItem(
+          type: item["link"] ?? "",
+          localizedTitle: item["title"] ?? "",
+          localizedSubtitle: nil,
+          icon: UIApplicationShortcutIcon(systemImageName: item["icon"] ?? "play"),
+          userInfo: nil
+        )
+      }
+    }.runOnQueue(.main)
+
     // Alternate app icons (added by plugins/withAlternateIcons.js).
     Function("iconNames") { () -> [String] in
       return Bundle.main.object(forInfoDictionaryKey: "JellypodAlternateIcons") as? [String] ?? []

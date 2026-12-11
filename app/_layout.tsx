@@ -12,6 +12,7 @@ import { loadSettings, settingsStore } from '../src/core/settings';
 import { getDb } from '../src/db/database';
 import { initDownloads } from '../src/downloads/manager';
 import { playerStore } from '../src/player/player';
+import { syncQuickActions } from '../src/shortcuts/quickActions';
 import { loadLastSync } from '../src/sync/offlineData';
 import { checkServer, startNetworkWatcher, syncPendingProgress } from '../src/sync/sync';
 
@@ -31,6 +32,7 @@ function RootStack() {
       .then(() => {
         playerStore.set({ repeat: settingsStore.get().repeat });
         keepIconChoice();
+        syncQuickActions();
       })
       .catch((e) => console.warn('[settings]', e instanceof Error ? e.message : e))
       .finally(() => setReady(true));

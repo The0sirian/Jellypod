@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { getAlbum, getAlbums, getAllAlbums, getAlbumTracks, getArtists, getGenres, getLibraries, getPlaylists, getPlaylistTracks, getRandomAlbum, getSongs, getTrackArtist, getInstantMix, getMostPlayed, addToPlaylist, createPlaylist, removeFromPlaylist, searchLibrary, withRelatedAlbums, type SearchResults } from '../api/library';
 import { fuzzyFind } from './fuzzy';
 import { searchAlbums } from './searchAlbums';
+import { lastUsedFirst } from './picks';
 import { ignoredStore } from './ignored';
 import { editPlaylist } from '../sync/edits';
 import { isLocalPlaylist } from '../sync/editQueue';
@@ -51,6 +52,23 @@ const ALBUM_KEYS: Keys<Album> = {
 const ARTIST_KEYS: Keys<Artist> = { name: (a) => a.name, added: (a) => -(a.added ?? 0) };
 const GENRE_KEYS: Keys<Genre> = { name: (g) => g.name };
 const PLAYLIST_KEYS: Keys<Playlist> = { name: (p) => p.name, size: (p) => p.count ?? 0, added: (p) => -(p.added ?? 0) };
+/** Small covers for song rows. Offline they are the downloaded albums' files, looked up once per album. */
+function songThumbs(online: boolean): (t: Track) => string | null {
+  if (online) {
+    const { session } = authed();
+    return (t) => (t.imageItemId ? imageUrl(session, t.imageItemId, 80) : null);
+  }
+  const covers = new Map<string, string | null>();
+  return (t) => {
+    if (!t.albumId) return null;
+    if (!covers.has(t.albumId)) {
+      const file = readAlbumImage(t.albumId);
+      covers.set(t.albumId, file ? imageFileUri(file) : null);
+    }
+    return covers.get(t.albumId)!;
+  };
+}
+
 const TRACK_KEYS: Keys<Track> = {
   title: (t) => t.name, artist: (t) => t.artist, album: (t) => t.albumName ?? '', length: (t) => t.duration,
   added: (t) => -(t.added ?? 0),
@@ -257,8 +275,10 @@ export async function goToArtist(track: Track) {
   }
 }
 
-/** The playlists to add a song to, with their covers. */
-export async function playlistChoices() {
+/** The playlists to add a song to, with their covers; the one added to last comes first. */
+export const playlistChoices = async () => lastUsedFirst(await allPlaylistChoices(), settingsStore.get().lastPlaylistId);
+
+async function allPlaylistChoices() {
   if (!networkStore.get().online) {
     return (await getCachedPlaylists()).map((p) => ({ id: p.id, name: p.name, thumb: p.imageFile ? imageFileUri(p.imageFile) : null }));
   }
@@ -268,14 +288,28 @@ export async function playlistChoices() {
   }));
 }
 
-export const addTrackToPlaylist = (playlistId: string, trackId: string, done: () => void) =>
+async function inPlaylist(playlistId: string, trackId: string): Promise<boolean> {
+  if (!networkStore.get().online || isLocalPlaylist(playlistId)) {
+    return !!(await getCachedPlaylists()).find((p) => p.id === playlistId)?.trackIds.includes(trackId);
+  }
+  const { api, session } = authed();
+  return (await getPlaylistTracks(api, session.userId, playlistId)).some((t) => t.id === trackId);
+}
+
+export const addTrackToPlaylist = (playlistId: string, name: string, trackId: string, done: () => void) =>
   withBusy(`add:${playlistId}`, async () => {
+    // Jellyfin 10.11 silently drops a song a playlist already has, so there is no "add anyway" to ask about.
+    if (await inPlaylist(playlistId, trackId)) {
+      Alert.alert('Already in Playlist', `“${name}” already has this song. Jellyfin keeps a song only once in a playlist.`);
+      return;
+    }
     if (!networkStore.get().online || isLocalPlaylist(playlistId)) {
       await editPlaylist({ kind: 'add', playlistId, trackId });
     } else {
       const { api, session } = authed();
       await addToPlaylist(api, session.userId, playlistId, trackId);
     }
+    updateSettings({ lastPlaylistId: playlistId });
     done();
   });
 
@@ -300,10 +334,13 @@ export function newPlaylist(trackId: string, done: () => void) {
     if (!name.trim()) return;
     try {
       if (!networkStore.get().online) {
-        await editPlaylist({ kind: 'create', playlistId: `local-${Date.now()}`, name: name.trim(), trackIds: [trackId] });
+        const playlistId = `local-${Date.now()}`;
+        await editPlaylist({ kind: 'create', playlistId, name: name.trim(), trackIds: [trackId] });
+        updateSettings({ lastPlaylistId: playlistId });
       } else {
         const { api, session } = authed();
-        await createPlaylist(api, session.userId, name.trim(), trackId);
+        const made = await createPlaylist(api, session.userId, name.trim(), trackId);
+        if (made) updateSettings({ lastPlaylistId: made });
       }
       reloadStore.set((s) => ({ n: s.n + 1 }));
       done();
@@ -558,13 +595,17 @@ const recentlyAddedPage: Page = {
 const mostPlayedPage: Page = {
   kind: 'menu', id: 'most-played', title: 'Most Played', empty: 'Nothing played yet', counter: true,
   load: async () => { const { api, session } = authed(); return getMostPlayed(api, session.userId); },
-  items: (tracks: Track[], ctx) => (!tracks.length ? [] : [
+  items: (tracks: Track[], ctx) => {
+    const thumb = songThumbs(ctx.online);
+    return !tracks.length ? [] : [
     ...playRows(tracks, { playLabel: 'Play All' }),
     ...tracks.map((t, i) => ({
+      thumb: thumb(t),
       key: t.id, label: t.name, favId: t.id, ignoreId: t.id, ignored: t.ignored, favorite: t.favorite, track: t,
       playing: ctx.currentTrackId === t.id, action: () => playAndShow(tracks, i),
     })),
-  ]),
+    ];
+  },
 };
 
 /** Offline: the song (or album) itself, then downloaded songs by the same artist or in the same genre, shuffled. */
@@ -631,7 +672,9 @@ export const upNextPage: Page = {
   kind: 'menu', id: UP_NEXT_ID, title: 'Queue', empty: 'Nothing queued', counter: true,
   items: () => {
     const { queue, index } = playerStore.get();
+    const thumb = songThumbs(networkStore.get().online);
     return queue.map((t, i) => ({
+      thumb: thumb(t),
       // The same song can be in the queue twice, so the position is part of the key.
       key: `${t.id}:${i}`,
       label: t.name,
@@ -878,7 +921,9 @@ const artistsPage = (libId: string, favorite = false): Page => ({
   load: async () => { const { api, session } = authed(); return getArtists(api, session.userId, libId, favorite); },
   items: (artists: Artist[], ctx) => {
     const choice = choiceOf(ctx, ARTIST_SORT);
+    const { session } = authed();
     return sortBy(artists, choice, ARTIST_KEYS, (a) => a.name).map((a) => ({
+      thumb: a.imageItemId ? imageUrl(session, a.imageItemId, 80) : null,
       key: a.id, label: a.name, sortText: sortKeyText(ARTIST_SORT, choice, ARTIST_KEYS, a), favId: a.id, ignoreId: a.id, ignored: a.ignored, favorite: a.favorite,
       open: () => albumsPage({ artistId: a.id }, a.name),
     }));
@@ -956,7 +1001,7 @@ let builtSongs: { from: unknown[]; rows: MenuItem[] } | null = null;
 function trackItems(tracks: Track[], ctx: MenuContext, config: SortConfig, playLabel: string): MenuItem[] {
   const choice = choiceOf(ctx, config);
   // Everything the rows are made from.
-  const from = [tracks, ctx.rows, ctx.currentTrackId, config, choice.key, choice.desc, playLabel];
+  const from = [tracks, ctx.rows, ctx.online, ctx.currentTrackId, config, choice.key, choice.desc, playLabel];
   if (builtSongs && from.every((v, i) => v === builtSongs?.from[i])) return builtSongs.rows;
   const rows = buildTrackItems(tracks, ctx, config, playLabel);
   builtSongs = { from, rows };
@@ -969,9 +1014,11 @@ function buildTrackItems(tracks: Track[], ctx: MenuContext, config: SortConfig, 
   const choice = choiceOf(ctx, config);
   // Play follows the sorted order: what you see is what plays.
   const list = sortBy(tracks, choice, TRACK_KEYS, (t) => t.name);
+  const thumb = songThumbs(ctx.online);
   return [
     ...playRows(list, { playLabel, playlist: playLabel === 'Play Playlist' }),
     ...list.map((t, i) => ({
+      thumb: thumb(t),
       // Playlists can contain the same song twice, so the position is part of the key.
       key: `${t.id}:${i}`,
       label: t.name,
@@ -1240,13 +1287,17 @@ const offlineMostPlayedPage: Page = {
     for (const p of await getYearPlays()) counts.set(p.id, (counts.get(p.id) ?? 0) + 1);
     return (await downloadedTracks()).filter((t) => counts.has(t.id)).sort((a, b) => counts.get(b.id)! - counts.get(a.id)!).slice(0, 50);
   },
-  items: (tracks: Track[], ctx) => (!tracks.length ? [] : [
+  items: (tracks: Track[], ctx) => {
+    const thumb = songThumbs(false);
+    return !tracks.length ? [] : [
     ...playRows(tracks, { playLabel: 'Play All' }),
     ...tracks.map((t, i) => ({
+      thumb: thumb(t),
       key: t.id, label: t.name, favId: t.id, ignoreId: t.id, ignored: t.ignored, favorite: t.favorite, track: t,
       playing: ctx.currentTrackId === t.id, action: () => playAndShow(tracks, i),
     })),
-  ]),
+    ];
+  },
 };
 
 /** Offline Artists: the artists of the downloaded albums (or only the favourite ones). */
@@ -1266,7 +1317,10 @@ const offlineArtistsPage = (favorite = false): Page => ({
       });
     }
     const choice = choiceOf(ctx, ARTIST_SORT);
+    // Offline there are no artist photos: the cover of one of their albums stands in.
+    const covers = new Map(o.albums.filter((a) => a.imageFile).map((a) => [a.artist, imageFileUri(a.imageFile!)]));
     return sortBy([...byName.values()], choice, ARTIST_KEYS, (a) => a.name).map((a) => ({
+      thumb: covers.get(a.name) ?? null,
       key: a.id, label: a.name, sortText: sortKeyText(ARTIST_SORT, choice, ARTIST_KEYS, a),
       open: () => offlineAlbumsPage({ artist: a.name }, a.name),
     }));

@@ -1,6 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import type { Track } from '../../api/types';
+import { imageUrl } from '../../api/urls';
+import { getCurrent } from '../../auth/SessionContext';
+import { readAlbumImage } from '../../db/database';
+import { imageFileUri } from '../../downloads/manager';
 import { moveInQueue, playerStore, playQueueIndex, removeFromQueue, setRepeat, setShuffle, type RepeatMode } from '../../player/player';
+import { networkStore } from '../../sync/sync';
+import { Cover } from './Cover';
 
 const NEXT_REPEAT: Record<RepeatMode, RepeatMode> = { all: 'one', one: 'off', off: 'all' };
 
@@ -43,6 +50,7 @@ export function Queue() {
           const at = index + 1 + i;
           return (
             <View style={styles.row}>
+              <QueueArt track={item} />
               <Pressable style={styles.words} onPress={() => void playQueueIndex(at)}>
                 <Text numberOfLines={1} style={styles.title}>{item.name}</Text>
                 <Text numberOfLines={1} style={styles.artist}>{item.artist}</Text>
@@ -58,6 +66,14 @@ export function Queue() {
   );
 }
 
+function QueueArt({ track }: { track: Track }) {
+  const online = networkStore.use((s) => s.online);
+  const file = track.albumId ? readAlbumImage(track.albumId) : null;
+  const { session } = getCurrent();
+  const server = online && session && track.imageItemId ? imageUrl(session, track.imageItemId, 80) : null;
+  return <Cover uri={file ? imageFileUri(file) : server} size={40} />;
+}
+
 const DIM = 'rgba(255,255,255,0.65)';
 
 const styles = StyleSheet.create({
@@ -67,7 +83,7 @@ const styles = StyleSheet.create({
   modeOn: { backgroundColor: '#ffffff' },
   status: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   heading: { color: '#ffffff', fontSize: 18, fontWeight: '700' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 52 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52 },
   words: { flex: 1 },
   title: { color: '#ffffff', fontSize: 16 },
   artist: { color: DIM, fontSize: 14 },

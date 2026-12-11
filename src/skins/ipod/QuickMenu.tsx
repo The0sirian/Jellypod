@@ -351,9 +351,11 @@ function playlistContext(track: Track, choices: Choices): QuickContext {
         const busy = busyStore.get().key;
         return busy === `add:${p.id}` ? 'Adding…' : busy === `add:${p.id}:failed` ? 'Failed' : '';
       },
-      next: () => void addTrackToPlaylist(p.id, track.id, closeQuickMenu),
+      next: () => void addTrackToPlaylist(p.id, p.name, track.id, closeQuickMenu),
     }))];
-  return { id: `add-${track.id}-${Array.isArray(choices) ? choices.length : choices}`, title: 'Add to Playlist', settings };
+  // The highlight starts on the playlist used last, which is first under New Playlist.
+  const start = Array.isArray(choices) && choices[0]?.id === settingsStore.get().lastPlaylistId ? 1 : 0;
+  return { id: `add-${track.id}-${Array.isArray(choices) ? choices.length : choices}`, title: 'Add to Playlist', settings, start };
 }
 
 /** Whether holding the centre button opens the popup on the current screen. */

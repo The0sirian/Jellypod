@@ -55,7 +55,7 @@ export interface MenuItem {
   /** A setting row: the left and right wheel buttons call this (-1 and +1) instead of skipping tracks. */
   adjust?: (dir: 1 | -1) => void;
   open?: () => Page;
-  action?: () => void | Promise<void>;
+  action?: () => unknown;
 }
 
 export interface PlaylistEntry { playlistId: string; entryId: string; trackId: string; name: string }
@@ -131,7 +131,7 @@ export const highlightStore = createStore<{ target: FavTarget | null; track: Tra
 export const busyStore = createStore<{ key: string | null }>({ key: null });
 
 /** Runs a slow action while showing it as busy; a failure shows "Failed" on the row for a moment. */
-export async function withBusy(key: string, task: () => Promise<void>) {
+export async function withBusy(key: string, task: () => Promise<unknown>) {
   if (busyStore.get().key) return;
   busyStore.set({ key });
   try {

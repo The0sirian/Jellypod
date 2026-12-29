@@ -10,7 +10,7 @@ import { selectDevice } from '../core/devices';
 import { playAndShow } from '../core/pages';
 import { withoutIgnored } from '../core/skipIgnored';
 import { notConnected } from '../player/player';
-import { checkServer, networkStore } from '../sync/sync';
+import { confirmOnline, networkStore } from '../sync/sync';
 
 /**
  * Siri Shortcuts. The Shortcuts app's "Open URLs" action opens links like `jellypod://play?album=Chromatica`; give the
@@ -138,7 +138,7 @@ async function resolveOffline(p: ShortcutParams): Promise<Resolved | null> {
 /** Finds what the link asks for and plays it, showing Now Playing. Returns what Siri should say. */
 export async function runShortcut(p: ShortcutParams): Promise<string> {
   // A link can start the app away from home, before the first check has answered.
-  await checkServer();
+  await confirmOnline();
   const resolved = networkStore.get().online ? await resolveOnline(p) : await resolveOffline(p);
   if (!resolved || !resolved.tracks.length) {
     console.warn('[shortcut] nothing found for', JSON.stringify(p));
@@ -154,6 +154,5 @@ export async function runShortcut(p: ShortcutParams): Promise<string> {
   const start = shuffle ? Math.floor(Math.random() * resolved.tracks.length) : 0;
   // Siri plays on the iPhone, whatever player was last looked at.
   selectDevice(null);
-  await playAndShow(resolved.tracks, start, shuffle);
-  return 'Playing';
+  return (await playAndShow(resolved.tracks, start, shuffle)) ? 'Playing' : 'Not connected to Jellyfin';
 }

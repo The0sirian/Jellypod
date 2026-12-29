@@ -12,7 +12,7 @@ import { createStore } from '../lib/store';
 import { albumInOrder, clearSpot, noteSpot } from '../core/resume';
 import { rememberCover, settingsStore, updateSettings } from '../core/settings';
 import { loadLyricsFor } from '../lyrics/lyrics';
-import { checkServer, networkStore } from '../sync/sync';
+import { confirmOnline, networkStore } from '../sync/sync';
 import { nextPlayable } from '../core/playable';
 import { enterExclusiveSession } from './audioSession';
 import { getSystemVolume, NativePlaylist, nativeGaplessAvailable, onNativeRemote, setSystemVolume } from './nativeGapless';
@@ -150,7 +150,7 @@ const canPlay = (t: Track | undefined) => !!t && (!!localTrackUri(t.id) || netwo
 export const notConnected = () => Alert.alert('Not connected to Jellyfin', 'Please download this music to play it here.');
 
 /** Asks the server first when the song would be streamed, so a dead connection says so instead of stalling. */
-const confirmServer = (t: Track | undefined) => (t && localTrackUri(t.id) ? Promise.resolve() : checkServer());
+const confirmServer = (t: Track | undefined) => (t && localTrackUri(t.id) ? Promise.resolve() : confirmOnline());
 
 /** The next queue position in this direction that can be played, so songs that aren't downloaded are passed over. */
 function stepFrom(q: number, dir: 1 | -1, wrap: boolean): number | undefined {

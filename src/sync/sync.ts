@@ -32,6 +32,9 @@ export function checkServer(): Promise<void> {
   return checking;
 }
 
+/** Before acting on "online", make sure it still is. Already offline, there is nothing to wait for. */
+export const confirmOnline = () => (networkStore.get().online ? checkServer() : Promise.resolve());
+
 async function probe() {
   do {
     recheck = false;

@@ -14,7 +14,7 @@ import { getCurrent } from '../auth/SessionContext';
 import { getCachedAlbums, getCachedPlaylists, getCachedTracks, getHistory, getKv, getYearPlays, readAlbumImage, type CachedPlaylist, type DownloadRow } from '../db/database';
 import { downloadBlock, downloadStore, downloadTracks, imageFileUri, localTrackUri, removeDownload } from '../downloads/manager';
 import { imageUrl } from '../api/urls';
-import { networkStore } from '../sync/sync';
+import { confirmOnline, networkStore } from '../sync/sync';
 import { formatTime } from '../lib/store';
 import { playerStore, seek, playQueue, playQueueIndex, notConnected, playNext, addToQueue, queueGeneration, extendQueue, pauseMain } from '../player/player';
 import { busyStore, closeQuickMenu, getPageData, navStore, pop, push, reloadStore, setScroll, setSelection, withBusy, type PlaylistEntry, type MenuContext, type MenuItem, type Page, type Playable } from './nav';
@@ -78,7 +78,7 @@ const TRACK_KEYS: Keys<Track> = {
 export const nowPlayingPage: Page = { kind: 'nowPlaying', id: 'now-playing', title: 'Now Playing' };
 
 /** Plays from index and opens Now Playing. shuffled: started shuffled (Play Shuffled, Random Shuffled), so shuffle turns on. */
-export async function playAndShow(tracks: Track[], index: number, shuffled = false, playlistList = false) {
+export async function playAndShow(tracks: Track[], index: number, shuffled = false, playlistList = false): Promise<boolean> {
   const { speaker } = deviceStore.get();
   if (speaker) {
     // A speaker's queue starts at its first song: the chosen one goes first.
@@ -94,9 +94,10 @@ export async function playAndShow(tracks: Track[], index: number, shuffled = fal
       throw e;
     }
   } else if (!(await playQueue(tracks, index, shuffled, playlistList))) {
-    return;
+    return false;
   }
   skinHooks().showNowPlaying();
+  return true;
 }
 
 function shuffle<T>(list: T[]): T[] {
@@ -154,6 +155,7 @@ function downloadDetail(r: DownloadRow | undefined): string | undefined {
 
 /** An album's songs in the order its page shows them; offline, the downloaded ones. */
 async function songsOfAlbum(albumId: string): Promise<Track[]> {
+  await confirmOnline();
   let tracks: Track[];
   if (networkStore.get().online) {
     const { api, session } = authed();
@@ -174,6 +176,7 @@ export const albumPlayable = (albumId: string): Playable =>
 /** A playlist's songs in the order its page shows them; offline, the downloaded ones. */
 function playlistPlayable(id: string): Playable {
   const songs = async () => {
+    await confirmOnline();
     let tracks: Track[];
     if (networkStore.get().online) {
       const { api, session } = authed();
@@ -416,6 +419,7 @@ export const startRandomAlbum = () => withBusy('random-album', playRandomAlbum);
 
 /** Starts a random album from the first track. Offline it picks from the downloaded albums. */
 async function playRandomAlbum() {
+  await confirmOnline();
   if (networkStore.get().online) {
     const ready = readyAlbum?.token === getCurrent().session?.token ? await readyAlbum?.tracks : null;
     readyAlbum = null;
@@ -450,7 +454,7 @@ async function shuffleFromServer(of: { parentId?: string; artistId?: string; gen
   let first = await filter(await getSongs(api, session.userId, { ...of, random: true, limit: 20 }));
   if (!first.length) first = await filter(await getSongs(api, session.userId, { ...of, random: true }));
   if (!first.length) throw new Error('No songs');
-  await playAndShow(first, 0, true);
+  if (!(await playAndShow(first, 0, true))) return;
   const started = queueGeneration();
   void getSongs(api, session.userId, { ...of, random: true })
     .then(filter)
@@ -458,13 +462,14 @@ async function shuffleFromServer(of: { parentId?: string; artistId?: string; gen
     .catch((e) => console.warn('[shuffle all]', e instanceof Error ? e.message : e));
 }
 
-const shuffleAllRow = (key: string, action: () => Promise<void>): MenuItem => ({
+const shuffleAllRow = (key: string, action: () => Promise<unknown>): MenuItem => ({
   key: 'shuffle-all', label: busyLabel(key) ?? 'Shuffle All', icon: 'shuffle', header: true, groupEnd: true, chevron: false,
   action: () => withBusy(key, action),
 });
 
 /** Starts a random song and shuffles through the rest of the library. */
 async function playRandomShuffled() {
+  await confirmOnline();
   if (networkStore.get().online) {
     await shuffleFromServer({});
     return;
@@ -476,6 +481,7 @@ async function playRandomShuffled() {
 
 /** Plays one of the playlists that has songs; offline, one with downloaded songs. */
 export const startRandomPlaylist = () => withBusy('random-playlist', async () => {
+  await confirmOnline();
   const lists = (await library.playlists()).filter((p) => p.count !== 0);
   if (!lists.length) throw new Error('No playlists');
   await playAndShow(await playlistPlayable(lists[randomIndex(lists)].id).songs(), 0, false, true);

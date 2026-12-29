@@ -424,7 +424,7 @@ function QuickMenuPanel({ context }: { context: QuickContext }) {
   const fits = height ? Math.max(1, Math.floor((height - 40) / rowHeight)) : context.settings.length;
   const first = Math.max(0, Math.min(context.settings.length - fits, selected - Math.floor(fits / 2)));
   // Re-render when any value shown here changes.
-  playerStore.use((s) => `${s.shuffle}-${s.repeat}-${s.queue.length}-${s.index}`);
+  playerStore.use((s) => `${s.shuffle}-${s.repeat}-${s.queue.length}-${s.index}-${sleepText(s.sleep)}`);
   settingsStore.use((s) => s.sorts);
   settingsStore.use((s) => `${s.showLyrics}-${s.lyricsOffset}`);
   downloadStore.use((s) => s.rows); // download progress, for page entries like Download

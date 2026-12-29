@@ -182,14 +182,15 @@ function trimAhead() {
 
 /** Keeps the next songs loaded behind the playing one. */
 function refill() {
-  // Sleeping at the end of the song: nothing may follow on by itself.
-  if (playerStore.get().sleep === 'song') return;
   const p = playlist;
   if (!p) return;
   const { queue } = playerStore.get();
   // Repeat One (and a single song on repeat) loops natively: nothing needs to be queued behind it.
-  p.loop = loopsCurrent() ? 'single' : 'none';
+  // Sleeping at the end of the song: it may not loop, and nothing may follow on by itself.
+  const sleeping = playerStore.get().sleep === 'song';
+  p.loop = !sleeping && loopsCurrent() ? 'single' : 'none';
   if (p.loop === 'single') { trimAhead(); return; }
+  if (sleeping) return;
   while (loaded.length - 1 - nativeIndex < AHEAD) {
     const following = followingIndex(loaded[loaded.length - 1]);
     if (following === undefined) break;
@@ -275,6 +276,9 @@ function onStatus(s: AudioPlaylistStatus) {
   if (s.didJustFinish && nativeIndex === loaded.length - 1) {
     const following = followingIndex(loaded[nativeIndex]);
     if (following !== undefined) {
+      // Once: the status can say "finished" again while the next song is still being started.
+      if (ended) return;
+      ended = true;
       // Sleeping at the end of the song: the next one is made ready, but not started.
       const stop = playerStore.get().sleep === 'song';
       if (stop) {
@@ -319,10 +323,11 @@ export const sleepText = (sleep: Sleep) => sleepLabel(sleep, Date.now());
 export function setSleep(choice: SleepChoice) {
   clearTimeout(sleepTimeout);
   const sleep = sleepOf(choice, Date.now());
+  const before = playerStore.get().sleep;
   playerStore.set({ sleep });
   if (sleep && sleep !== 'song') sleepTimeout = setTimeout(checkSleep, sleep.until - Date.now());
-  // End of Song takes away what is prepared behind the song; the other choices put it back.
-  resyncWindow();
+  // End of Song takes away what is prepared behind the song; leaving it puts that back.
+  if (sleep === 'song' || before === 'song') resyncWindow();
 }
 
 /** Reports progress to the server, or stores it locally to sync later. */

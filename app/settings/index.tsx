@@ -100,6 +100,7 @@ export default function AppSettings() {
         <Row label="Skin" link value={skin.name} onPress={() => router.push('/settings/skin')} />
         {appIconNames().length ? <Row label="App Icon" link value={iconLabel(s.appIcon)} onPress={() => router.push('/settings/app-icon')} /> : null}
         <Row label="Quick Actions" link onPress={() => router.push('/settings/quick-actions')} />
+        <Row label="Visualiser (test)" link onPress={() => router.push('/visualiser')} />
       </Section>
       <Section title="SPEAKERS">
         <Row label="Music Assistant" link onPress={() => router.push('/settings/music-assistant')} />

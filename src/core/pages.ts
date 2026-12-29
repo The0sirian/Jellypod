@@ -326,7 +326,8 @@ export const addTrackToPlaylist = (playlistId: string, name: string, trackId: st
   });
 
 /** Asks first, then takes the song out of the playlist (the song itself stays). */
-export const removeEntryPage = (entry: PlaylistEntry): Page => confirmPage(`remove-${entry.entryId}`, entry.name, 'Remove from Playlist', async () => {
+export const removeEntryPage = (entry: PlaylistEntry): Page => confirmPage(`remove-${entry.entryId}`, entry.name,
+  entry.copies > 1 ? `Remove All ${entry.copies} Copies` : 'Remove from Playlist', async () => {
   try {
     if (!networkStore.get().online || isLocalPlaylist(entry.playlistId)) {
       await editPlaylist({ kind: 'remove', playlistId: entry.playlistId, trackId: entry.trackId });
@@ -1123,12 +1124,15 @@ const playlistsPage: Page = {
   },
 };
 
+/** How many rows one removal takes away: Jellyfin 12 gives every copy of a song the same entry id (10.11 didn't). */
+const copiesOf = (tracks: Track[], track: Track) => tracks.filter((t) => (t.entryId ?? t.id) === (track.entryId ?? track.id)).length;
+
 const playlistPage = (p: Playlist): Page => ({
   kind: 'menu', id: `playlist-${p.id}`, title: p.name, empty: 'This playlist is empty', letters: true,
   sort: PLAYLIST_TRACK_SORT,
   load: async () => { const { api, session } = authed(); return getPlaylistTracks(api, session.userId, p.id); },
   items: (tracks: Track[], ctx) => trackItems(tracks, ctx, PLAYLIST_TRACK_SORT, 'Play Playlist')
-    .map((row) => (row.track?.entryId ? { ...row, entry: { playlistId: p.id, entryId: row.track.entryId, trackId: row.track.id, name: row.label } } : row)),
+    .map((row) => (row.track?.entryId ? { ...row, entry: { playlistId: p.id, entryId: row.track.entryId, trackId: row.track.id, name: row.label, copies: copiesOf(tracks, row.track) } } : row)),
 });
 
 const albumPage = (albumId: string, title: string): Page => ({
@@ -1424,9 +1428,10 @@ const offlinePlaylistPage = (playlistId: string, title: string): Page => ({
   load: loadOffline,
   items: (o: Offline, ctx) => {
     const p = o.playlists.find((x) => x.id === playlistId);
-    return p ? trackItems(playlistTracks(o, p), ctx, PLAYLIST_TRACK_SORT, 'Play Playlist')
+    const tracks = p ? playlistTracks(o, p) : [];
+    return p ? trackItems(tracks, ctx, PLAYLIST_TRACK_SORT, 'Play Playlist')
       // Offline there is no entry id; the song's own id finds it when the change is sent.
-      .map((row) => (row.track ? { ...row, entry: { playlistId, entryId: row.track.id, trackId: row.track.id, name: row.label } } : row)) : [];
+      .map((row) => (row.track ? { ...row, entry: { playlistId, entryId: row.track.id, trackId: row.track.id, name: row.label, copies: copiesOf(tracks, row.track) } } : row)) : [];
   },
 });
 

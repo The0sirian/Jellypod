@@ -58,7 +58,7 @@ export interface MenuItem {
   action?: () => unknown;
 }
 
-export interface PlaylistEntry { playlistId: string; entryId: string; trackId: string; name: string }
+export interface PlaylistEntry { playlistId: string; entryId: string; trackId: string; name: string; copies: number }
 
 /** Bumped after a change on the server, so the open list loads again. */
 export const reloadStore = createStore({ n: 0 });

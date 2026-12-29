@@ -14,6 +14,7 @@ import { rememberCover, settingsStore, updateSettings } from '../core/settings';
 import { loadLyricsFor } from '../lyrics/lyrics';
 import { confirmOnline, networkStore } from '../sync/sync';
 import { nextPlayable } from '../core/playable';
+import { sleepLabel, sleepOf, type Sleep, type SleepChoice } from './sleep';
 import { enterExclusiveSession } from './audioSession';
 import { getSystemVolume, NativePlaylist, nativeGaplessAvailable, onNativeRemote, setSystemVolume } from './nativeGapless';
 
@@ -22,6 +23,8 @@ const REPORT_INTERVAL_MS = 10_000;
 const AHEAD = 2;
 
 export interface PlayerState {
+  /** The sleep timer. */
+  sleep: Sleep;
   queue: Track[];
   index: number;
   playing: boolean;
@@ -40,6 +43,7 @@ export interface PlayerState {
 export type RepeatMode = 'off' | 'all' | 'one';
 
 export const playerStore = createStore<PlayerState>({
+  sleep: null,
   queue: [], index: -1, playing: false, buffering: false, position: 0, duration: 0, isLocal: false, error: null, volume: 1,
   // Repeat All is the default; shuffle is only on when something was started shuffled.
   shuffle: false, repeat: 'all', numbered: false,
@@ -178,6 +182,8 @@ function trimAhead() {
 
 /** Keeps the next songs loaded behind the playing one. */
 function refill() {
+  // Sleeping at the end of the song: nothing may follow on by itself.
+  if (playerStore.get().sleep === 'song') return;
   const p = playlist;
   if (!p) return;
   const { queue } = playerStore.get();
@@ -255,6 +261,7 @@ function onStatus(s: AudioPlaylistStatus) {
     return;
   }
   if (starting) return;
+  checkSleep();
   onNativeIndex(s.currentIndex);
   const t = currentTrack();
   playerStore.set({
@@ -268,7 +275,13 @@ function onStatus(s: AudioPlaylistStatus) {
   if (s.didJustFinish && nativeIndex === loaded.length - 1) {
     const following = followingIndex(loaded[nativeIndex]);
     if (following !== undefined) {
-      void startAt(following, true);
+      // Sleeping at the end of the song: the next one is made ready, but not started.
+      const stop = playerStore.get().sleep === 'song';
+      if (stop) {
+        playerStore.set({ sleep: null });
+        void reportStop(t, t.duration, true);
+      }
+      void startAt(following, !stop);
       return;
     }
   }
@@ -276,6 +289,7 @@ function onStatus(s: AudioPlaylistStatus) {
   if (s.didJustFinish && !s.playing && nativeIndex === loaded.length - 1 && followingIndex(loaded[nativeIndex]) === undefined) {
     if (!ended) {
       ended = true;
+      if (playerStore.get().sleep === 'song') playerStore.set({ sleep: null });
       void reportStop(t, t.duration, true);
       playerStore.set({ playing: false, position: 0 });
     }
@@ -285,6 +299,30 @@ function onStatus(s: AudioPlaylistStatus) {
     lastReport = Date.now();
     void report(t, s.currentTime, false);
   }
+}
+
+let sleepTimeout: ReturnType<typeof setTimeout> | undefined;
+
+/** Both the timeout and the status updates look: the timeout may run late in the background. */
+function checkSleep() {
+  const { sleep } = playerStore.get();
+  if (!sleep || sleep === 'song' || Date.now() < sleep.until) return;
+  clearTimeout(sleepTimeout);
+  playerStore.set({ sleep: null });
+  pauseMain();
+}
+
+/** For the screens: 'Off', '12 min' or 'End of Song'. */
+export const sleepText = (sleep: Sleep) => sleepLabel(sleep, Date.now());
+
+/** Stops the iPhone's playback after a while, or when the song ends. Speakers are not touched. */
+export function setSleep(choice: SleepChoice) {
+  clearTimeout(sleepTimeout);
+  const sleep = sleepOf(choice, Date.now());
+  playerStore.set({ sleep });
+  if (sleep && sleep !== 'song') sleepTimeout = setTimeout(checkSleep, sleep.until - Date.now());
+  // End of Song takes away what is prepared behind the song; the other choices put it back.
+  resyncWindow();
 }
 
 /** Reports progress to the server, or stores it locally to sync later. */

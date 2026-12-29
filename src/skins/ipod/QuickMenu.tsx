@@ -7,8 +7,8 @@ import type { Speaker } from '../../core/musicAssistant';
 import type { Track } from '../../api/types';
 import {
   clearUpNext, moveInQueue, playerStore, removeFromQueue, setRepeat, setShuffle,
-  next,
-} from '../../player/player';
+  next, setSleep, sleepText } from '../../player/player';
+import { stepSleep } from '../../player/sleep';
 import { TitleBarBackground } from './drawn';
 import { Glass, GlassPane } from './glass';
 import { downloadStore } from '../../downloads/manager';
@@ -59,6 +59,15 @@ const playbackSettings: QuickSetting[] = [
     change: cycleRepeat,
   },
 ];
+
+const cycleSleep = (dir: number) => setSleep(stepSleep(playerStore.get().sleep, dir, Date.now()));
+const sleepSetting: QuickSetting = {
+  key: 'sleep',
+  label: 'Sleep Timer',
+  value: () => sleepText(playerStore.get().sleep),
+  next: () => cycleSleep(1),
+  change: cycleSleep,
+};
 
 const toggleLyrics = () => updateSettings({ showLyrics: !settingsStore.get().showLyrics });
 /** Show the synced lyrics on Now Playing instead of the cover. */
@@ -292,7 +301,7 @@ function contextFor(page: Page | undefined): QuickContext | null {
       id: `playback-${track?.id}${target ? '-fav' : ''}${haveLyrics ? '-lyrics' : ''}`,
       title: 'Quick Settings',
       settings: [
-        ...trackSettings(track), ...moveSettings(track), ...mixSettings(track?.id), ...playbackSettings, ...favoriteSettings(target), ...ignoreSettings(track?.id, true),
+        ...trackSettings(track), ...moveSettings(track), ...mixSettings(track?.id), ...playbackSettings, sleepSetting, ...favoriteSettings(target), ...ignoreSettings(track?.id, true),
         // Timing only matters while the lyrics are on screen.
         ...(haveLyrics ? lyricsSettings.slice(0, settingsStore.get().showLyrics ? 2 : 1) : []),
         { key: 'up-next', label: 'Queue', value: () => `${Math.max(0, queue.length - 1 - index)}`, next: openUpNext },

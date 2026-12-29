@@ -16,7 +16,7 @@ import { effectiveFavorite, favoriteStore } from '../../core/favorites';
 import { effectiveIgnored, ignoredStore } from '../../core/ignored';
 import { useArtwork } from '../../components/useArtwork';
 import { formatTime } from '../../lib/store';
-import { playerStore, refreshVolume, seek, setRepeat, setShuffle, setVolume } from '../../player/player';
+import { playerStore, refreshVolume, seek, setRepeat, setShuffle, setVolume, sleepText } from '../../player/player';
 import { openDevices, pop, push, registerInput } from '../../core/nav';
 import { searchPage } from '../../core/pages';
 import { speakersConfigured, type Speaker } from '../../core/musicAssistant';
@@ -109,6 +109,7 @@ function PlayerCard({ active, pinned, onSwipe }: { active: boolean; pinned?: Spe
   // With nothing playing, the empty player is drawn with IdleNowPlaying over it, which then takes the wheel.
   const idle = !current && !speaker;
   const track = current ?? (idle ? NOTHING : undefined);
+  const sleeping = playerStore.use((s) => (s.sleep && !speaker ? `Sleep ${sleepText(s.sleep)}` : ''));
   // Synced lyrics replace the cover and song info while on (Quick Settings > Lyrics), for songs that have them.
   const showLyrics = settingsStore.use((s) => s.showLyrics);
   const lyricsTrack = lyricsStore.use((s) => s.trackId);
@@ -364,6 +365,7 @@ function PlayerCard({ active, pinned, onSwipe }: { active: boolean; pinned?: Spe
                 {loved ? <Ionicons name="heart" size={16} color={palette.accent} accessibilityLabel="Favorite" /> : null}
               </View>
               <MarqueeText style={[styles.line, styles.shadow]}>{[track.artist, track.albumName].filter(Boolean).join(' · ')}</MarqueeText>
+              {sleeping ? <Text style={[styles.line, styles.shadow]}>{sleeping}</Text> : null}
               {error ? <Text numberOfLines={2} style={styles.error}>{error}</Text> : null}
             </View>
           )}
@@ -411,6 +413,7 @@ function PlayerCard({ active, pinned, onSwipe }: { active: boolean; pinned?: Spe
           <MarqueeText style={styles.line}>{track.artist}</MarqueeText>
           <MarqueeText style={styles.line}>{track.albumName}</MarqueeText>
           {counter ? <Text style={styles.counter}>{counter}</Text> : null}
+          {sleeping ? <Text style={styles.line}>{sleeping}</Text> : null}
           {error ? <Text numberOfLines={2} style={styles.error}>{error}</Text> : null}
         </View>
       </View>

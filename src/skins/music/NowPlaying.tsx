@@ -11,7 +11,7 @@ import { formatTime } from '../../lib/store';
 import { useShownDevice } from '../ipod/NowPlayingView';
 import { SpeakerButton } from './SpeakerButton';
 import { lyricsStore } from '../../lyrics/lyrics';
-import { next, playerStore, previous, refreshVolume, togglePlay } from '../../player/player';
+import { next, playerStore, previous, refreshVolume, togglePlay, sleepText } from '../../player/player';
 import { AirPlayButton } from './AirPlayButton';
 import { Cover } from './Cover';
 import { showItemMenu } from './itemMenu';
@@ -30,6 +30,7 @@ export function NowPlaying() {
   const track = d.track;
   const local = playerStore.use((s) => s.queue[s.index]);
   const localPlaying = playerStore.use((s) => s.playing);
+  const sleeping = playerStore.use((s) => (s.sleep && !d.speaker ? sleepText(s.sleep) : ''));
   const speakerPlaying = deviceStore.use((s) => !!s.state?.playing);
   const playing = speaker ? speakerPlaying : localPlaying;
   const { position, duration, volume, error } = d;
@@ -80,6 +81,7 @@ export function NowPlaying() {
       <View style={styles.words}>
         <Text numberOfLines={1} style={styles.title}>{track.name}</Text>
         <Text numberOfLines={1} style={styles.artist}>{track.artist}</Text>
+        {sleeping ? <Text style={styles.time}>Sleep {sleeping}</Text> : null}
       </View>
       {local && !speaker ? (
         <>

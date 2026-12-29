@@ -6,7 +6,7 @@ import { addTrackToPlaylist, instantMix, newPlaylist, playlistChoices } from '..
 import * as library from '../../core/library';
 import { busyStore } from '../../core/nav';
 import { downloadStore, downloadTracks, removeDownload } from '../../downloads/manager';
-import { addToQueue, playerStore, playNext, playQueue } from '../../player/player';
+import { addToQueue, currentTrack, playerStore, playNext, playQueue, setSleep, sleepText } from '../../player/player';
 import { networkStore } from '../../sync/sync';
 
 export type MenuTarget = { track: Track } | { album: Album };
@@ -29,6 +29,18 @@ async function addToPlaylistMenu(track: Track) {
         if (!added && busyStore.get().key === `add:${p.id}:failed`) Alert.alert('Couldn’t add to the playlist');
       });
     },
+  );
+}
+
+function sleepMenu() {
+  const choices = [0, 15, 30, 45, 60, 'song'] as const;
+  ActionSheetIOS.showActionSheetWithOptions(
+    {
+      title: `Sleep Timer: ${sleepText(playerStore.get().sleep)}`,
+      options: ['Off', '15 minutes', '30 minutes', '45 minutes', '60 minutes', 'End of Song', 'Cancel'],
+      cancelButtonIndex: choices.length,
+    },
+    (i) => { if (i < choices.length) setSleep(choices[i]); },
   );
 }
 
@@ -90,6 +102,9 @@ export function showItemMenu(target: MenuTarget) {
       },
     });
   }
+
+  // Offered on the song that is playing.
+  if ('track' in target && currentTrack()?.id === target.track.id) actions.push({ label: 'Sleep Timer…', run: sleepMenu });
 
   const destructive = actions.findIndex((a) => a.destructive);
   ActionSheetIOS.showActionSheetWithOptions(

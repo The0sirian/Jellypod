@@ -7,7 +7,7 @@ import { searchPage } from '../../core/pages';
 import { settingsStore, updateSettings } from '../../core/settings';
 import { formatTime } from '../../lib/store';
 import { lyricsStore } from '../../lyrics/lyrics';
-import { playerStore, refreshVolume } from '../../player/player';
+import { playerStore, refreshVolume, sleepText } from '../../player/player';
 import { IdleNowPlaying } from '../ipod/IdleNowPlaying';
 import { LyricsView } from '../ipod/LyricsView';
 import { useShownDevice } from '../ipod/NowPlayingView';
@@ -26,6 +26,7 @@ export function TapeNowPlaying({ active }: { active: boolean }) {
   const speakerPlaying = deviceStore.use((s) => !!s.state?.playing);
   const others = deviceStore.use((s) => s.state?.others ?? 0);
   const playing = d.speaker ? speakerPlaying : localPlaying;
+  const sleeping = playerStore.use((s) => (s.sleep && !d.speaker ? sleepText(s.sleep) : ''));
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [seeking, setSeeking] = useState(false);
   const showLyrics = settingsStore.use((s) => s.showLyrics);
@@ -106,7 +107,7 @@ export function TapeNowPlaying({ active }: { active: boolean }) {
       </View>
       <View style={styles.readout}>
         <View style={styles.time}>
-          <Text style={styles.state}>{seeking ? 'SEEK' : playing ? 'PLAYING' : 'PAUSED'}</Text>
+          <Text style={styles.state}>{seeking ? 'SEEK' : sleeping ? `SLEEP ${sleeping.toUpperCase()}` : playing ? 'PLAYING' : 'PAUSED'}</Text>
           <Text style={styles.value}>{formatTime(d.position)}<Text style={styles.small}> {formatTime(d.duration)}</Text></Text>
         </View>
         <Pressable style={styles.column} onPress={() => d.doShuffle(!d.shuffle)} accessibilityRole="button" accessibilityLabel="Shuffle">

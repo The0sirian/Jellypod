@@ -82,8 +82,6 @@ export function TapeNowPlaying({ active }: { active: boolean }) {
     },
   };
 
-  if (idle) return <View style={styles.screen} {...touches}><IdleNowPlaying active={active} /></View>;
-
   const fraction = d.duration ? Math.min(1, d.position / d.duration) : 0;
   // As wide as the screen, unless that leaves no room for the readouts below.
   const width = Math.min(box.w, ((box.h - READOUT) * CASSETTE.w) / CASSETTE.h);
@@ -128,6 +126,7 @@ export function TapeNowPlaying({ active }: { active: boolean }) {
           <Text style={styles.value}>{Math.round(d.volume * 100)}</Text>
         </View>
       </View>
+      {idle ? <IdleNowPlaying active={active} /> : null}
     </View>
   );
 }

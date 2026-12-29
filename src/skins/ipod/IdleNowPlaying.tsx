@@ -3,12 +3,12 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Track } from '../../api/types';
 import { getHistory } from '../../db/database';
-import { registerInput } from '../../core/nav';
-import { playAlbumNow } from '../../core/pages';
+import { busyStore, registerInput } from '../../core/nav';
+import { openPlaylists, playAlbumNow, startRandomAlbum, startRandomPlaylist } from '../../core/pages';
 import { playQueue } from '../../player/player';
 import { useThemedStyles, type Palette } from './theme';
 
-/** Now Playing with nothing playing: says so, and offers to pick up where you were. */
+/** Lies over an empty Now Playing: offers to pick up where you were, or to start something. */
 export function IdleNowPlaying({ active }: { active: boolean }) {
   const { styles, palette } = useThemedStyles(makeStyles);
   const [history, setHistory] = useState<Track[]>([]);
@@ -18,10 +18,18 @@ export function IdleNowPlaying({ active }: { active: boolean }) {
 
   const last = history[0];
   const album = history.find((t) => t.albumId);
-  const choices = [
+  const choices: { label: string; detail: string; run: () => unknown }[] = [
     ...(last ? [{ label: 'Play Last Song', detail: last.name, run: () => playQueue([last], 0) }] : []),
     ...(album ? [{ label: 'Play Last Album', detail: album.albumName ?? '', run: () => playAlbumNow(album.albumId!) }] : []),
   ];
+  const busy = busyStore.use((s) => s.key);
+  const random = (key: string, label: string, run: () => unknown) =>
+    ({ label: busy === key ? 'Loading…' : busy === `${key}:failed` ? 'Failed' : label, detail: '', run });
+  choices.push(
+    random('random-album', 'Random Album', startRandomAlbum),
+    random('random-playlist', 'Random Playlist', startRandomPlaylist),
+    { label: 'Playlists', detail: '', run: openPlaylists },
+  );
   const latest = useRef({ choices, selected });
   useEffect(() => { latest.current = { choices, selected }; });
 
@@ -36,9 +44,10 @@ export function IdleNowPlaying({ active }: { active: boolean }) {
 
   return (
     <View style={styles.container}>
+      <View style={styles.shade} />
       <Text style={styles.title}>Nothing playing</Text>
       {choices.map((c, i) => (
-        <Pressable key={c.label} style={styles.row} onPress={() => void c.run()}>
+        <Pressable key={i} style={styles.row} onPress={() => void c.run()}>
           {i === selected ? <LinearGradient colors={palette.highlight} style={StyleSheet.absoluteFill} /> : null}
           <Text style={[styles.label, i === selected && styles.light]}>{c.label}</Text>
           <Text numberOfLines={1} style={[styles.detail, i === selected && styles.light]}>{c.detail}</Text>
@@ -49,10 +58,12 @@ export function IdleNowPlaying({ active }: { active: boolean }) {
 }
 
 const makeStyles = (p: Palette) => StyleSheet.create({
-  container: { flex: 1, backgroundColor: p.bg, justifyContent: 'center', gap: 4 },
-  title: { textAlign: 'center', fontSize: 17, fontWeight: '800', color: p.muted, marginBottom: 10 },
-  row: { paddingHorizontal: 12, paddingVertical: 5 },
+  container: { ...StyleSheet.absoluteFill, justifyContent: 'center', gap: 2 },
+  // The empty player shows faintly through.
+  shade: { ...StyleSheet.absoluteFill, backgroundColor: p.bg, opacity: 0.78 },
+  title: { textAlign: 'center', fontSize: 17, fontWeight: '800', color: p.muted, marginBottom: 6 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 5 },
   label: { fontSize: 16, fontWeight: '700', color: p.text },
-  detail: { fontSize: 13, fontWeight: '500', color: p.subtitle },
+  detail: { flex: 1, textAlign: 'right', fontSize: 13, fontWeight: '500', color: p.subtitle },
   light: { color: '#fff' },
 });

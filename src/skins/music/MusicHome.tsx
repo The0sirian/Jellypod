@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as library from '../../core/library';
 import { busyStore } from '../../core/nav';
-import { prepareRandomAlbum, startRandomAlbum, startShuffleAll } from '../../core/pages';
+import { prepareRandomAlbum, startRandomAlbum, startRandomPlaylist, startShuffleAll } from '../../core/pages';
 import { networkStore } from '../../sync/sync';
 import { SpeakerButton } from './SpeakerButton';
 import { AlbumTile, GRID_PAD } from './AlbumTile';
@@ -46,6 +46,7 @@ export function MusicHome() {
           <Row key={s.kind} title={s.title} icon={s.icon} link onPress={() => router.push(`/browse/${s.kind}`)} />
         ))}
         <Row title={busy === 'random-album' ? 'Loading…' : 'Random Album'} icon="dice-outline" onPress={() => void startRandomAlbum()} />
+        <Row title={busy === 'random-playlist' ? 'Loading…' : 'Random Playlist'} icon="dice-outline" onPress={() => void startRandomPlaylist()} />
         <Row title={busy === 'random-shuffled' ? 'Loading…' : 'Shuffle All Songs'} icon="shuffle" onPress={() => void startShuffleAll()} />
         <Text style={[styles.heading, { color: c.text }]}>Recently Added</Text>
         {data?.length ? (

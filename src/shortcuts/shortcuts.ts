@@ -9,7 +9,8 @@ import { createStore } from '../lib/store';
 import { selectDevice } from '../core/devices';
 import { playAndShow } from '../core/pages';
 import { withoutIgnored } from '../core/skipIgnored';
-import { networkStore } from '../sync/sync';
+import { notConnected } from '../player/player';
+import { checkServer, networkStore } from '../sync/sync';
 
 /**
  * Siri Shortcuts. The Shortcuts app's "Open URLs" action opens links like `jellypod://play?album=Chromatica`; give the
@@ -136,9 +137,12 @@ async function resolveOffline(p: ShortcutParams): Promise<Resolved | null> {
 
 /** Finds what the link asks for and plays it, showing Now Playing. Returns what Siri should say. */
 export async function runShortcut(p: ShortcutParams): Promise<string> {
+  // A link can start the app away from home, before the first check has answered.
+  await checkServer();
   const resolved = networkStore.get().online ? await resolveOnline(p) : await resolveOffline(p);
   if (!resolved || !resolved.tracks.length) {
     console.warn('[shortcut] nothing found for', JSON.stringify(p));
+    if (!networkStore.get().online) notConnected();
     return 'Nothing found';
   }
   // Shuffles leave ignored songs out; an album, playlist or song asked for by name plays as it is.

@@ -1,5 +1,6 @@
 import * as Network from 'expo-network';
 import { AppState } from 'react-native';
+import { onNoAnswer } from '../api/client';
 import { markPlayed, reportStopped } from '../api/playback';
 import { getCurrent } from '../auth/SessionContext';
 import { clearPendingPlay, clearPendingProgress, getPendingPlays, getPendingProgress } from '../db/database';
@@ -16,36 +17,40 @@ export const networkStore = createStore({ online: true, deviceOnline: true, wifi
 
 /** False when the phone has a connection but the server doesn't answer (away from the home network). */
 let serverReachable = true;
-let checking = false;
+let checking: Promise<void> | null = null;
 /** The connection changed during a check, so that answer may be about the old one. */
 let recheck = false;
 
-/** One small request to the server, only when the connection changes or the app comes to the front. */
-export async function checkServer() {
-  const { session } = getCurrent();
-  if (!session || settingsStore.get().offlineMode || !networkStore.get().deviceOnline) return;
-  if (checking) {
-    recheck = true;
-    return;
-  }
-  checking = true;
-  const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), 5000);
-  try {
-    // Any answer at all means the server is there.
-    await fetch(`${session.serverUrl}/System/Info/Public`, { signal: abort.signal });
-    serverReachable = true;
-  } catch {
-    serverReachable = false;
-  } finally {
-    clearTimeout(timer);
-    checking = false;
-    update({});
-    if (recheck) {
-      recheck = false;
-      void checkServer();
-    } else if (networkStore.get().online) void flushEdits().catch(() => {});
-  }
+/**
+ * One small request to the server: when the connection changes, the app comes to the front, a request gets no answer
+ * or a song is about to be streamed. Resolves once networkStore says what was found.
+ */
+export function checkServer(): Promise<void> {
+  if (!getCurrent().session || settingsStore.get().offlineMode || !networkStore.get().deviceOnline) return Promise.resolve();
+  if (checking) recheck = true;
+  else checking = probe().finally(() => { checking = null; });
+  return checking;
+}
+
+async function probe() {
+  do {
+    recheck = false;
+    const { session } = getCurrent();
+    if (!session) return;
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), 5000);
+    try {
+      const res = await fetch(`${session.serverUrl}/System/Info/Public`, { signal: abort.signal });
+      // Not just any answer: on another network the same address can be a router or some other machine.
+      serverReachable = res.ok && !!(await res.json()).Id;
+    } catch {
+      serverReachable = false;
+    } finally {
+      clearTimeout(timer);
+    }
+  } while (recheck);
+  update({});
+  if (networkStore.get().online) void flushEdits().catch(() => {});
 }
 
 function update(patch: { deviceOnline?: boolean; wifi?: boolean }) {
@@ -89,9 +94,11 @@ export async function syncPendingProgress() {
 }
 
 export function startNetworkWatcher() {
+  onNoAnswer(() => void checkServer());
   const apply = (s: Network.NetworkState) => {
     update({
-      deviceOnline: !!s.isConnected && s.isInternetReachable !== false,
+      // Not isInternetReachable: the server can be reached on a network without internet. checkServer is the test.
+      deviceOnline: !!s.isConnected,
       wifi: s.type === Network.NetworkStateType.WIFI || s.type === Network.NetworkStateType.ETHERNET,
     });
     void checkServer();

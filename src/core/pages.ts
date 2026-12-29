@@ -4,6 +4,7 @@ import { getAlbum, getAlbums, getAllAlbums, getAlbumTracks, getArtists, getGenre
 import { fuzzyFind } from './fuzzy';
 import { searchAlbums } from './searchAlbums';
 import { lastUsedFirst } from './picks';
+import * as library from './library';
 import { ignoredStore } from './ignored';
 import { editPlaylist } from '../sync/edits';
 import { isLocalPlaylist } from '../sync/editQueue';
@@ -15,7 +16,7 @@ import { downloadBlock, downloadStore, downloadTracks, imageFileUri, localTrackU
 import { imageUrl } from '../api/urls';
 import { networkStore } from '../sync/sync';
 import { formatTime } from '../lib/store';
-import { playerStore, seek, playQueue, playQueueIndex, playNext, addToQueue, queueGeneration, extendQueue, pauseMain } from '../player/player';
+import { playerStore, seek, playQueue, playQueueIndex, notConnected, playNext, addToQueue, queueGeneration, extendQueue, pauseMain } from '../player/player';
 import { busyStore, closeQuickMenu, getPageData, navStore, pop, push, reloadStore, setScroll, setSelection, withBusy, type PlaylistEntry, type MenuContext, type MenuItem, type Page, type Playable } from './nav';
 import { groupStore, loadGroup, toggleMember } from './speakerGroup';
 import { deviceStore, selectDevice, speakerControls } from './devices';
@@ -92,8 +93,8 @@ export async function playAndShow(tracks: Track[], index: number, shuffled = fal
       Alert.alert(`Couldn’t play on ${speaker.name}`, e instanceof Error ? e.message : undefined);
       throw e;
     }
-  } else {
-    await playQueue(tracks, index, shuffled, playlistList);
+  } else if (!(await playQueue(tracks, index, shuffled, playlistList))) {
+    return;
   }
   skinHooks().showNowPlaying();
 }
@@ -160,7 +161,10 @@ async function songsOfAlbum(albumId: string): Promise<Track[]> {
   } else {
     tracks = (await downloadedTracks()).filter((t) => t.albumId === albumId).sort(sortTracks);
   }
-  if (!tracks.length) throw new Error('Empty album');
+  if (!tracks.length) {
+    if (!networkStore.get().online) notConnected();
+    throw new Error('Empty album');
+  }
   return sortBy(tracks, currentSort(ALBUM_TRACK_SORT, settingsStore.get().sorts), TRACK_KEYS, (t) => t.name);
 }
 
@@ -179,7 +183,10 @@ function playlistPlayable(id: string): Playable {
       const p = o.playlists.find((x) => x.id === id);
       tracks = p ? playlistTracks(o, p) : [];
     }
-    if (!tracks.length) throw new Error('Empty playlist');
+    if (!tracks.length) {
+      if (!networkStore.get().online) notConnected();
+      throw new Error('Empty playlist');
+    }
     return sortBy(tracks, currentSort(PLAYLIST_TRACK_SORT, settingsStore.get().sorts), TRACK_KEYS, (t) => t.name);
   };
   return { id, songs, now: () => void withBusy(`play-playlist:${id}`, async () => playAndShow(await songs(), 0, false, true)) };
@@ -466,6 +473,15 @@ async function playRandomShuffled() {
   if (!tracks.length) throw new Error('Nothing downloaded');
   await playAndShow(tracks, randomIndex(tracks), true);
 }
+
+/** Plays one of the playlists that has songs; offline, one with downloaded songs. */
+export const startRandomPlaylist = () => withBusy('random-playlist', async () => {
+  const lists = (await library.playlists()).filter((p) => p.count !== 0);
+  if (!lists.length) throw new Error('No playlists');
+  await playAndShow(await playlistPlayable(lists[randomIndex(lists)].id).songs(), 0, false, true);
+});
+
+export const openPlaylists = () => push(networkStore.get().online ? playlistsPage : offlinePlaylistsPage);
 
 export const startShuffleAll = () => withBusy('random-shuffled', playRandomShuffled);
 

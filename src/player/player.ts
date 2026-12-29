@@ -1,6 +1,7 @@
 import {
   createAudioPlaylist, type AudioPlaylist, type AudioPlaylistStatus, type AudioSource,
 } from 'expo-audio';
+import { Alert } from 'react-native';
 import { reportProgress, reportStart, reportStopped } from '../api/playback';
 import type { Track } from '../api/types';
 import { authHeaders, imageUrl, streamUrl } from '../api/urls';
@@ -11,7 +12,8 @@ import { createStore } from '../lib/store';
 import { albumInOrder, clearSpot, noteSpot } from '../core/resume';
 import { rememberCover, settingsStore, updateSettings } from '../core/settings';
 import { loadLyricsFor } from '../lyrics/lyrics';
-import { networkStore } from '../sync/sync';
+import { checkServer, networkStore } from '../sync/sync';
+import { nextPlayable } from '../core/playable';
 import { enterExclusiveSession } from './audioSession';
 import { getSystemVolume, NativePlaylist, nativeGaplessAvailable, onNativeRemote, setSystemVolume } from './nativeGapless';
 
@@ -142,12 +144,22 @@ function sourceFor(t: Track): AudioSource | null {
   return { uri: streamUrl(session, t.id), headers: authHeaders(session) };
 }
 
-/** The queue index that follows `q` when playing on by itself. Undefined at the end of the queue (Repeat Off). */
-function followingIndex(q: number): number | undefined {
-  const { queue, repeat } = playerStore.get();
-  if (q + 1 < queue.length) return q + 1;
-  return repeat === 'all' && queue.length > 0 ? 0 : undefined;
+/** Downloaded songs always play; others only while the server answers. */
+const canPlay = (t: Track | undefined) => !!t && (!!localTrackUri(t.id) || networkStore.get().online);
+
+export const notConnected = () => Alert.alert('Not connected to Jellyfin', 'Please download this music to play it here.');
+
+/** Asks the server first when the song would be streamed, so a dead connection says so instead of stalling. */
+const confirmServer = (t: Track | undefined) => (t && localTrackUri(t.id) ? Promise.resolve() : checkServer());
+
+/** The next queue position in this direction that can be played, so songs that aren't downloaded are passed over. */
+function stepFrom(q: number, dir: 1 | -1, wrap: boolean): number | undefined {
+  const { queue } = playerStore.get();
+  return nextPlayable(q, dir, queue.length, wrap, (i) => canPlay(queue[i]));
 }
+
+/** The queue index that follows `q` when playing on by itself. Undefined at the end of the queue (Repeat Off). */
+const followingIndex = (q: number): number | undefined => stepFrom(q, 1, playerStore.get().repeat === 'all');
 
 /** Whether the current song should simply repeat: Repeat One, or Repeat All with a single song. */
 function loopsCurrent(): boolean {
@@ -315,12 +327,18 @@ async function reportStop(t: Track, position: number, played: boolean) {
  * Starts the queue's song `q` from scratch: the native playlist is rebuilt with it and the next songs behind it.
  * (Moving on to a song that is already loaded, like Next, doesn't come through here: that is a plain skip, gapless.)
  */
-async function startAt(q: number, autoplay: boolean) {
+async function startAt(q: number, autoplay: boolean): Promise<void> {
   const t = playerStore.get().queue[q];
   if (!t) return;
+  const asked = ++asks;
+  await confirmServer(t);
+  // Something else was started while the server was being asked.
+  if (asked !== asks) return;
   const source = sourceFor(t);
   if (!source) {
-    playerStore.set({ index: q, error: 'This track is not downloaded and you are offline.', playing: false });
+    const following = followingIndex(q);
+    if (following !== undefined) return startAt(following, autoplay);
+    playerStore.set({ index: q, error: 'Not connected to Jellyfin, and this song is not downloaded.', playing: false });
     return;
   }
   // The engine from this song on: the gapless one for downloaded songs, expo-audio for streamed ones.
@@ -369,7 +387,19 @@ async function startAt(q: number, autoplay: boolean) {
  * Random Shuffled), off when started in order, so the shuffle icon always shows what is really happening.
  * With shuffle the song at startIndex plays first and the rest follow in random order.
  */
-export async function playQueue(tracks: Track[], startIndex = 0, shuffle = false, playlistList = false) {
+export async function playQueue(tracks: Track[], startIndex = 0, shuffle = false, playlistList = false): Promise<boolean> {
+  const asked = ++asks;
+  await confirmServer(tracks[startIndex]);
+  if (asked !== asks) return false;
+  if (!canPlay(tracks[startIndex])) {
+    // Shuffled, any song may go first; otherwise the one asked for can't be replaced.
+    const others = shuffle ? tracks.flatMap((t, i) => (canPlay(t) ? [i] : [])) : [];
+    if (!others.length) {
+      notConnected();
+      return false;
+    }
+    startIndex = others[Math.floor(Math.random() * others.length)];
+  }
   generation += 1;
   const prev = currentTrack();
   if (prev && playlist) void reportStop(prev, playlist.currentTime, false);
@@ -386,7 +416,11 @@ export async function playQueue(tracks: Track[], startIndex = 0, shuffle = false
     playerStore.set({ queue: tracks, index: -1 });
     await startAt(startIndex, true);
   }
+  return true;
 }
+
+/** Counts the requests to start a song, so a slow server check never overrides a newer one. */
+let asks = 0;
 
 /** Counts the lists started, so songs loaded afterwards only join the list they were loaded for. */
 let generation = 0;
@@ -464,10 +498,10 @@ export function togglePlay() {
 
 /** Next song. If it is already loaded (it normally is) this is a plain skip, without a gap. */
 export async function next() {
-  const { index, queue, repeat } = playerStore.get();
+  const { index, repeat } = playerStore.get();
   const t = currentTrack();
   if (!t || !playlist) return;
-  const target = index + 1 < queue.length ? index + 1 : repeat !== 'off' ? 0 : undefined;
+  const target = stepFrom(index, 1, repeat !== 'off');
   if (target === undefined) return;
   void reportStop(t, playlist.currentTime, false);
   if (loaded[nativeIndex + 1] === target) {
@@ -483,12 +517,12 @@ export async function previous() {
   const { index } = playerStore.get();
   if (playlist && playlist.currentTime > 3) return void playlist.seekTo(0);
   const t = currentTrack();
-  const { queue } = playerStore.get();
-  if (!t || !playlist || !queue.length) return;
+  if (!t || !playlist) return;
   void reportStop(t, playlist.currentTime, false);
   // On the first song, previous goes round to the last song of the list.
-  const target = index <= 0 ? queue.length - 1 : index - 1;
-  if (index > 0 && loaded[nativeIndex - 1] === target) {
+  const target = stepFrom(index, -1, true);
+  if (target === undefined) return;
+  if (target < index && loaded[nativeIndex - 1] === target) {
     userChange = true;
     playlist.skipTo(nativeIndex - 1);
   } else {
@@ -510,13 +544,15 @@ function commitQueue(queue: Track[], index: number) {
 export async function playQueueIndex(i: number) {
   const { queue } = playerStore.get();
   if (i < 0 || i >= queue.length) return;
+  await confirmServer(queue[i]);
+  if (!canPlay(queue[i])) return notConnected();
   const t = currentTrack();
   if (t && playlist) void reportStop(t, playlist.currentTime, false);
   await startAt(i, true);
 }
 
 /** Puts a song right after the playing one. Starts it when nothing is playing. */
-export async function playNext(track: Track) {
+export async function playNext(track: Track): Promise<unknown> {
   const { queue, index } = playerStore.get();
   if (index < 0 || !queue.length) return playQueue([track], 0, false);
   const current = queue[index];
@@ -528,7 +564,7 @@ export async function playNext(track: Track) {
 }
 
 /** Puts a song at the end of the queue. Starts it when nothing is playing. */
-export async function addToQueue(track: Track) {
+export async function addToQueue(track: Track): Promise<unknown> {
   const { queue, index } = playerStore.get();
   if (index < 0 || !queue.length) return playQueue([track], 0, false);
   if (playerStore.get().shuffle) originalQueue = [...originalQueue, track];
@@ -569,6 +605,14 @@ export function clearUpNext() {
   }
   commitQueue(kept, index);
 }
+
+// Leaving or reaching the server changes what can be played: what is prepared behind the song is prepared again.
+let wasOnline = networkStore.get().online;
+networkStore.subscribe(() => {
+  if (networkStore.get().online === wasOnline) return;
+  wasOnline = !wasOnline;
+  resyncWindow();
+});
 
 /** Pauses playback without touching the queue (the Music Quiz does this before it starts). */
 export function pauseMain() {

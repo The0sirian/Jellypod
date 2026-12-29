@@ -105,7 +105,10 @@ function PlayerCard({ active, pinned, onSwipe }: { active: boolean; pinned?: Spe
   // The last song, shown on the Modern iPod's cover while nothing is queued.
   const [lastTrack, setLastTrack] = useState<Track>();
   useEffect(() => { if (full) void getHistory(1).then(([t]) => setLastTrack(t)).catch(() => {}); }, [full, active]);
-  const { track, position, duration, volume, shuffle, repeat, counter, error, art, speaker, doSeek, doVolume, doShuffle, doRepeat } = useShownDevice(active, pinned);
+  const { track: current, position, duration, volume, shuffle, repeat, counter, error, art, speaker, doSeek, doVolume, doShuffle, doRepeat } = useShownDevice(active, pinned);
+  // With nothing playing, the empty player is drawn with IdleNowPlaying over it, which then takes the wheel.
+  const idle = !current && !speaker;
+  const track = current ?? (idle ? NOTHING : undefined);
   // Synced lyrics replace the cover and song info while on (Quick Settings > Lyrics), for songs that have them.
   const showLyrics = settingsStore.use((s) => s.showLyrics);
   const lyricsTrack = lyricsStore.use((s) => s.trackId);
@@ -175,8 +178,6 @@ function PlayerCard({ active, pinned, onSwipe }: { active: boolean; pinned?: Spe
 
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
-  // With nothing playing, IdleNowPlaying takes the wheel instead.
-  const idle = !track && !speaker;
   useEffect(() => {
     if (!active || idle) return;
     /** Moves the Shuffle or Repeat selector. False when neither is shown. */
@@ -269,11 +270,11 @@ function PlayerCard({ active, pinned, onSwipe }: { active: boolean; pinned?: Spe
 
   // Under the menus with nothing to play: the last cover, not the "Nothing playing" screen.
   // On the Modern iPod it is also what Now Playing shows with nothing queued; play starts the last song (see IPod).
-  if ((reveal && !active && !track) || (full && idle)) {
+  if ((reveal && !active && !current) || (full && idle)) {
     return (
       <View style={styles.fill} {...swipes}>
         {lastArt ? <ExpoImage source={{ uri: lastArt }} style={StyleSheet.absoluteFill} contentFit="cover" /> : <View style={styles.noArt} />}
-        {lastTrack ? (
+        {lastTrack && !(idle && active) ? (
           <Animated.View style={[StyleSheet.absoluteFill, reveal && { opacity: reveal }]} pointerEvents="none">
             <LinearGradient colors={['transparent', 'rgba(0,0,0,0.88)']} style={styles.bottomShade}>
               <View style={styles.overInfo}>
@@ -288,11 +289,10 @@ function PlayerCard({ active, pinned, onSwipe }: { active: boolean; pinned?: Spe
             </LinearGradient>
           </Animated.View>
         ) : null}
+        {idle && active ? <IdleNowPlaying active={active} /> : null}
       </View>
     );
   }
-
-  if (idle) return <View style={styles.fill} {...swipes}><IdleNowPlaying active={active} /></View>;
 
   if (!track) {
     return <View style={styles.empty} {...swipes}><Text style={styles.muted}>{speaker && !error ? 'Loading…' : error ?? 'Nothing playing'}</Text></View>;
@@ -418,6 +418,7 @@ function PlayerCard({ active, pinned, onSwipe }: { active: boolean; pinned?: Spe
 
       {barRow}
       {group}
+      {idle ? <IdleNowPlaying active={active} /> : null}
     </View>
   );
 }
@@ -507,6 +508,7 @@ function Art({ uri, size }: { uri?: string; size: number }) {
   );
 }
 
+const NOTHING = { id: '', name: '—', artist: '—', albumName: '—', favorite: false, ignored: false };
 const BAR_ROW = 26;
 /** The group's volume bars stay longer: there is more to do. */
 const GROUP_MS = 5000;

@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
+import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -9,6 +9,7 @@ import { authHeaders, imageUrl, streamUrl } from '../../api/urls';
 import { getCurrent } from '../../auth/SessionContext';
 import { getCachedAlbums, getCachedPlaylists, getCachedTracks, readAlbumImage } from '../../db/database';
 import { downloadStore, imageFileUri, localTrackUri } from '../../downloads/manager';
+import { enterExclusiveSession } from '../../player/audioSession';
 import { pauseMain } from '../../player/player';
 import { networkStore } from '../../sync/sync';
 import { pop, registerInput } from '../../core/nav';
@@ -156,7 +157,8 @@ function startClip(track: Track): AudioPlayer | null {
   const local = localTrackUri(track.id);
   const { session } = getCurrent();
   if (!local && !session) return null;
-  void setAudioModeAsync({ playsInSilentMode: true, interruptionMode: 'doNotMix' }).catch(() => {});
+  // Through the shared helper: setting the mode here switched background playback off for the music afterwards.
+  enterExclusiveSession();
   const player = createAudioPlayer(null, { updateInterval: 500 });
   clips.add(player);
   player.replace(local ? { uri: local } : { uri: streamUrl(session!, track.id), headers: authHeaders(session!) });

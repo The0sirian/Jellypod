@@ -16,7 +16,7 @@ export function playClickSound() {
   try {
     // Nothing playing: don't interrupt other apps' music, and follow the silent switch. (While music plays,
     // the music's own session is already active and the click just plays next to it.)
-    if (!playerStore.get().playing) enterMixingSession();
+    if (!playerStore.get().playing && !playerStore.get().buffering) enterMixingSession();
     if (!pool) {
       pool = Array.from({ length: POOL_SIZE }, () => {
         const player = createAudioPlayer(SOURCE);

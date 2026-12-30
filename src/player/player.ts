@@ -265,6 +265,8 @@ function onStatus(s: AudioPlaylistStatus) {
   checkSleep();
   onNativeIndex(s.currentIndex);
   const t = currentTrack();
+  // A click while the song was still loading switched to the mixing session, which iOS pauses in the background.
+  if (s.playing && !playerStore.get().playing) enterExclusiveSession();
   playerStore.set({
     playing: s.playing,
     buffering: s.isBuffering,

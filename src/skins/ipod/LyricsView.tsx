@@ -4,7 +4,7 @@ import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-nativ
 import type { LyricLine } from '../../api/lyrics';
 import { useThemedStyles, type Palette } from './theme';
 
-/** Height of one lyric line. */
+/** Height of a lyric line that fits on one row; a longer one wraps and is taller. */
 const LINE_H = 38;
 /**
  * Synced lyrics, like the original: the line being sung is blue and in the middle, the lines around it are grey
@@ -14,6 +14,8 @@ export function LyricsView({ lines, position, lead, onSeek }: { lines: LyricLine
   const { styles, palette } = useThemedStyles(makeStyles);
   const [height, setHeight] = useState(0);
   const [offset] = useState(() => new Animated.Value(0));
+  /** Where the middle of each line is, measured: wrapped lines make them uneven. */
+  const [middles, setMiddles] = useState<number[]>([]);
 
   // The line being sung: the last one that has started.
   let current = -1;
@@ -24,7 +26,8 @@ export function LyricsView({ lines, position, lead, onSeek }: { lines: LyricLine
   }
 
   // Slides the list so the current line sits in the middle (before the first line starts, the first line is there).
-  const target = height / 2 - (Math.max(current, 0) + 0.5) * LINE_H;
+  const at = Math.max(current, 0);
+  const target = height / 2 - (middles[at] ?? (at + 0.5) * LINE_H);
   useEffect(() => {
     Animated.timing(offset, { toValue: target, duration: 300, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [target, offset]);
@@ -33,9 +36,16 @@ export function LyricsView({ lines, position, lead, onSeek }: { lines: LyricLine
     <View style={styles.box} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
       <Animated.View style={{ transform: [{ translateY: offset }] }}>
         {lines.map((line, i) => (
-          <Pressable key={i} style={styles.line} onPress={() => onSeek(line.time)}>
+          <Pressable
+            key={i}
+            style={styles.line}
+            onPress={() => onSeek(line.time)}
+            onLayout={(e) => {
+              const { y, height: h } = e.nativeEvent.layout;
+              setMiddles((all) => Object.assign(all.slice(), { [i]: y + h / 2 }));
+            }}>
             {/* An empty line is a pause in the singing. */}
-            <Text numberOfLines={2} style={[styles.text, i === current && styles.current]}>{line.text || '♪'}</Text>
+            <Text style={[styles.text, i === current && styles.current]}>{line.text || '♪'}</Text>
           </Pressable>
         ))}
       </Animated.View>
@@ -47,8 +57,9 @@ export function LyricsView({ lines, position, lead, onSeek }: { lines: LyricLine
 
 const makeStyles = (p: Palette) => StyleSheet.create({
   box: { flex: 1, overflow: 'hidden' },
-  line: { height: LINE_H, justifyContent: 'center', paddingHorizontal: 12 },
-  text: { fontSize: 17, fontWeight: '700', textAlign: 'center', color: p.dim },
+  // The padding is the space between lyric lines; the rows of one wrapped line sit closer together.
+  line: { paddingVertical: (LINE_H - 21) / 2, paddingHorizontal: 12 },
+  text: { fontSize: 17, lineHeight: 21, fontWeight: '700', textAlign: 'center', color: p.dim },
   current: { color: p.accent },
   fadeTop: { position: 'absolute', left: 0, right: 0, top: 0, height: 44 },
   fadeBottom: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 44 },

@@ -6,6 +6,7 @@ import { getCurrent, sessionActions } from '../../src/auth/SessionContext';
 import { iconLabel } from '../../src/core/appIcon';
 import { clearPageData } from '../../src/core/nav';
 import { settingsStore, updateSettings } from '../../src/core/settings';
+import { MAX_HZ, MIN_HZ, parseHz } from '../../src/core/tuning';
 import { downloadBlock, downloadStore, removeAllDownloads, removeDownload } from '../../src/downloads/manager';
 import { formatBytes } from '../../src/lib/store';
 import { appIconNames, nativeGaplessAvailable } from '../../src/player/nativeGapless';
@@ -73,6 +74,17 @@ export default function AppSettings() {
     },
   ]);
 
+  const tunable = nativeGaplessAvailable && s.gaplessEngine;
+  const askHz = () => Alert.prompt('Custom Frequency', `Between ${MIN_HZ} and ${MAX_HZ} Hz. Normal is 440.`,
+    (text) => { const tuneHz = parseHz(text); if (tuneHz !== null) updateSettings({ tuneHz }); },
+    'plain-text', String(s.tuneHz), 'decimal-pad');
+  const pickHz = () => Alert.alert('Change Frequency', 'For downloaded songs.', [
+    { text: 'Normal', onPress: () => updateSettings({ tuneHz: 440 }) },
+    { text: '432 Hz', onPress: () => updateSettings({ tuneHz: 432 }) },
+    { text: 'Custom…', onPress: askHz },
+    { text: 'Cancel', style: 'cancel' },
+  ]);
+
   return (
     <List>
       <Section title="PLAYBACK">
@@ -80,6 +92,11 @@ export default function AppSettings() {
         <Row label="Repeat" value={REPEAT[repeat]} onPress={() => setRepeat(NEXT_REPEAT[repeat])} />
         <SwitchRow label="Gapless Engine" on={nativeGaplessAvailable && s.gaplessEngine} disabled={!nativeGaplessAvailable}
           onChange={(gaplessEngine) => updateSettings({ gaplessEngine })} />
+        <Row label="Change Frequency" value={s.tuneHz === 440 ? 'Normal' : `${s.tuneHz} Hz`} disabled={!tunable} onPress={pickHz} />
+        {s.tuneHz !== 440 ? (
+          <Row label="How" value={s.tuneMethod === 'pitch' ? 'Pitch' : 'Slowed'} disabled={!tunable}
+            onPress={() => updateSettings({ tuneMethod: s.tuneMethod === 'pitch' ? 'slowed' : 'pitch' })} />
+        ) : null}
         <SwitchRow label="Skip Ignored" on={s.skipIgnored} onChange={(skipIgnored) => updateSettings({ skipIgnored })} />
       </Section>
       <Section title="LIBRARY">

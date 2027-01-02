@@ -160,6 +160,7 @@ public class JellypodAudioModule: Module {
       self.engine.setLoop(mode)
     }
 
+    Function("setTuning") { (rate: Double, cents: Double) in self.engine.setTuning(rate: rate, cents: cents) }
     Function("setVolume") { (volume: Double) in
       self.engine.setVolume(volume)
     }

@@ -18,6 +18,9 @@ final class GaplessEngine: NSObject {
   private let q = DispatchQueue(label: "jellypod.gapless", qos: .userInitiated)
   private let engine = AVAudioEngine()
   private let node = AVAudioPlayerNode()
+  /// Between the node and the mixer, for another tuning: speed changes pitch along with it, pitch keeps the speed.
+  private let speed = AVAudioUnitVarispeed()
+  private let pitch = AVAudioUnitTimePitch()
   private var attached = false
   private var connectedFormat: AVAudioFormat?
 
@@ -104,6 +107,16 @@ final class GaplessEngine: NSObject {
 
   func setVolume(_ volume: Double) {
     engine.mainMixerNode.outputVolume = Float(max(0, min(1, volume)))
+  }
+
+  func setTuning(rate: Double, cents: Double) {
+    q.async {
+      self.speed.rate = Float(rate)
+      self.speed.bypass = rate == 1
+      self.pitch.pitch = Float(cents)
+      self.pitch.bypass = cents == 0
+      self.refreshNowPlaying()
+    }
   }
 
   // MARK: - transport
@@ -223,12 +236,20 @@ final class GaplessEngine: NSObject {
   private func reconnect(_ format: AVAudioFormat) {
     if !attached {
       engine.attach(node)
+      engine.attach(speed)
+      engine.attach(pitch)
+      speed.bypass = speed.rate == 1
+      pitch.bypass = pitch.pitch == 0
       attached = true
     } else {
       node.stop()
       engine.disconnectNodeOutput(node)
+      engine.disconnectNodeOutput(speed)
+      engine.disconnectNodeOutput(pitch)
     }
-    engine.connect(node, to: engine.mainMixerNode, format: format)
+    engine.connect(node, to: speed, format: format)
+    engine.connect(speed, to: pitch, format: format)
+    engine.connect(pitch, to: engine.mainMixerNode, format: format)
     connectedFormat = format
     observeNotifications()
     startEngineIfNeeded()
@@ -583,7 +604,7 @@ final class GaplessEngine: NSObject {
       MPMediaItemPropertyAlbumTitle: album,
       MPMediaItemPropertyPlaybackDuration: durationOfCurrent(),
       MPNowPlayingInfoPropertyElapsedPlaybackTime: computeTime(),
-      MPNowPlayingInfoPropertyPlaybackRate: (wantsPlaying && node.isPlaying) ? 1.0 : 0.0,
+      MPNowPlayingInfoPropertyPlaybackRate: (wantsPlaying && node.isPlaying) ? Double(speed.rate) : 0.0,
       MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
       MPNowPlayingInfoPropertyIsLiveStream: false,
     ]

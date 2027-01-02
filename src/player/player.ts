@@ -16,6 +16,7 @@ import { confirmOnline, networkStore } from '../sync/sync';
 import { nextPlayable } from '../core/playable';
 import { sleepLabel, sleepOf, type Sleep, type SleepChoice } from './sleep';
 import { enterExclusiveSession } from './audioSession';
+import { tuningOf } from '../core/tuning';
 import { getSystemVolume, NativePlaylist, nativeGaplessAvailable, onNativeRemote, setSystemVolume } from './nativeGapless';
 
 const REPORT_INTERVAL_MS = 10_000;
@@ -100,7 +101,14 @@ function expoBackend(): AudioPlaylist {
 
 function nativeBackend(): AudioPlaylist {
   if (!nativeInstance) {
-    nativeInstance = new NativePlaylist();
+    const engine = (nativeInstance = new NativePlaylist());
+    const tune = () => {
+      const { tuneHz, tuneMethod } = settingsStore.get();
+      const { rate, cents } = tuningOf(tuneHz, tuneMethod);
+      engine.setTuning(rate, cents);
+    };
+    tune();
+    settingsStore.subscribe(tune);
     nativeInstance.addListener('playlistStatusUpdate', onStatus);
     nativeInstance.addListener('trackChanged', ({ currentIndex }: { currentIndex: number }) => onNativeIndex(currentIndex));
     // Next, previous and scrubbing from the lock screen go through the same functions as the buttons.

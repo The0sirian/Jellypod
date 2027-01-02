@@ -19,6 +19,9 @@ export interface Settings {
   /** The tuning songs play at (440 = as recorded) and how it is reached (see tuning.ts). */
   tuneHz: number;
   tuneMethod: TuneMethod;
+  /** Slowed Mode: how much slower songs play (0 = off), and whether reverb goes with it. */
+  slowedPercent: number;
+  slowedReverb: boolean;
   /** The chosen alternate app icon; not set means the default one. (iOS itself remembers the icon.) */
   appIcon?: string | null;
   /** Lyrics timing in seconds: positive lights each line up earlier (the default makes up for the delay in the player). */
@@ -47,7 +50,7 @@ const KEY = 'jellypod.settings';
 
 export const settingsStore = createStore<Settings>({
   skin: 'ipod', sorts: {}, repeat: 'all',
-  offlineMode: false, wifiOnlyDownloads: true, gaplessEngine: true, tuneHz: 440, tuneMethod: 'pitch', appIcon: null, showLyrics: false, lyricsOffset: 0.3, quizBests: {}, quizClip: 'random', brickBest: 0, snakeBest: 0, skipIgnored: true, quickSlots: [{ kind: 'random-album' }],
+  offlineMode: false, wifiOnlyDownloads: true, gaplessEngine: true, tuneHz: 440, tuneMethod: 'pitch', slowedPercent: 0, slowedReverb: false, appIcon: null, showLyrics: false, lyricsOffset: 0.3, quizBests: {}, quizClip: 'random', brickBest: 0, snakeBest: 0, skipIgnored: true, quickSlots: [{ kind: 'random-album' }],
 });
 
 let loading: Promise<void> | null = null;

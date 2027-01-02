@@ -6,7 +6,7 @@ import { getCurrent, sessionActions } from '../../src/auth/SessionContext';
 import { iconLabel } from '../../src/core/appIcon';
 import { clearPageData } from '../../src/core/nav';
 import { settingsStore, updateSettings } from '../../src/core/settings';
-import { MAX_HZ, MIN_HZ, parseHz } from '../../src/core/tuning';
+import { MAX_HZ, MAX_SLOWED, MIN_HZ, parseHz, parseSlowed } from '../../src/core/tuning';
 import { downloadBlock, downloadStore, removeAllDownloads, removeDownload } from '../../src/downloads/manager';
 import { formatBytes } from '../../src/lib/store';
 import { appIconNames, nativeGaplessAvailable } from '../../src/player/nativeGapless';
@@ -74,15 +74,27 @@ export default function AppSettings() {
     },
   ]);
 
-  const tunable = nativeGaplessAvailable && s.gaplessEngine;
+  // Without the native engine (Expo Go) the choices can still be tried out, they just aren't heard.
+  const tunable = !nativeGaplessAvailable || s.gaplessEngine;
+  const heard = nativeGaplessAvailable ? 'For downloaded songs.' : 'For downloaded songs. Heard in the installed app only.';
   const askHz = () => Alert.prompt('Custom Frequency', `Between ${MIN_HZ} and ${MAX_HZ} Hz. Normal is 440.`,
     (text) => { const tuneHz = parseHz(text); if (tuneHz !== null) updateSettings({ tuneHz }); },
     'plain-text', String(s.tuneHz), 'decimal-pad');
-  const pickHz = () => Alert.alert('Change Frequency', 'For downloaded songs.', [
+  const pickHz = () => Alert.alert('Change Frequency', heard, [
     { text: 'Normal', onPress: () => updateSettings({ tuneHz: 440 }) },
     { text: '432 Hz', onPress: () => updateSettings({ tuneHz: 432 }) },
     { text: 'Custom…', onPress: askHz },
     { text: 'Cancel', style: 'cancel' },
+  ]);
+  const askSlowed = () => Alert.prompt('Custom Slowed', `Percent slower, up to ${MAX_SLOWED}.`,
+    (text) => { const slowedPercent = parseSlowed(text); if (slowedPercent !== null) updateSettings({ slowedPercent }); },
+    'plain-text', String(s.slowedPercent), 'decimal-pad');
+  const pickSlowed = () => Alert.alert('Slowed Mode', heard, [
+    ...[0, 10, 15, 20].map((slowedPercent) => ({
+      text: slowedPercent ? `${slowedPercent}%` : 'Off', onPress: () => updateSettings({ slowedPercent }),
+    })),
+    { text: 'Custom…', onPress: askSlowed },
+    { text: 'Cancel', style: 'cancel' as const },
   ]);
 
   return (
@@ -96,6 +108,11 @@ export default function AppSettings() {
         {s.tuneHz !== 440 ? (
           <Row label="How" value={s.tuneMethod === 'pitch' ? 'Pitch' : 'Slowed'} disabled={!tunable}
             onPress={() => updateSettings({ tuneMethod: s.tuneMethod === 'pitch' ? 'slowed' : 'pitch' })} />
+        ) : null}
+        <Row label="Slowed Mode" value={s.slowedPercent ? `${s.slowedPercent}%` : 'Off'} disabled={!tunable} onPress={pickSlowed} />
+        {s.slowedPercent ? (
+          <SwitchRow label="Reverb" on={s.slowedReverb} disabled={!tunable}
+            onChange={(slowedReverb) => updateSettings({ slowedReverb })} />
         ) : null}
         <SwitchRow label="Skip Ignored" on={s.skipIgnored} onChange={(skipIgnored) => updateSettings({ skipIgnored })} />
       </Section>

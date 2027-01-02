@@ -103,9 +103,9 @@ function nativeBackend(): AudioPlaylist {
   if (!nativeInstance) {
     const engine = (nativeInstance = new NativePlaylist());
     const tune = () => {
-      const { tuneHz, tuneMethod } = settingsStore.get();
-      const { rate, cents } = tuningOf(tuneHz, tuneMethod);
-      engine.setTuning(rate, cents);
+      const { tuneHz, tuneMethod, slowedPercent, slowedReverb } = settingsStore.get();
+      const { rate, cents } = tuningOf(tuneHz, tuneMethod, slowedPercent);
+      engine.setTuning(rate, cents, slowedPercent > 0 && slowedReverb);
     };
     tune();
     settingsStore.subscribe(tune);

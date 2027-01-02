@@ -22,7 +22,7 @@ interface NativeModule {
   seekTo(seconds: number): void;
   setLoop(mode: string): void;
   setVolume(volume: number): void;
-  setTuning(rate: number, cents: number): void;
+  setTuning(rate: number, cents: number, reverb: boolean): void;
   getCurrentTime(): number;
   isPlaying(): boolean;
   setActive(active: boolean): void;
@@ -75,7 +75,7 @@ export class NativePlaylist {
   get currentTime(): number { return this.module.getCurrentTime(); }
   get playing(): boolean { return this.module.isPlaying(); }
 
-  setTuning(rate: number, cents: number) { this.module.setTuning?.(rate, cents); }
+  setTuning(rate: number, cents: number, reverb: boolean) { this.module.setTuning?.(rate, cents, reverb); }
 
   add(source: AudioSource) { this.module.add(pathOf(source)); }
   remove(index: number) { this.module.remove(index); }

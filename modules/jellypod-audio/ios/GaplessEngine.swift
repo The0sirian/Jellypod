@@ -21,6 +21,8 @@ final class GaplessEngine: NSObject {
   /// Between the node and the mixer, for another tuning: speed changes pitch along with it, pitch keeps the speed.
   private let speed = AVAudioUnitVarispeed()
   private let pitch = AVAudioUnitTimePitch()
+  private let reverb = AVAudioUnitReverb()
+  private var reverbOn = false
   private var attached = false
   private var connectedFormat: AVAudioFormat?
 
@@ -109,8 +111,10 @@ final class GaplessEngine: NSObject {
     engine.mainMixerNode.outputVolume = Float(max(0, min(1, volume)))
   }
 
-  func setTuning(rate: Double, cents: Double) {
+  func setTuning(rate: Double, cents: Double, reverb on: Bool) {
     q.async {
+      self.reverbOn = on
+      self.reverb.bypass = !on
       self.speed.rate = Float(rate)
       self.pitch.pitch = Float(cents)
       self.pitch.bypass = cents == 0
@@ -237,6 +241,10 @@ final class GaplessEngine: NSObject {
       engine.attach(node)
       engine.attach(speed)
       engine.attach(pitch)
+      engine.attach(reverb)
+      reverb.loadFactoryPreset(.largeHall)
+      reverb.wetDryMix = 30
+      reverb.bypass = !reverbOn
       pitch.bypass = pitch.pitch == 0
       attached = true
     } else {
@@ -244,10 +252,17 @@ final class GaplessEngine: NSObject {
       engine.disconnectNodeOutput(node)
       engine.disconnectNodeOutput(speed)
       engine.disconnectNodeOutput(pitch)
+      engine.disconnectNodeOutput(reverb)
     }
     engine.connect(node, to: speed, format: format)
     engine.connect(speed, to: pitch, format: format)
-    engine.connect(pitch, to: engine.mainMixerNode, format: format)
+    // The reverb unit can't be counted on to take a mono connection (a refused one crashes the app): stereo only.
+    if format.channelCount == 2 {
+      engine.connect(pitch, to: reverb, format: format)
+      engine.connect(reverb, to: engine.mainMixerNode, format: format)
+    } else {
+      engine.connect(pitch, to: engine.mainMixerNode, format: format)
+    }
     connectedFormat = format
     observeNotifications()
     startEngineIfNeeded()

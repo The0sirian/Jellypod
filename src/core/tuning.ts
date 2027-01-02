@@ -4,6 +4,13 @@ export type TuneMethod = 'pitch' | 'slowed';
 export const MIN_HZ = 300;
 export const MAX_HZ = 500;
 export const MAX_SLOWED = 50;
+export const SLOWED_CHOICES = [0, 10, 15, 20];
+
+/** The next choice up or down, wrapping around. A custom value moves to its neighbour. */
+export function stepSlowed(percent: number, dir: number): number {
+  if (dir > 0) return SLOWED_CHOICES.find((c) => c > percent) ?? SLOWED_CHOICES[0];
+  return [...SLOWED_CHOICES].reverse().find((c) => c < percent) ?? SLOWED_CHOICES[SLOWED_CHOICES.length - 1];
+}
 
 /** What was typed as a frequency, or null when it isn't usable. */
 export function parseHz(text: string): number | null {

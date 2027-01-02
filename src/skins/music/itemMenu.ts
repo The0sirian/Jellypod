@@ -5,6 +5,9 @@ import { effectiveIgnored, toggleIgnored } from '../../core/ignored';
 import { addTrackToPlaylist, instantMix, newPlaylist, playlistChoices } from '../../core/pages';
 import * as library from '../../core/library';
 import { busyStore } from '../../core/nav';
+import { settingsStore, updateSettings } from '../../core/settings';
+import { SLOWED_CHOICES } from '../../core/tuning';
+import { nativeGaplessAvailable } from '../../player/nativeGapless';
 import { downloadStore, downloadTracks, removeDownload } from '../../downloads/manager';
 import { addToQueue, currentTrack, playerStore, playNext, playQueue, setSleep, sleepText } from '../../player/player';
 import { networkStore } from '../../sync/sync';
@@ -41,6 +44,19 @@ function sleepMenu() {
       cancelButtonIndex: choices.length,
     },
     (i) => { if (i < choices.length) setSleep(choices[i]); },
+  );
+}
+
+function slowedMenu() {
+  const { slowedPercent, slowedReverb } = settingsStore.get();
+  const options = SLOWED_CHOICES.map((p) => (p ? `${p}% slower` : 'Off'));
+  if (slowedPercent) options.push(slowedReverb ? 'Turn Reverb Off' : 'Turn Reverb On');
+  ActionSheetIOS.showActionSheetWithOptions(
+    { title: `Slowed Mode: ${slowedPercent ? `${slowedPercent}%` : 'Off'}`, options: [...options, 'Cancel'], cancelButtonIndex: options.length },
+    (i) => {
+      if (i < SLOWED_CHOICES.length) updateSettings({ slowedPercent: SLOWED_CHOICES[i] });
+      else if (i < options.length) updateSettings({ slowedReverb: !slowedReverb });
+    },
   );
 }
 
@@ -104,7 +120,10 @@ export function showItemMenu(target: MenuTarget) {
   }
 
   // Offered on the song that is playing.
-  if ('track' in target && currentTrack()?.id === target.track.id) actions.push({ label: 'Sleep Timer…', run: sleepMenu });
+  if ('track' in target && currentTrack()?.id === target.track.id) {
+    if (!nativeGaplessAvailable || settingsStore.get().gaplessEngine) actions.push({ label: 'Slowed Mode…', run: slowedMenu });
+    actions.push({ label: 'Sleep Timer…', run: sleepMenu });
+  }
 
   const destructive = actions.findIndex((a) => a.destructive);
   ActionSheetIOS.showActionSheetWithOptions(

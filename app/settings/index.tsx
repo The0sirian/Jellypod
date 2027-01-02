@@ -6,7 +6,7 @@ import { getCurrent, sessionActions } from '../../src/auth/SessionContext';
 import { iconLabel } from '../../src/core/appIcon';
 import { clearPageData } from '../../src/core/nav';
 import { settingsStore, updateSettings } from '../../src/core/settings';
-import { MAX_HZ, MAX_SLOWED, MIN_HZ, parseHz, parseSlowed } from '../../src/core/tuning';
+import { MAX_HZ, MAX_SLOWED, MIN_HZ, parseHz, parseSlowed, SLOWED_CHOICES } from '../../src/core/tuning';
 import { downloadBlock, downloadStore, removeAllDownloads, removeDownload } from '../../src/downloads/manager';
 import { formatBytes } from '../../src/lib/store';
 import { appIconNames, nativeGaplessAvailable } from '../../src/player/nativeGapless';
@@ -90,7 +90,7 @@ export default function AppSettings() {
     (text) => { const slowedPercent = parseSlowed(text); if (slowedPercent !== null) updateSettings({ slowedPercent }); },
     'plain-text', String(s.slowedPercent), 'decimal-pad');
   const pickSlowed = () => Alert.alert('Slowed Mode', heard, [
-    ...[0, 10, 15, 20].map((slowedPercent) => ({
+    ...SLOWED_CHOICES.map((slowedPercent) => ({
       text: slowedPercent ? `${slowedPercent}%` : 'Off', onPress: () => updateSettings({ slowedPercent }),
     })),
     { text: 'Custom…', onPress: askSlowed },

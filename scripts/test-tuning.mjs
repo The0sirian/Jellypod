@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { parseHz, parseSlowed, tuningOf } from '../src/core/tuning.ts';
+import { parseHz, parseSlowed, stepSlowed, tuningOf } from '../src/core/tuning.ts';
 
 assert.deepEqual(tuningOf(440, 'pitch'), { rate: 1, cents: 0 });
 assert.deepEqual(tuningOf(440, 'slowed'), { rate: 1, cents: 0 });
@@ -15,4 +15,9 @@ assert.equal(tuningOf(432, 'slowed', 15).rate, (432 / 440) * 0.85);
 assert.equal(parseSlowed(' 12,5% '), 12.5);
 assert.equal(parseSlowed('0'), 0);
 for (const bad of ['', 'abc', '-5', '90']) assert.equal(parseSlowed(bad), null);
+assert.equal(stepSlowed(0, 1), 10);
+assert.equal(stepSlowed(20, 1), 0);
+assert.equal(stepSlowed(0, -1), 20);
+assert.equal(stepSlowed(12, 1), 15);
+assert.equal(stepSlowed(12, -1), 10);
 console.log('tuning: ok');

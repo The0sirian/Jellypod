@@ -9,6 +9,8 @@ import {
   clearUpNext, moveInQueue, playerStore, removeFromQueue, setRepeat, setShuffle,
   next, setSleep, sleepText } from '../../player/player';
 import { stepSleep } from '../../player/sleep';
+import { nativeGaplessAvailable } from '../../player/nativeGapless';
+import { stepSlowed } from '../../core/tuning';
 import { TitleBarBackground } from './drawn';
 import { Glass, GlassPane } from './glass';
 import { downloadStore } from '../../downloads/manager';
@@ -68,6 +70,29 @@ const sleepSetting: QuickSetting = {
   next: () => cycleSleep(1),
   change: cycleSleep,
 };
+
+const changeSlowed = (dir: number) => updateSettings({ slowedPercent: stepSlowed(settingsStore.get().slowedPercent, dir) });
+const toggleReverb = () => updateSettings({ slowedReverb: !settingsStore.get().slowedReverb });
+/** Slowed Mode, and Reverb once it is on. Without the native engine (Expo Go) they show but aren't heard. */
+function slowedSettings(): QuickSetting[] {
+  const { slowedPercent, gaplessEngine } = settingsStore.get();
+  if (nativeGaplessAvailable && !gaplessEngine) return [];
+  const slowed: QuickSetting = {
+    key: 'slowed',
+    label: 'Slowed Mode',
+    value: () => { const p = settingsStore.get().slowedPercent; return p ? `${p}%` : 'Off'; },
+    next: () => changeSlowed(1),
+    change: changeSlowed,
+  };
+  const reverb: QuickSetting = {
+    key: 'reverb',
+    label: 'Reverb',
+    value: () => (settingsStore.get().slowedReverb ? 'On' : 'Off'),
+    next: toggleReverb,
+    change: toggleReverb,
+  };
+  return slowedPercent ? [slowed, reverb] : [slowed];
+}
 
 const toggleLyrics = () => updateSettings({ showLyrics: !settingsStore.get().showLyrics });
 /** Show the synced lyrics on Now Playing instead of the cover. */
@@ -301,7 +326,7 @@ function contextFor(page: Page | undefined): QuickContext | null {
       id: `playback-${track?.id}${target ? '-fav' : ''}${haveLyrics ? '-lyrics' : ''}`,
       title: 'Quick Settings',
       settings: [
-        ...trackSettings(track), ...moveSettings(track), ...mixSettings(track?.id), ...playbackSettings, sleepSetting, ...favoriteSettings(target), ...ignoreSettings(track?.id, true),
+        ...trackSettings(track), ...moveSettings(track), ...mixSettings(track?.id), ...playbackSettings, ...slowedSettings(), sleepSetting, ...favoriteSettings(target), ...ignoreSettings(track?.id, true),
         // Timing only matters while the lyrics are on screen.
         ...(haveLyrics ? lyricsSettings.slice(0, settingsStore.get().showLyrics ? 2 : 1) : []),
         { key: 'up-next', label: 'Queue', value: () => `${Math.max(0, queue.length - 1 - index)}`, next: openUpNext },
@@ -397,7 +422,7 @@ export function QuickMenu() {
       .catch(() => setChoices({ for: addTo, list: 'failed' }));
   }, [addTo]);
   busyStore.use((s) => s.key);
-  settingsStore.use((s) => s.showLyrics);
+  settingsStore.use((s) => `${s.showLyrics}-${s.slowedPercent > 0}`);
   ignoredStore.use((s) => s.ids);
   // Read from the server each time the popup opens, so it shows what is really saved.
   // The row Ignore applies to: the playing song on Now Playing, otherwise the highlighted one.
@@ -426,7 +451,7 @@ function QuickMenuPanel({ context }: { context: QuickContext }) {
   // Re-render when any value shown here changes.
   playerStore.use((s) => `${s.shuffle}-${s.repeat}-${s.queue.length}-${s.index}-${sleepText(s.sleep)}`);
   settingsStore.use((s) => s.sorts);
-  settingsStore.use((s) => `${s.showLyrics}-${s.lyricsOffset}`);
+  settingsStore.use((s) => `${s.showLyrics}-${s.lyricsOffset}-${s.slowedPercent}-${s.slowedReverb}`);
   downloadStore.use((s) => s.rows); // download progress, for page entries like Download
   favoriteStore.use((s) => s.overrides);
   deviceStore.use((s) => `${s.state?.shuffle}-${s.state?.repeat}`);

@@ -112,7 +112,6 @@ final class GaplessEngine: NSObject {
   func setTuning(rate: Double, cents: Double) {
     q.async {
       self.speed.rate = Float(rate)
-      self.speed.bypass = rate == 1
       self.pitch.pitch = Float(cents)
       self.pitch.bypass = cents == 0
       self.refreshNowPlaying()
@@ -238,7 +237,6 @@ final class GaplessEngine: NSObject {
       engine.attach(node)
       engine.attach(speed)
       engine.attach(pitch)
-      speed.bypass = speed.rate == 1
       pitch.bypass = pitch.pitch == 0
       attached = true
     } else {
